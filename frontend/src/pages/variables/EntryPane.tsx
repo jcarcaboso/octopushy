@@ -1,23 +1,25 @@
-import { ArrowLeft, Download, Eye, EyeOff, Lock, Maximize2, Minimize2, Pencil, Replace, Trash2, X } from "lucide-react";
+import { ArrowLeft, Copy, Download, Eye, EyeOff, FolderInput, Lock, Maximize2, Minimize2, Pencil, Replace, Trash2, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
-import { useDeleteVariable, useMakeVariablePlain, useSetPurgeExclusion, useSetVariable, useStageVariable } from "../../api/queries";
+import { useDeleteVariable, useDuplicateVariable, useMakeVariablePlain, useMoveVariable, useSetPurgeExclusion, useSetVariable, useStageVariable } from "../../api/queries";
 import type { Variable } from "../../api/types";
 import { Callout } from "../../components/Callout";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { CopyButton } from "../../components/CopyButton";
 import { RelativeTime } from "../../components/RelativeTime";
 import { ConflictNote } from "./ConflictNote";
-import { lastSegment, parentFolder } from "./folders";
+import { isValidStoreKey, lastSegment, parentFolder } from "./folders";
 import { FormatLine, ValueEditor, ValueViewer } from "./ValueText";
 import { VersionsTab } from "./VersionsTab";
 
 export type Tab = "value" | "versions" | "details";
 /** An edit keeps the version it started from: a refetch must not move what the save is checked against. */
 type Edit = { mode: "modify" | "update"; base?: string; text: string; version: number };
+type CopyAction = { mode: "duplicate" | "move"; target: string; version: number };
 
 interface Props {
   entry: Variable;
+  existingKeys: ReadonlySet<string>;
   /** Where the back link returns to, on a narrow screen. */
   backLabel: string;
   full: boolean;
@@ -31,6 +33,7 @@ interface Props {
   onHide: () => void;
   onDirty: (dirty: boolean) => void;
   onRefresh: () => void;
+  onCopied: (targetKey: string, moved: boolean) => void;
   onDeleted: () => void;
 }
 
@@ -81,7 +84,7 @@ function Chips({ entry, lines }: { entry: Variable; lines: number | null }) {
 }
 
 /** One entry: its value, its versions and its details. Revealed values stay in the page's state only. */
-export function EntryPane({ entry, backLabel, full, onToggleFull, onClose, revealed, revealing, onReveal, onHide, onDirty, onRefresh, onDeleted }: Props) {
+export function EntryPane({ entry, existingKeys, backLabel, full, onToggleFull, onClose, revealed, revealing, onReveal, onHide, onDirty, onRefresh, onCopied, onDeleted }: Props) {
   const secret = entry.visibility === "secret";
   const name = lastSegment(entry.key);
   const folder = parentFolder(entry.key);
@@ -97,6 +100,7 @@ export function EntryPane({ entry, backLabel, full, onToggleFull, onClose, revea
   const [notice, setNotice] = useState<string | null>(null);
   const [description, setDescription] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [copy, setCopy] = useState<CopyAction | null>(null);
   /** The plain value that replaces the secret, and the version it replaces, while that dialog is open. */
   const [plain, setPlain] = useState<{ text: string; version: number } | null>(null);
   const [plainNote, setPlainNote] = useState("");
@@ -104,6 +108,8 @@ export function EntryPane({ entry, backLabel, full, onToggleFull, onClose, revea
   const stage = useStageVariable();
   const describe = useSetVariable();
   const remove = useDeleteVariable();
+  const duplicate = useDuplicateVariable();
+  const move = useMoveVariable();
   const exclusion = useSetPurgeExclusion();
   const makePlain = useMakeVariablePlain();
 
@@ -145,6 +151,40 @@ export function EntryPane({ entry, backLabel, full, onToggleFull, onClose, revea
     setPlain(null);
     setPlainNote("");
     makePlain.reset();
+  }
+
+  function startCopy(mode: CopyAction["mode"]) {
+    duplicate.reset();
+    move.reset();
+    setCopy({ mode, target: entry.key, version: entry.version });
+  }
+
+  function closeCopy() {
+    setCopy(null);
+    duplicate.reset();
+    move.reset();
+  }
+
+  const copyTarget = copy ? copy.target.trim() : "";
+  const copyValid = isValidStoreKey(copyTarget);
+  const copySame = copy !== null && copyTarget === entry.key;
+  const copyExists = copy !== null && !copySame && existingKeys.has(copyTarget);
+  const copyWrong = copy !== null && !copyValid && copy.target !== "" && copy.target !== entry.key;
+  const copyMutation = copy?.mode === "move" ? move : duplicate;
+  const copyBlocked = !copy || !copyValid || copySame || copyExists || copyMutation.isPending;
+
+  function submitCopy() {
+    if (!copy || copyBlocked) return;
+    const moved = copy.mode === "move";
+    copyMutation.mutate(
+      { sourceKey: entry.key, targetKey: copyTarget, expectedCurrentVersion: copy.version },
+      {
+        onSuccess: () => {
+          closeCopy();
+          onCopied(copyTarget, moved);
+        },
+      },
+    );
   }
 
   function saved() {
@@ -461,6 +501,37 @@ export function EntryPane({ entry, backLabel, full, onToggleFull, onClose, revea
 
       {tab === "details" ? (
         <div className="vars-details">
+          <section className="vars-details__section" aria-labelledby="vars-key">
+            <h3 id="vars-key" className="vars-label">
+              Key
+            </h3>
+            <div className="vars-details__line">
+              <code className="mono">{entry.key}</code>
+              <span className="vars-details__actions">
+                <button
+                  type="button"
+                  className="button button--small"
+                  disabled={entry.lines === null}
+                  onClick={() => startCopy("duplicate")}
+                >
+                  <Copy size={14} aria-hidden="true" /> Duplicate
+                </button>
+                <button
+                  type="button"
+                  className="button button--small"
+                  disabled={entry.lines === null}
+                  onClick={() => startCopy("move")}
+                >
+                  <FolderInput size={14} aria-hidden="true" /> Move
+                </button>
+              </span>
+            </div>
+            <p className="muted small">
+              {entry.lines === null
+                ? "No active version to duplicate or move."
+                : "Copies the active value to a new key. Move also deletes this key once nothing uses it."}
+            </p>
+          </section>
           <section className="vars-details__section" aria-labelledby="vars-description">
             <h3 id="vars-description" className="vars-label">
               Description
@@ -609,6 +680,74 @@ export function EntryPane({ entry, backLabel, full, onToggleFull, onClose, revea
           autoComplete="off"
         />
         <p className="muted small">It is refused while a definition, a run or an attempt still holds one of its versions.</p>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={copy !== null}
+        title={copy?.mode === "move" ? `Move ${entry.key}?` : `Duplicate ${entry.key}?`}
+        confirmLabel={copy?.mode === "move" ? "Move" : "Duplicate"}
+        pending={copyMutation.isPending}
+        disabled={copyBlocked}
+        error={copyMutation.error}
+        onClose={closeCopy}
+        onConfirm={submitCopy}
+      >
+        <p>
+          {copy?.mode === "move"
+            ? `Copies the active value (v${copy.version}), visibility and description to the new key, then deletes ${entry.key} and its older versions. What each run was given stays on record.`
+            : `Copies the active value (v${copy?.version ?? entry.version}), visibility and description to the new key as a fresh version. ${entry.key} and its history stay as they are.`}
+        </p>
+        <form
+          className="field"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitCopy();
+          }}
+        >
+          <label htmlFor="vars-copy-key">New key</label>
+          <input
+            id="vars-copy-key"
+            className="mono"
+            value={copy?.target ?? ""}
+            onChange={(event) => setCopy((current) => current && { ...current, target: event.target.value })}
+            data-autofocus
+            spellCheck={false}
+            autoCapitalize="off"
+            autoComplete="off"
+            aria-invalid={copyWrong || copyExists ? true : undefined}
+            aria-describedby="vars-copy-key-hint"
+          />
+          <div id="vars-copy-key-hint" className={copyWrong || copyExists ? "field__error" : "field__hint"}>
+            {copyExists
+              ? "This key is already set."
+              : copyWrong
+                ? "Each / starts a folder, and parts hold letters, digits, '.', '_' or '-' starting with a letter or digit. Keys under system/ belong to the server."
+                : "Each / starts a folder. Choose a key that is not set yet."}
+          </div>
+        </form>
+        {copy?.mode === "move" && entry.usedBy.length > 0 ? (
+          <>
+            <p>It is still used by these, so it can be moved only once they no longer use it:</p>
+            <UsedBy usedBy={entry.usedBy} />
+            <p className="muted small">
+              To keep the old key in place while you update definitions,{" "}
+              <button
+                type="button"
+                className="link-button small"
+                onClick={() => {
+                  duplicate.reset();
+                  move.reset();
+                  setCopy((current) => current && { ...current, mode: "duplicate" });
+                }}
+              >
+                duplicate it instead
+              </button>
+              .
+            </p>
+          </>
+        ) : copy?.mode === "move" ? (
+          <p className="muted small">Refused while a definition, an open change or a run that has not finished still uses this key.</p>
+        ) : null}
       </ConfirmDialog>
 
       <ConfirmDialog

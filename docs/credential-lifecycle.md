@@ -102,6 +102,8 @@ All endpoints require the existing authenticated administrator session:
 | `POST /api/variables/reveal` | `{keys}` → `{values: [{key, value}]}`: each key's active value, plain or secret. `null` when the active version is revoked or was never promoted, or the key is missing. Keys under `system/` are refused. The server logs who revealed which keys. |
 | `POST /api/variables/promote` | `{key, version, expectedCurrentVersion, verificationNote?}`. The note is optional. |
 | `POST /api/variables/revoke` | `{key, version, reason}`. |
+| `POST /api/variables/duplicate` | `{sourceKey, targetKey, expectedCurrentVersion?}`. Copies the active value, visibility and description to a new key on the server, re-sealing it under the new key and fresh version without overwriting an existing key. |
+| `POST /api/variables/move` | `{sourceKey, targetKey, expectedCurrentVersion?}`. Copies the active value, visibility, description and purge exclusion to a new key and deletes the source key in one transaction, under the same in-use guards as `DELETE /api/variables`. |
 | `DELETE /api/variables?key=…` | Deletes the key once nothing needs it; see below. |
 
 Promotion compares the expected active version; stale or concurrent changes

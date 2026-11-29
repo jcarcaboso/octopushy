@@ -108,6 +108,13 @@ export function folderLink(key: string): string {
   return folderHref(parentFolders(key).at(-1) ?? "");
 }
 
+// The server's pattern, and the storeRef schema's.
+const keyPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
+
+export function isValidStoreKey(key: string): boolean {
+  return keyPattern.test(key) && !key.startsWith("system/");
+}
+
 /** A lowercase substring of the key, description, or a consumer. Values are never searched. */
 export function matchesSearch(entry: Variable, query: string): boolean {
   return [entry.key, entry.description ?? "", ...entry.usedBy].some((text) => text.toLowerCase().includes(query));

@@ -403,6 +403,7 @@ export function VariablesPage() {
         <EntryPane
           key={selected.key}
           entry={selected}
+          existingKeys={keys}
           backLabel={backLabel}
           full={full}
           onToggleFull={() => setFull((now) => !now)}
@@ -413,6 +414,10 @@ export function VariablesPage() {
           onHide={() => hideEntries([selected])}
           onDirty={onDirty}
           onRefresh={() => void refetch()}
+          onCopied={(target, moved) => {
+            if (moved) hideEntries([selected]);
+            void navigate(entryHref(target, flat ? folderParam : parentFolder(target)));
+          }}
           onDeleted={() => {
             hideEntries([selected]);
             setKey(null);

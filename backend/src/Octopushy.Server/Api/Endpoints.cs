@@ -779,6 +779,43 @@ public static partial class Endpoints
         })
         .WithName("deleteVariable");
 
+        group.MapPost("/duplicate", async (VariableCopyRequest request, HttpContext http, RunEngine engine, OrchestratorSignal signal,
+            ILoggerFactory loggers, CancellationToken ct) =>
+        {
+            var actor = http.User.Identity?.Name ?? "administrator";
+            await engine.ExecuteAsync(async (_, services) =>
+            {
+                await services.GetRequiredService<VariableStore>().CopyAsync(
+                    request.SourceKey, request.TargetKey, move: false, [], actor, request.ExpectedCurrentVersion, ct);
+                return true;
+            }, ct);
+            loggers.CreateLogger("Octopushy.Server.Variables").LogInformation(
+                "{User} duplicated {Source} to {Target}.", actor, request.SourceKey, request.TargetKey);
+            signal.Wake();
+            return TypedResults.NoContent();
+        })
+        .WithName("duplicateVariable");
+
+        group.MapPost("/move", async (VariableCopyRequest request, HttpContext http, RunEngine engine, RevisionCache revisions,
+            RepositoryMirror mirror, OrchestratorSignal signal, ILoggerFactory loggers, CancellationToken ct) =>
+        {
+            var actor = http.User.Identity?.Name ?? "administrator";
+            await engine.ExecuteAsync(async (db, services) =>
+            {
+                VariableStore.CheckUserKey(request.SourceKey);
+                VariableStore.CheckUserKey(request.TargetKey);
+                var holders = await VariableUses.HoldingAsync(db, revisions, mirror, request.SourceKey, ct);
+                await services.GetRequiredService<VariableStore>().CopyAsync(
+                    request.SourceKey, request.TargetKey, move: true, holders, actor, request.ExpectedCurrentVersion, ct);
+                return true;
+            }, ct);
+            loggers.CreateLogger("Octopushy.Server.Variables").LogInformation(
+                "{User} moved {Source} to {Target}.", actor, request.SourceKey, request.TargetKey);
+            signal.Wake();
+            return TypedResults.NoContent();
+        })
+        .WithName("moveVariable");
+
         // Deletes each named secret as deleteVariable would; a key something still holds, or a plain one, is kept with the reason,
         // and the rest still go. A key already gone is in neither list.
         group.MapPost("/purge", async (VariablePurgeRequest request, HttpContext http, RunEngine engine, RevisionCache revisions, RepositoryMirror mirror,
