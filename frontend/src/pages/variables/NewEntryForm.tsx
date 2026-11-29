@@ -4,10 +4,8 @@ import { ApiError } from "../../api/client";
 import { useSetVariable } from "../../api/queries";
 import { Callout } from "../../components/Callout";
 import { ConflictNote } from "./ConflictNote";
+import { isValidStoreKey } from "./folders";
 import { FormatLine, ValueEditor } from "./ValueText";
-
-// The server's pattern, and the storeRef schema's.
-const keyPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
 
 export type Visibility = "secret" | "plain";
 
@@ -36,7 +34,7 @@ export function NewEntryForm({ initialKey, initialVisibility = "secret", backLab
   const trimmed = key.trim();
   const hostKey = initialVisibility === "plain" && trimmed === initialKey.trim();
   const visibility = chosen ?? (hostKey ? "plain" : "secret");
-  const keyValid = keyPattern.test(trimmed) && !trimmed.startsWith("system/");
+  const keyValid = isValidStoreKey(trimmed);
   const keyWrong = !keyValid && key !== "" && key !== initialKey;
   const exists = existingKeys.has(trimmed);
   const dirty = key !== initialKey || value !== "" || description !== "";

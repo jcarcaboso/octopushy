@@ -726,6 +726,11 @@ public sealed record VariablesDto(IReadOnlyList<VariableDto> Entries, IReadOnlyL
 public sealed record VariableMakePlain(string Key, string Value, int ExpectedCurrentVersion, string? Note = null);
 
 /// <summary>
+/// Copies a key's active value to a new key, keeping its visibility and description. Used for both duplicate and move.
+/// </summary>
+public sealed record VariableCopyRequest(string SourceKey, string TargetKey, int? ExpectedCurrentVersion = null);
+
+/// <summary>
 /// Sets a value, which becomes the active version at once, for a new key and for an existing one, secret or plain. Without a
 /// <c>Value</c> only the description changes. <c>Note</c> is kept with the new version. With <c>ExpectedCurrentVersion</c> the
 /// write is refused with a conflict when another version became active since the caller read the entry.

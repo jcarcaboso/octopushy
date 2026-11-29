@@ -381,6 +381,52 @@ on("DELETE", "/api/variables", ({ query }) => {
   data.variables.entries = data.variables.entries.filter((v) => v.key !== key);
   data.variableActive.delete(key);
 });
+function copyVariable(body: Record<string, unknown>, move: boolean) {
+  const sourceKey = String(body.sourceKey ?? "");
+  const targetKey = String(body.targetKey ?? "");
+  if (!sourceKey || !targetKey || sourceKey.startsWith("system/") || targetKey.startsWith("system/")) {
+    return problem(400, "Use a valid store key outside the reserved system/ scope.");
+  }
+  if (sourceKey === targetKey) return problem(400, "Choose a different key.");
+  const source = findVariable(sourceKey);
+  if (!source) return problem(400, `There is no entry '${sourceKey}'.`);
+  if (typeof body.expectedCurrentVersion === "number" && body.expectedCurrentVersion !== activeNow(sourceKey)) {
+    return problem(409, "The active version changed. Refresh and review before continuing.");
+  }
+  const active = (data.variableHistory.get(sourceKey) ?? []).find((v) => v.version === data.variableActive.get(sourceKey) && v.status === "active");
+  if (!active) return problem(400, `'${sourceKey}' has no active version to ${move ? "move" : "duplicate"}.`);
+  if (findVariable(targetKey)) return problem(409, `'${targetKey}' already exists.`);
+  if (move && source.usedBy.length > 0) {
+    return problem(400, `'${sourceKey}' is still used by ${source.usedBy.join(", ")}. Move it once nothing uses it, or duplicate it instead.`);
+  }
+  const mustBePlain = data.variables.missing.some((m) => m.key === targetKey && m.mustBePlain);
+  const target = {
+    key: targetKey,
+    visibility: source.visibility,
+    description: source.description,
+    version: 0,
+    latestVersion: 0,
+    updatedAt: now(),
+    value: null,
+    usedBy: [],
+    revoked: false,
+    lines: null,
+    newerVersion: null,
+    purgeExcluded: move && source.purgeExcluded,
+    mustBePlain,
+  };
+  newVersion(targetKey, active.value, "active", `${move ? "Moved" : "Duplicated"} from ${sourceKey} v${source.version}.`);
+  data.variables.entries.push(target);
+  data.summarizeVariable(target);
+  data.variables.missing = data.variables.missing.filter((m) => m.key !== targetKey);
+  if (move) {
+    data.variables.entries = data.variables.entries.filter((v) => v.key !== sourceKey);
+    data.variableActive.delete(sourceKey);
+  }
+  return undefined;
+}
+on("POST", "/api/variables/duplicate", ({ body }) => copyVariable(body, false));
+on("POST", "/api/variables/move", ({ body }) => copyVariable(body, true));
 on("POST", "/api/variables/purge", ({ body }) => {
   const named = body.keys as string[];
   const deleted = named.filter((key) => findVariable(key)?.visibility === "secret" && findVariable(key)?.usedBy.length === 0 && !findVariable(key)?.purgeExcluded);

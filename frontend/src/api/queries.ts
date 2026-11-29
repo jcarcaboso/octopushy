@@ -16,6 +16,7 @@ import type {
   TokenRequest,
   TrustInstallationRequest,
   VariableCandidate,
+  VariableCopy,
   VariableMakePlain,
   VariablePromotion,
   VariableRevocation,
@@ -737,6 +738,32 @@ export function useDeleteVariable() {
   return useMutation({
     mutationFn: (key: string) => unwrap(api.DELETE("/api/variables", { params: { query: { key } } })),
     onSettled: () => client.invalidateQueries({ queryKey: keys.variables }),
+  });
+}
+
+/** Copies the active value of a key to a new key on the server, keeping its visibility and description. */
+export function useDuplicateVariable() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: VariableCopy) => unwrap(api.POST("/api/variables/duplicate", { body })),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: keys.variables });
+      // A blocked step waiting on the new key may continue now.
+      void client.invalidateQueries({ queryKey: ["run"] });
+    },
+  });
+}
+
+/** Copies the active value of a key to a new key and deletes the source key once nothing uses it. */
+export function useMoveVariable() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: VariableCopy) => unwrap(api.POST("/api/variables/move", { body })),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: keys.variables });
+      // A blocked step waiting on the new key may continue now.
+      void client.invalidateQueries({ queryKey: ["run"] });
+    },
   });
 }
 

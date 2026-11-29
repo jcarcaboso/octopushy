@@ -393,6 +393,106 @@ public sealed partial class VariableStore(OctopushyDb db, Envelope envelope, Tim
         await RecordDeletionAsync(db, key, entry.LatestVersion, actor, clock.GetUtcNow(), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         // What this unit of work tracked of the key is gone too: a write after this one starts a new entry.
+        DetachKey(key);
+    }
+
+    /// <summary>
+    /// Copies the active value of <paramref name="sourceKey"/> to a new key <paramref name="targetKey"/>, keeping its visibility
+    /// and description. With <paramref name="move"/>, deletes <paramref name="sourceKey"/> in the same transaction once nothing
+    /// holds it, keeping its resolution audit and version watermark as <see cref="DeleteAsync"/> does. Values stay on the server
+    /// and are re-sealed under the new key and version.
+    /// </summary>
+    /// <param name="sourceHolders">What holds <paramref name="sourceKey"/> when moving: see <see cref="Api.VariableUses.HoldingAsync"/>.</param>
+    public async Task CopyAsync(string sourceKey, string targetKey, bool move, IReadOnlyCollection<string> sourceHolders,
+        string actor, int? expectedCurrentVersion, CancellationToken cancellationToken)
+    {
+        CheckUserKey(sourceKey);
+        CheckUserKey(targetKey);
+        if (sourceKey == targetKey)
+        {
+            throw new StoreException("Choose a different key.");
+        }
+
+        var source = await db.StoreEntries.AsNoTracking().FirstOrDefaultAsync(e => e.Key == sourceKey, cancellationToken)
+            ?? throw new StoreException($"There is no entry '{sourceKey}'.");
+        if (expectedCurrentVersion is { } expected && expected != source.CurrentVersion)
+        {
+            throw new StoreConflictException("The active version changed. Refresh and review before continuing.");
+        }
+
+        var active = await db.StoreVersions.AsNoTracking()
+            .FirstOrDefaultAsync(v => v.Key == sourceKey && v.Version == source.CurrentVersion, cancellationToken);
+        if (active is null || active.RevokedAt is not null || active.ActivatedAt is null)
+        {
+            throw new StoreException($"'{sourceKey}' has no active version to {(move ? "move" : "duplicate")}.");
+        }
+
+        if (await db.StoreEntries.AsNoTracking().AnyAsync(e => e.Key == targetKey, cancellationToken))
+        {
+            throw new StoreConflictException($"'{targetKey}' already exists.");
+        }
+
+        if (move)
+        {
+            var users = sourceHolders.Concat(await UnfinishedUsesAsync(sourceKey, cancellationToken)).Distinct(StringComparer.Ordinal).ToList();
+            if (users.Count > 0)
+            {
+                throw new StoreException($"'{sourceKey}' is still used by {string.Join(", ", users)}. Move it once nothing uses it, or duplicate it instead.");
+            }
+        }
+
+        var plaintext = envelope.Open(active.Ciphertext, active.WrappedKey, Context(sourceKey, active.Version));
+        var now = clock.GetUtcNow();
+        var targetVersion = await DeletedLatestVersionAsync(targetKey, cancellationToken) + 1;
+        var (ciphertext, wrapped) = envelope.Seal(plaintext, Context(targetKey, targetVersion));
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (move)
+        {
+            var deleted = await db.StoreEntries
+                .Where(e => e.Key == sourceKey && e.CurrentVersion == source.CurrentVersion && e.LatestVersion == source.LatestVersion)
+                .ExecuteDeleteAsync(cancellationToken);
+            if (deleted == 0)
+            {
+                throw new StoreConflictException("The entry changed concurrently. Refresh and try again.");
+            }
+
+            await db.StoreVersions.Where(v => v.Key == sourceKey).ExecuteDeleteAsync(cancellationToken);
+            await RecordDeletionAsync(db, sourceKey, source.LatestVersion, actor, now, cancellationToken);
+        }
+
+        db.StoreEntries.Add(new StoreEntry
+        {
+            Key = targetKey,
+            Visibility = source.Visibility,
+            Description = source.Description,
+            PurgeExcluded = move && source.PurgeExcluded,
+            CurrentVersion = targetVersion,
+            LatestVersion = targetVersion,
+            CreatedAt = now,
+            UpdatedAt = now,
+        });
+        db.StoreVersions.Add(new StoreVersion
+        {
+            Key = targetKey,
+            Version = targetVersion,
+            Ciphertext = ciphertext,
+            WrappedKey = wrapped,
+            CreatedAt = now,
+            ActivatedAt = now,
+            ActivatedBy = actor,
+            ActivationNote = $"{(move ? "Moved" : "Duplicated")} from {sourceKey} v{source.CurrentVersion}.",
+        });
+        await SaveAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        if (move)
+        {
+            DetachKey(sourceKey);
+        }
+    }
+
+    private void DetachKey(string key)
+    {
         var stale = db.ChangeTracker.Entries<StoreEntry>().Where(e => e.Entity.Key == key).Cast<Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry>()
             .Concat(db.ChangeTracker.Entries<StoreVersion>().Where(e => e.Entity.Key == key)).ToList();
         foreach (var tracked in stale)

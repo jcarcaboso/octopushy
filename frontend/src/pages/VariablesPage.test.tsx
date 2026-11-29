@@ -1015,6 +1015,106 @@ describe("VariablesPage folders", () => {
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(reason);
   });
+
+  it("duplicates a key to a new path and opens the copy in its folder", async () => {
+    const user = userEvent.setup();
+    const copyKey = "proxmox/site-c/api-token";
+    let entries = store().entries;
+    const { requests } = mockApi({
+      "GET /api/variables": () => store({ entries }),
+      "POST /api/variables/duplicate": () => {
+        entries = [...entries, entry({ key: copyKey, version: 1, latestVersion: 1, usedBy: [] })];
+      },
+    });
+    renderPage(`/variables?folder=proxmox/site-a&key=${siteAToken}`);
+    const selected = await pane();
+    await user.click(within(selected).getByRole("button", { name: "Details" }));
+    await user.click(within(selected).getByRole("button", { name: "Duplicate" }));
+
+    const dialog = screen.getByRole("dialog", { name: `Duplicate ${siteAToken}?` });
+    const input = within(dialog).getByLabelText("New key");
+    expect(input).toHaveValue(siteAToken);
+    const confirm = within(dialog).getByRole("button", { name: "Duplicate" });
+    expect(confirm).toBeDisabled();
+
+    // Rejects an existing key and a system/ key before sending.
+    await user.clear(input);
+    await user.type(input, siteACa);
+    expect(within(dialog).getByText("This key is already set.")).toBeInTheDocument();
+    expect(confirm).toBeDisabled();
+
+    await user.clear(input);
+    await user.type(input, "system/secret");
+    expect(confirm).toBeDisabled();
+
+    await user.clear(input);
+    await user.type(input, copyKey);
+    expect(confirm).toBeEnabled();
+    await user.click(confirm);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(requests.find((r) => r.path.endsWith("/duplicate"))?.body).toEqual({
+      sourceKey: siteAToken,
+      targetKey: copyKey,
+      expectedCurrentVersion: 3,
+    });
+    await waitFor(() => expect(address()).toBe(`?folder=proxmox/site-c&key=${copyKey}`));
+  });
+
+  it("moves an unused key to a new path and opens it there", async () => {
+    const user = userEvent.setup();
+    const movedKey = "proxmox/site-b/ca-cert";
+    let entries = store().entries;
+    const { requests } = mockApi({
+      "GET /api/variables": () => store({ entries }),
+      "POST /api/variables/move": () => {
+        entries = entries.filter((e) => e.key !== siteACa).concat(entry({ key: movedKey, visibility: "plain", value: "PEM", version: 1, latestVersion: 1, usedBy: [] }));
+      },
+    });
+    renderPage(`/variables?folder=proxmox/site-a&key=${siteACa}`);
+    const selected = await pane();
+    await user.click(within(selected).getByRole("button", { name: "Details" }));
+    await user.click(within(selected).getByRole("button", { name: "Move" }));
+
+    const dialog = screen.getByRole("dialog", { name: `Move ${siteACa}?` });
+    const input = within(dialog).getByLabelText("New key");
+    await user.clear(input);
+    await user.type(input, movedKey);
+    await user.click(within(dialog).getByRole("button", { name: "Move" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(requests.find((r) => r.path.endsWith("/move"))?.body).toEqual({
+      sourceKey: siteACa,
+      targetKey: movedKey,
+      expectedCurrentVersion: 1,
+    });
+    await waitFor(() => expect(address()).toBe(`?folder=proxmox/site-b&key=${movedKey}`));
+  });
+
+  it("warns when moving an in-use key and lets the operator switch to duplicating it", async () => {
+    const user = userEvent.setup();
+    mockApi({ "GET /api/variables": () => store() });
+    renderPage(opened(siteAToken));
+    const selected = await pane();
+    await user.click(within(selected).getByRole("button", { name: "Details" }));
+    await user.click(within(selected).getByRole("button", { name: "Move" }));
+
+    const dialog = screen.getByRole("dialog", { name: `Move ${siteAToken}?` });
+    expect(dialog).toHaveTextContent("It is still used by these");
+    expect(within(dialog).getByText("recipe/site-a")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "duplicate it instead" }));
+    expect(screen.getByRole("dialog", { name: `Duplicate ${siteAToken}?` })).toBeInTheDocument();
+  });
+
+  it("disables Duplicate and Move when a secret has no usable active version", async () => {
+    const user = userEvent.setup();
+    mockApi({ "GET /api/variables": () => store() });
+    renderPage(opened(siteBToken));
+    const selected = await pane();
+    await user.click(within(selected).getByRole("button", { name: "Details" }));
+    expect(within(selected).getByRole("button", { name: "Duplicate" })).toBeDisabled();
+    expect(within(selected).getByRole("button", { name: "Move" })).toBeDisabled();
+  });
 });
 
 describe("VariablesPage revealing secrets", () => {

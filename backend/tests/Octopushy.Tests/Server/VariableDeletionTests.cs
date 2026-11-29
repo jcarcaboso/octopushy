@@ -336,6 +336,112 @@ public class VariableDeletionTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.DoesNotContain(Secret, await File.ReadAllTextAsync(Path.Combine(server.DataDirectory, "logs", $"{raced}.jsonl")));
     }
 
+    [Fact]
+    public async Task Duplicating_re_seals_the_active_value_under_the_new_key_and_keeps_the_source()
+    {
+        await using var server = await ServerHarness.StartAsync(postgres);
+        using var client = await SignInAsync(server);
+        await server.SyncAndTrustAsync(client);
+
+        // Prepare a previously deleted destination key so we also verify its version watermark continues.
+        const string Copy = "proxmox/new-site/read-only-token";
+        await server.SetSecretAsync(Copy, "older value");
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync("/api/variables?key=" + Copy)).StatusCode);
+
+        // Give the in-use Token a description, a second active version, and an unpromoted candidate.
+        (await client.PutAsJsonAsync("/api/variables", new { key = Token, value = "token-v2", visibility = "secret", description = "Read-only API token" })).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/variables/candidates", new { key = Token, value = "token-candidate" })).EnsureSuccessStatusCode();
+
+        // Stale expectedCurrentVersion is refused with 409.
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/variables/duplicate",
+            new { sourceKey = Token, targetKey = Copy, expectedCurrentVersion = 1 })).StatusCode);
+
+        // Duplicating an in-use key succeeds and leaves the source and its versions intact.
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/variables/duplicate",
+            new { sourceKey = Token, targetKey = Copy, expectedCurrentVersion = 2 })).StatusCode);
+
+        await using (var scope = server.Services.CreateAsyncScope())
+        {
+            var store = scope.ServiceProvider.GetRequiredService<VariableStore>();
+            Assert.Equal(("token-v2", 2), await store.GetAsync(Copy, CancellationToken.None));
+            Assert.Equal(("token-v2", 2), await store.GetAsync(Token, CancellationToken.None));
+        }
+
+        var copyEntry = await server.QueryAsync(db => db.StoreEntries.AsNoTracking().SingleAsync(e => e.Key == Copy));
+        Assert.Equal((Visibilities.Secret, "Read-only API token", 2, 2, false),
+            (copyEntry.Visibility, copyEntry.Description, copyEntry.CurrentVersion, copyEntry.LatestVersion, copyEntry.PurgeExcluded));
+        var copyVersion = await server.QueryAsync(db => db.StoreVersions.AsNoTracking().SingleAsync(v => v.Key == Copy));
+        Assert.Equal(("ops", $"Duplicated from {Token} v2."), (copyVersion.ActivatedBy, copyVersion.ActivationNote));
+
+        // Existing target is refused (409), same key and system/ keys are refused (400).
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/variables/duplicate",
+            new { sourceKey = Token, targetKey = Copy })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/variables/duplicate",
+            new { sourceKey = Token, targetKey = Token })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/variables/duplicate",
+            new { sourceKey = Token, targetKey = "system/sneaky" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/variables/duplicate",
+            new { sourceKey = "system/agent-ca/key", targetKey = "escaped/key" })).StatusCode);
+
+        // A secret whose active version is revoked cannot be duplicated.
+        (await client.PostAsJsonAsync("/api/variables/revoke", new { key = Copy, version = 2, reason = "Revoked" })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/variables/duplicate",
+            new { sourceKey = Copy, targetKey = "proxmox/new-site/copy-2" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Moving_copies_the_active_value_and_deletes_an_unused_source_while_refusing_one_in_use()
+    {
+        await using var server = await ServerHarness.StartAsync(postgres);
+        using var client = await SignInAsync(server);
+        var agent = await server.ConnectAgentAsync("home");
+        await server.SyncAndTrustAsync(client);
+        var run = await ProvisionAsync(server, agent);
+        var attempt = run.Steps.SelectMany(s => s.Attempts).First();
+
+        // Moving an in-use key is refused, leaving both source and target untouched.
+        const string BlockedTarget = "proxmox/other/read-only-token";
+        var refused = await client.PostAsJsonAsync("/api/variables/move", new { sourceKey = Token, targetKey = BlockedTarget });
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        var title = await TitleAsync(refused);
+        Assert.Contains($"'{Token}' is still used by ", title);
+        Assert.Contains("duplicate it instead", title);
+        Assert.True(await server.QueryAsync(db => db.StoreEntries.AnyAsync(e => e.Key == Token)));
+        Assert.False(await server.QueryAsync(db => db.StoreEntries.AnyAsync(e => e.Key == BlockedTarget)));
+
+        // An unused secret with multiple versions, purge exclusion, and historical resolution audit moves atomically.
+        const string OldKey = "proxmox/old-host/vm/secret";
+        const string NewKey = "proxmox/new-host/vm/secret";
+        (await client.PutAsJsonAsync("/api/variables", new { key = OldKey, value = "first", visibility = "secret", description = "VM secret" })).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync("/api/variables", new { key = OldKey, value = "second", visibility = "secret", description = "VM secret" })).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/variables/purge-exclusion", new { key = OldKey, excluded = true })).EnsureSuccessStatusCode();
+        await server.WithDbAsync(async db =>
+        {
+            db.SecretResolutions.Add(new SecretResolution { Key = OldKey, Version = 1, AttemptId = attempt.Id, AgentId = agent.Id, ResolvedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+        });
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/variables/move",
+            new { sourceKey = OldKey, targetKey = NewKey, expectedCurrentVersion = 2 })).StatusCode);
+
+        Assert.False(await server.QueryAsync(db => db.StoreEntries.AnyAsync(e => e.Key == OldKey)));
+        Assert.False(await server.QueryAsync(db => db.StoreVersions.AnyAsync(v => v.Key == OldKey)));
+        var deleted = await server.QueryAsync(db => db.DeletedStoreKeys.AsNoTracking().SingleAsync(d => d.Key == OldKey));
+        Assert.Equal((2, "ops"), (deleted.LatestVersion, deleted.DeletedBy));
+        var resolution = await server.QueryAsync(db => db.SecretResolutions.AsNoTracking().SingleAsync(r => r.Key == OldKey));
+        Assert.Equal((1, attempt.Id), (resolution.Version, resolution.AttemptId));
+
+        var moved = await server.QueryAsync(db => db.StoreEntries.AsNoTracking().SingleAsync(e => e.Key == NewKey));
+        Assert.Equal((Visibilities.Secret, "VM secret", 1, 1, true),
+            (moved.Visibility, moved.Description, moved.CurrentVersion, moved.LatestVersion, moved.PurgeExcluded));
+        var movedVersion = await server.QueryAsync(db => db.StoreVersions.AsNoTracking().SingleAsync(v => v.Key == NewKey));
+        Assert.Equal($"Moved from {OldKey} v2.", movedVersion.ActivationNote);
+
+        await using var scope = server.Services.CreateAsyncScope();
+        var store = scope.ServiceProvider.GetRequiredService<VariableStore>();
+        Assert.Equal(("second", 1), await store.GetAsync(NewKey, CancellationToken.None));
+    }
+
     private static async Task ReplaceConnectionKeysAsync(ServerHarness server, string message)
     {
         await server.SetSecretAsync("replacement/read", "a replacement read-only token");
