@@ -26,7 +26,9 @@ more services with links, four agents, variables and a lab repository with revis
 `home/korriban`, has been offline for two days, with its one machine, `nas`.
 
 [/inventory](http://127.0.0.1:5176/inventory) shows uptime from `GET /api/uptime` (mock/uptime.ts): korriban and nas are
-down, jellyfin on media is degraded (its first link answers 502 since 40 minutes ago), and dns has no answers yet.
+down, jellyfin on media is degraded (its first link answers 502 since 40 minutes ago), proxmox-backup on pbs is down
+(503 since 12 minutes ago), and dns has no answers yet. Its Needs attention strip adds media's and jellyfin's failed runs
+and the guests and service waiting for approval.
 [/services](http://127.0.0.1:5176/services) lists the links under home.example.org, ops.example.org (fleet's three
 links, and open-webui) and No domain (technitium's address).
 

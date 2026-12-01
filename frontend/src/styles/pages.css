@@ -2136,6 +2136,144 @@
 .liveness--warning { color: var(--warning-fg); }
 .liveness--danger { color: var(--danger-fg); }
 .liveness--muted { color: var(--text-faint); }
+.liveness--attention { color: var(--attention-fg); }
+
+.inv-row__note--danger {
+  color: var(--danger-fg);
+}
+
+/* How many items under a row are not fine. */
+.inv-count {
+  flex: none;
+  justify-content: center;
+  min-width: 1.25rem;
+  padding: 0 0.3rem;
+  line-height: 1.1rem;
+  font-size: 0.6875rem;
+}
+
+.inv-row__sign {
+  display: inline-flex;
+  flex: none;
+  line-height: 0;
+}
+
+/* Why a machine or service is red: the danger surface, above the facts. */
+.inv-why {
+  padding-top: var(--space-4);
+}
+
+.inv-why .inv-facts {
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+/* Needs attention: one line per item that is wrong or waits, above the columns. */
+.inv-attention {
+  container: inv-attention / inline-size;
+  margin-bottom: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.inv-attention__head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.inv-attention__head h2 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.inv-attention__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.inv-attention__row {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(4.5rem, auto) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+
+.inv-attention__row:last-child {
+  border-bottom: 0;
+}
+
+.inv-attention__row--selected {
+  background: var(--surface-3);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.inv-attention__path {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.inv-attention__path > span,
+.inv-attention__path > strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inv-attention__path strong {
+  font-weight: 600;
+}
+
+.inv-attention__sep {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.inv-attention__reason {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.inv-attention__since {
+  color: var(--text-faint);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Too narrow for one line each: the reason goes under the path. */
+@container inv-attention (max-width: 44rem) {
+  .inv-attention__row {
+    grid-template-columns: 14px minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "mark path since action"
+      ". reason reason action";
+    row-gap: 0.1rem;
+  }
+
+  .inv-attention__row > :first-child { grid-area: mark; }
+  .inv-attention__path { grid-area: path; }
+  .inv-attention__reason { grid-area: reason; }
+  .inv-attention__since { grid-area: since; }
+  .inv-attention__row > .button { grid-area: action; }
+}
 
 .inv-unmanaged {
   margin-top: var(--space-2);
