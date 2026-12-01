@@ -55,6 +55,7 @@ default.
 
 | Run | What it shows |
 |---|---|
+| [/runs/configure-diff](http://127.0.0.1:5176/runs/configure-diff) | #53, ns waiting for approval: technitium-dns-lxc 1.5→1.6, the files that changed (guest.yaml and three of the workflow's), 90 tasks by role |
 | [/runs/deployed](http://127.0.0.1:5176/runs/deployed) | #52, fleet deployed: three images bumped (fleet-manager 0.12.4→0.13.0), postgres unchanged |
 | [/runs/pipeline-failed](http://127.0.0.1:5176/runs/pipeline-failed) | #51, jellyfin 10.10.7→10.11.0: the `dns` stage applied, the `deploy` playbook failed with an error and a log; offers Retry this stage |
 | [/runs/provision-approval](http://127.0.0.1:5176/runs/provision-approval) | #49, bb (VM 112) waiting for approval: disk scsi0 32→64 GiB, memory 4→8 GiB, tags +agents, a sensitive bridge, a new firewall rule |

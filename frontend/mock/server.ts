@@ -6,7 +6,9 @@ import type {
   SnippetAccess,
 } from "../src/api/types.ts";
 import * as data from "./data.ts";
-import { Refused, approve, cancel, forceStop, headCommit, hex, logChunk, reject, resources, runs, startRun, summary, type Resource } from "./runs.ts";
+import {
+  Refused, approve, cancel, forceStop, headCommit, hex, logChunk, reject, resources, runDiffs, runs, startRun, summary, type Resource,
+} from "./runs.ts";
 import { uptime } from "./uptime.ts";
 
 const port = Number(process.env.MOCK_PORT ?? 18280);
@@ -213,6 +215,7 @@ on("GET", "/api/runs", ({ query }) => {
   return runs.filter((r) => !status || r.run.status === status).slice(0, limit).map(summary);
 });
 on("GET", "/api/runs/{id}", ({ params }) => runById(params.id) ?? notFound("run"));
+on("GET", "/api/runs/{id}/diff", ({ params }) => (runById(params.id) ? (runDiffs.get(params.id) ?? { groups: [] }) : notFound("run")));
 on("POST", "/api/runs/{id}/steps/{stepId}/approve", ({ params, body }) =>
   approve(params.id, params.stepId, user ?? "ops", (body.note as string) ?? null, (body.planSha256 as string) ?? null));
 on("POST", "/api/runs/{id}/steps/{stepId}/reject", ({ params, body }) => reject(params.id, params.stepId, user ?? "ops", (body.note as string) ?? null));
