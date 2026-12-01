@@ -288,6 +288,8 @@ describe("the files a configure run's approval moves", () => {
     await userEvent.click(tasks);
     expect(workflow.getByRole("region", { name: "modules/dns/roles/node/tasks/main.yml" })).toBeInTheDocument();
     expect(files.getByText("The repository's own text at the two commits. What the guest has now is not read.")).toBeInTheDocument();
+    // The file names are not listed again above the diff.
+    expect(screen.queryByRole("button", { name: /Recipe files/ })).toBeNull();
 
     // The role a changed file is in says so; its tasks open in place.
     const ran = within(screen.getByRole("region", { name: "What it runs" }));
@@ -306,6 +308,7 @@ describe("the files a configure run's approval moves", () => {
     renderAt(<RunPage />, { path: "/runs/:id", route: "/runs/run-1" });
     await screen.findByRole("list", { name: "What moves" });
     expect(screen.queryByRole("region", { name: /Files that/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Recipe files/ })).toBeInTheDocument();
     expect(requests.map((r) => r.path)).not.toContain("/api/runs/run-1/diff");
   });
 });
