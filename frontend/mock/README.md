@@ -26,7 +26,9 @@ more services with links, four agents, variables and a lab repository with revis
 `home/korriban`, has been offline for two days, with its one machine, `nas`.
 
 [/inventory](http://127.0.0.1:5176/inventory) shows uptime from `GET /api/uptime` (mock/uptime.ts): korriban and nas are
-down, jellyfin on media is degraded (its first link answers 502 since 40 minutes ago), and dns has no answers yet.
+down, jellyfin on media is degraded (its first link answers 502 since 40 minutes ago), proxmox-backup on pbs is down
+(503 since 12 minutes ago), and dns has no answers yet. Its Needs attention strip adds media's and jellyfin's failed runs
+and the guests and service waiting for approval.
 [/services](http://127.0.0.1:5176/services) lists the links under home.example.org, ops.example.org (fleet's three
 links, and open-webui) and No domain (technitium's address).
 
@@ -55,6 +57,7 @@ default.
 
 | Run | What it shows |
 |---|---|
+| [/runs/configure-diff](http://127.0.0.1:5176/runs/configure-diff) | #53, ns waiting for approval: technitium-dns-lxc 1.5→1.6, the files that changed (guest.yaml and three of the workflow's), 90 tasks by role |
 | [/runs/deployed](http://127.0.0.1:5176/runs/deployed) | #52, fleet deployed: three images bumped (fleet-manager 0.12.4→0.13.0), postgres unchanged |
 | [/runs/pipeline-failed](http://127.0.0.1:5176/runs/pipeline-failed) | #51, jellyfin 10.10.7→10.11.0: the `dns` stage applied, the `deploy` playbook failed with an error and a log; offers Retry this stage |
 | [/runs/provision-approval](http://127.0.0.1:5176/runs/provision-approval) | #49, bb (VM 112) waiting for approval: disk scsi0 32→64 GiB, memory 4→8 GiB, tags +agents, a sensitive bridge, a new firewall rule |

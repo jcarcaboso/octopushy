@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
-import type { GuestSummary, InstallationSummary, Inventory, ObservedGuest, ServiceSummary, Uptime, UptimeCheck } from "../api/types";
+import type { GuestSummary, InstallationSummary, Inventory, ObservedGuest, RunSummary, ServiceSummary, Uptime, UptimeCheck } from "../api/types";
 import { mockApi, renderAt } from "../test/utils";
 import { InventoryPage } from "./InventoryPage";
 
@@ -94,7 +94,7 @@ it("starts on the first node with a problem and opens Proxmox in that node's own
   expect(proxmox).toHaveAttribute("target", "proxmox-home-korriban-korriban");
   // noopener would make every click a new tab.
   expect(proxmox).not.toHaveAttribute("rel");
-  expect(screen.getByText(/3 problems/)).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Inventory" }).closest("header")).toHaveTextContent(/3 problems/);
 });
 
 it("shows a machine's HTTP check and history without SSH", async () => {
@@ -127,7 +127,7 @@ it("shows the services column only for a machine that has services", async () =>
   const details = column("Details");
   expect(within(details).getByText("Degraded")).toBeInTheDocument();
   expect(within(details).getByRole("link", { name: "https://media.lab.test/" })).toHaveAttribute("target", "_blank");
-  expect(within(details).getByText(/HTTP 502/)).toBeInTheDocument();
+  expect(within(details).getAllByText(/HTTP 502/).length).toBeGreaterThan(0);
 });
 
 it("shows the names a service's stages set, opens the first and offers it as a link", async () => {
@@ -254,6 +254,94 @@ it("names the list a narrow page shows, and its path leads back up", async () =>
   expect(within(column("Details")).getByRole("heading", { name: "pve01" })).toBeInTheDocument();
   await user.click(within(column("Nodes")).getByRole("button", { name: /pve01/ }));
   expect(frame()).toHaveAttribute("data-level", "machines");
+});
+
+const run = (number: number, status: string, detail: string | null): RunSummary => ({
+  id: `run-${number}`, number, operation: "configure", resourceId: "guest-dns", resourceKind: "guest", address: "home/pve01/dns", status, detail,
+  reason: "manual", commit: null, createdAt: "2026-11-12T08:30:00Z", startedAt: "2026-11-12T08:30:00Z",
+  finishedAt: status === "failed" ? "2026-11-12T08:40:00Z" : null, currentStep: null, waiting: null, steps: [], canCancel: false,
+});
+
+/** pve01's dns failed its last run and data waits for approval; korriban's node is down, as is the nas under it. */
+function showTrouble(route = "/inventory") {
+  const failed = run(491, "failed", "The playbook failed at Start the broker.");
+  const waiting = run(493, "awaiting-approval", "Approval is manual.");
+  const trouble: Inventory = {
+    ...inventory,
+    labs: [{
+      ...inventory.labs[0],
+      installations: [
+        installation("pve01", "https://10.0.0.2:8006/", true, [
+          media,
+          { ...dns, status: "failed", statusDetail: "Run #491 failed.", lastRun: failed },
+          { ...data, status: "awaiting-approval", statusDetail: "Run #493 waits for a decision.", activeRun: waiting },
+        ], [haos]),
+        installation("korriban", "https://10.0.0.3:8006/", false, [nas]),
+      ],
+    }],
+  };
+  mockApi({ "GET /api/inventory": () => trouble, "GET /api/uptime": () => uptime() });
+  renderAt(<InventoryPage />, { path: "/inventory", route });
+}
+
+it("lists what needs attention, worst first, with one way to deal with each", async () => {
+  showTrouble("/inventory?node=home/pve01/pve01");
+  const strip = await screen.findByRole("region", { name: "Needs attention" });
+  expect(strip).toHaveTextContent("4 problems · 1 waiting for you");
+  const rows = within(strip).getAllByRole("listitem");
+  expect(rows.map((r) => r.querySelector("strong")?.textContent)).toEqual(["dns", "korriban", "nas", "jellyfin", "data"]);
+  expect(rows[2]).toHaveTextContent(/^korriban.*nas/);
+  expect(within(rows[1]).getByRole("img", { name: "Down" })).toBeInTheDocument();
+  expect(rows[1]).toHaveTextContent("Down · https://10.0.0.3:8006/ · HTTP 502");
+
+  // A failed run opens the run; one waiting for approval is reviewed there.
+  expect(within(rows[0]).getByRole("img", { name: "Failed" })).toBeInTheDocument();
+  expect(rows[0]).toHaveTextContent("Run #491 failed · The playbook failed at Start the broker.");
+  expect(within(rows[0]).getByRole("link", { name: "Open run" })).toHaveAttribute("href", "/runs/run-491");
+  expect(within(rows[3]).getByRole("img", { name: "Degraded" })).toBeInTheDocument();
+  expect(rows[3]).toHaveTextContent("1 of 2 checks down: https://jellyfin.lab.test/ · HTTP 502");
+  const review = within(rows[4]).getByRole("link", { name: "Review" });
+  expect(review).toHaveAttribute("href", "/runs/run-493");
+  expect(review).toHaveClass("button--primary");
+
+  // A check that is down opens the item in the columns, and the strip marks the one chosen.
+  const user = userEvent.setup();
+  await user.click(within(rows[3]).getByRole("link", { name: "Open" }));
+  expect(within(column("Details")).getByRole("heading", { name: "jellyfin" })).toBeInTheDocument();
+  expect(within(column("Services")).getByRole("button", { name: /jellyfin/ })).toHaveAttribute("aria-current", "true");
+  expect(within(screen.getByRole("region", { name: "Needs attention" })).getAllByRole("listitem")[3]).toHaveAttribute("aria-current", "true");
+});
+
+it("rolls what is wrong up to the node, in place of its own uptime", async () => {
+  showTrouble("/inventory?node=home/pve01/pve01");
+  const nodes = await screen.findByRole("region", { name: "Nodes" });
+  const pve01 = within(nodes).getByRole("button", { name: /pve01/ });
+  // Its Proxmox API answers, but a machine failed under it.
+  expect(within(pve01).getByRole("img", { name: "Problem below" })).toBeInTheDocument();
+  expect(pve01).toHaveTextContent("1 problem, 1 degraded below");
+  expect(pve01).toHaveTextContent("1 waiting for you below");
+  expect(within(pve01).getByRole("img", { name: "Something below is wrong" })).toBeInTheDocument();
+  expect(pve01).not.toHaveTextContent("100%");
+
+  // Problems first, then degraded, then waiting, then the rest.
+  const machines = within(column("Machines")).getAllByRole("button", { name: /media|dns|data/ });
+  expect(machines.map((b) => b.textContent)).toEqual([
+    expect.stringContaining("dns"), expect.stringContaining("media"), expect.stringContaining("data"),
+  ]);
+  // media's own SSH check is up, but jellyfin is degraded: no 100% beside it.
+  expect(within(machines[1]).getByRole("img", { name: "Degraded below" })).toBeInTheDocument();
+  expect(machines[1]).not.toHaveTextContent("100%");
+});
+
+it("says why a machine is red, and keeps it under Problems", async () => {
+  showTrouble("/inventory?show=problems&node=home/pve01/pve01&machine=home/pve01/dns");
+  const details = await screen.findByRole("region", { name: "Details" });
+  expect(within(details).getByText("Why it is red")).toBeInTheDocument();
+  expect(within(details).getByRole("link", { name: "#491 Failed" })).toHaveAttribute("href", "/runs/run-491");
+  expect(within(details).getByText("The playbook failed at Start the broker.")).toBeInTheDocument();
+  // The filter keeps what is wrong by its deploy status too; waiting is not a problem.
+  const machines = within(column("Machines")).getAllByRole("button");
+  expect(machines.map((b) => b.textContent)).toEqual([expect.stringContaining("dns"), expect.stringContaining("media")]);
 });
 
 it("says when no agent checks uptime", async () => {

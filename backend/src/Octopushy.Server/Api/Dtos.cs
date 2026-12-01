@@ -244,7 +244,47 @@ public sealed record RunDetailDto(
     /// </summary>
     IReadOnlyList<RunImageDto>? Images = null,
     /// <summary>The commit the <c>Before</c> side of <see cref="Images"/> was read at. Null when nothing was applied before.</summary>
-    string? BaselineCommit = null);
+    string? BaselineCommit = null,
+    /// <summary>
+    /// For a configure run made after something was applied to the guest: its workflow at the version last applied and at the
+    /// run's, and that <c>GET /api/runs/{id}/diff</c> has commits to compare. Null for any other run, a guest's first, and a
+    /// run made before this was kept.
+    /// </summary>
+    RunRepositoryChangesDto? RepositoryChanges = null);
+
+/// <summary>A configure run's workflow, at the version last applied, when known, and at the run's.</summary>
+public sealed record RunRepositoryChangesDto(string WorkflowId, string? FromVersion, string ToVersion);
+
+/// <summary>
+/// What changed in the repositories since the guest's last applied run, as the repositories' own text at the two commits of
+/// each range the run recorded. It is not a prediction of what the run changes on the guest, and the guest is not read.
+/// </summary>
+public sealed record RunDiffDto(IReadOnlyList<RunDiffGroupDto> Groups);
+
+/// <summary>
+/// One range of a run's diff. <paramref name="Kind"/> is <c>guest</c>, the guest's folder, or <c>workflow</c>, its workflow's
+/// folder and setup stage's root. <paramref name="Label"/> is the guest's folder or the workflow's id. <paramref name="Repository"/>
+/// is a workflows repository's URL, null for the lab repository. <paramref name="Omitted"/> files changed past the limit of
+/// files a diff lists.
+/// </summary>
+public sealed record RunDiffGroupDto(
+    string Kind,
+    string Label,
+    string? Repository,
+    string FromCommit,
+    string ToCommit,
+    string? FromVersion,
+    string? ToVersion,
+    IReadOnlyList<string> Paths,
+    IReadOnlyList<RunDiffFileDto> Files,
+    int Omitted);
+
+/// <summary>
+/// One file of a range. <paramref name="Status"/> is <c>added</c>, <c>modified</c> or <c>deleted</c>. <paramref name="Patch"/> is
+/// its unified diff from the first <c>@@</c> hunk header on, as Git prints it, or null for a binary file and one past the
+/// diff's size limit; <paramref name="Truncated"/> when it was cut short or left out. Repository text: render it, never run it.
+/// </summary>
+public sealed record RunDiffFileDto(string Path, string Status, int Additions, int Deletions, bool Binary, bool Truncated, string? Patch);
 
 /// <summary>
 /// One service of a compose file and the image it names, as written in the file, such as

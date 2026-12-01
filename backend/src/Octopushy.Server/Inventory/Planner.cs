@@ -408,9 +408,10 @@ public sealed partial class Planner(RunEngine engine, RunFactory factory, Revisi
         var applied = configuration?.AppliedRevisionId is { } id
             ? await db.Revisions.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, cancellationToken)
             : null;
-        var changed = applied is null ? null : await ChangedSinceAsync(applied, revision, guest, cancellationToken);
+        (IReadOnlyList<string> Files, RepositoryChangesContext Context)? changes = applied is null ? null : await ChangedSinceAsync(applied, revision, guest, cancellationToken);
         var peers = await GuestReports.PeersAsync(db, repository, guest, cancellationToken);
-        var run = factory.Configure(repository, guest, resource, revision, action, reason, configuration, changed, scheduledFor, peers);
+        var run = factory.Configure(repository, guest, resource, revision, action, reason, configuration, changes?.Files, scheduledFor, peers,
+            changes?.Context);
         // However it is started, a run of the onChange action delivers what the peers reported now, so that is not owed another run.
         if (peers is not null && configuration is not null && action == guest.Setup?.Configure?.OnChange?.Id)
             configuration.PeerReports = peers.ToJsonString();
@@ -421,31 +422,59 @@ public sealed partial class Planner(RunEngine engine, RunFactory factory, Revisi
     /// What changed under the guest's folder, its workflow's folder and its setup stage's root since <paramref name="applied"/>,
     /// each in the repository it lives in: the guest's folder in the lab repository, between the two config commits, and the
     /// workflow between the commits it resolved to in each revision. A new release with no new config commit shows as what
-    /// changed in the workflow.
+    /// changed in the workflow. The names, at most 200, are listed from the ranges, which the run keeps to show their text.
     /// </summary>
-    private async Task<IReadOnlyList<string>> ChangedSinceAsync(DefinitionRevision applied, DefinitionRevision revision, GuestDefinition guest,
-        CancellationToken cancellationToken)
+    private async Task<(IReadOnlyList<string> Files, RepositoryChangesContext Context)> ChangedSinceAsync(DefinitionRevision applied,
+        DefinitionRevision revision, GuestDefinition guest, CancellationToken cancellationToken)
     {
+        var context = ChangedRanges(applied, revision, guest, out var moved);
+        var changed = new List<string>();
+        // One listing per repository and pair of commits: a lab-kept workflow's names come in Git's order with the guest's.
+        foreach (var same in context.Ranges.GroupBy(r => (r.Repository, r.From, r.To)))
+        {
+            var source = same.Key.Repository is { } url ? workflowMirrors.For(url) : mirror;
+            changed.AddRange(await source.ChangedFilesAsync(same.Key.From, same.Key.To, same.SelectMany(r => r.Paths).ToList(), cancellationToken));
+        }
+
+        if (moved is not null)
+            changed.Add(moved);
+        return (changed.Take(200).ToList(), context);
+    }
+
+    /// <summary>
+    /// The ranges <see cref="ChangedSinceAsync"/> compares. A workflow that moved between repositories, or whose applied commit
+    /// is not known, has no range: <paramref name="moved"/> names it instead, as one line.
+    /// </summary>
+    private static RepositoryChangesContext ChangedRanges(DefinitionRevision applied, DefinitionRevision revision, GuestDefinition guest,
+        out string? moved)
+    {
+        moved = null;
         var workflow = guest.Workflow!;
         string[] paths = [workflow.Directory, workflow.Setup!.Root];
-        if (workflow.Repository is null && applied.WorkflowsRepository is null)
-            return await mirror.ChangedFilesAsync(applied.Commit, revision.Commit, [.. paths, guest.Directory], cancellationToken);
+        var ranges = new List<RepositoryRange>();
+        if (applied.Commit != revision.Commit)
+            ranges.Add(new RepositoryRange(RepositoryRangeGroups.Guest, null, applied.Commit, revision.Commit, [guest.Directory]));
 
-        var changed = (await mirror.ChangedFilesAsync(applied.Commit, revision.Commit, [guest.Directory], cancellationToken)).ToList();
         var resolutions = RevisionCache.Resolutions(applied.Resolutions);
-        var before = (resolutions.FirstOrDefault(r => r.Reference == guest.WorkflowReference.ToString() && r.Commit is not null)
-            ?? resolutions.FirstOrDefault(r => r.WorkflowId == workflow.Id && r.Commit is not null))?.Commit;
-        if (workflow.Repository is { } repository && applied.WorkflowsRepository == repository && before is not null)
+        var resolved = resolutions.FirstOrDefault(r => r.Reference == guest.WorkflowReference.ToString() && r.Commit is not null)
+            ?? resolutions.FirstOrDefault(r => r.WorkflowId == workflow.Id && r.Commit is not null);
+        var fromVersion = resolved?.WorkflowId == workflow.Id ? resolved.Version : null;
+        if (workflow.Repository is null && applied.WorkflowsRepository is null)
+        {
+            if (applied.Commit != revision.Commit)
+                ranges.Add(new RepositoryRange(RepositoryRangeGroups.Workflow, null, applied.Commit, revision.Commit, paths));
+        }
+        else if (workflow.Repository is { } repository && applied.WorkflowsRepository == repository && resolved?.Commit is { } before)
         {
             if (before != workflow.Commit)
-                changed.AddRange(await workflowMirrors.For(repository).ChangedFilesAsync(before, workflow.Commit!, paths, cancellationToken));
+                ranges.Add(new RepositoryRange(RepositoryRangeGroups.Workflow, repository, before, workflow.Commit!, paths));
         }
         else
         {
-            changed.Add($"M {workflow.Directory} (now {workflow.Label} from {workflow.Repository ?? "this repository"})");
+            moved = $"M {workflow.Directory} (now {workflow.Label} from {workflow.Repository ?? "this repository"})";
         }
 
-        return changed.Take(200).ToList();
+        return new RepositoryChangesContext(workflow.Id, fromVersion, workflow.Version.ToString(), ranges);
     }
 
     /// <summary>Observes an installation now, in the background, unless an observation of it is under way.</summary>

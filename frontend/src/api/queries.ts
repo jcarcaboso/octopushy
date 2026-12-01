@@ -37,6 +37,7 @@ export const keys = {
   installation: (id: string) => ["installation", id] as const,
   runs: (status: string | null) => ["runs", status ?? "all"] as const,
   run: (id: string) => ["run", id] as const,
+  runDiff: (id: string) => ["run-diff", id] as const,
   agents: ["agents"] as const,
   tokens: ["tokens"] as const,
   variables: ["variables"] as const,
@@ -238,6 +239,19 @@ export function useRun(id: string) {
       if (!data) return 2_500;
       return isRunFinished(data.run.status) ? false : 2_500;
     },
+  });
+}
+
+/**
+ * The repository text a configure run's changed files came from. A run's ranges never change once it is made, so it is
+ * read once. Only for a run that recorded them: `enabled` is false for any other.
+ */
+export function useRunDiff(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.runDiff(id),
+    queryFn: () => unwrap(api.GET("/api/runs/{id}/diff", { params: { path: { id } } })),
+    enabled,
+    staleTime: Infinity,
   });
 }
 

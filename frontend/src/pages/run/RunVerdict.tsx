@@ -10,6 +10,7 @@ import { humanize } from "../../lib/format";
 import { headlineImage, imageChanges } from "../../lib/images";
 import { elapsed, formatDuration } from "../../lib/time";
 import { ApprovalPanel } from "./ApprovalPanel";
+import { ApprovalSummary } from "./ApprovalSummary";
 import { approvalProps } from "./approval";
 import { Emphasized, LevelChip } from "./RunChanges";
 import { decisionNote, lastSegment, stepTitle } from "./steps";
@@ -186,6 +187,8 @@ export function RunVerdict({ detail, tiles, live, notice, actions }: Props) {
   const steps = [...detail.steps].sort((a, b) => Number(a.ordinal) - Number(b.ordinal));
   const waitingStep = steps.find((s) => s.kind === "approval" && s.status === "awaiting-approval");
   const failedStep = run.status === "failed" ? steps.find((s) => s.status === "failed") : undefined;
+  // A configure run waiting for approval says what moves in its chips, the headline's change among them.
+  const chips = run.operation === "configure" && run.status === "awaiting-approval" && waitingStep !== undefined;
   return (
     <section className={`verdict verdict--${tone}`} aria-label="Summary">
       <div className="verdict__state">
@@ -198,7 +201,7 @@ export function RunVerdict({ detail, tiles, live, notice, actions }: Props) {
           </span>
         ) : null}
       </div>
-      <Headline detail={detail} tiles={tiles} />
+      {chips ? null : <Headline detail={detail} tiles={tiles} />}
       {/* The approval below prints the waiting step's detail, which is usually the run's too. */}
       {run.detail && run.detail !== waitingStep?.detail ? <p className="verdict__text">{run.detail}</p> : null}
       {run.waiting && run.waiting !== run.detail ? (
@@ -211,6 +214,7 @@ export function RunVerdict({ detail, tiles, live, notice, actions }: Props) {
       {notice}
       {waitingStep ? (
         <div className="verdict__approval">
+          {chips ? <ApprovalSummary detail={detail} tiles={tiles} step={waitingStep} /> : null}
           <ApprovalPanel {...approvalProps(detail, waitingStep)} overview={[]} />
         </div>
       ) : null}

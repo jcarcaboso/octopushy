@@ -99,6 +99,10 @@ const guests: GuestBase[] = [
   { id: "dns", name: "dns", vmid: 121, type: "container", workflow: "lxc-basic@1", resolved: "lxc-basic@1.2", ip: "10.15.60.21", cores: 1,
     memory: 1024, disks: [8], tags: ["homelab", "dns"], uptimeHours: 0,
     links: [{ label: "Open DNS admin", url: "https://10.15.60.21:53443/" }] },
+  { id: "ns", name: "ns", vmid: 122, type: "container", workflow: "technitium-dns-lxc@1.6", resolved: "technitium-dns-lxc@1.6", ip: "10.15.60.22",
+    cores: 1, memory: 1024, disks: [8], tags: ["homelab", "dns"], uptimeHours: 1900, approval: "manual", access: true,
+    inputs: { dns_zone: "home.arpa", dns_forwarders: ["1.1.1.1", "9.9.9.9", "10.15.5.1"] },
+    configuration: configuration("technitium-dns-lxc@1.5", [["setup", "Install Technitium and serve the zones."]]) },
 ];
 
 // korriban is a second, smaller installation, offline for two days: its node and machine show as down on the Inventory.

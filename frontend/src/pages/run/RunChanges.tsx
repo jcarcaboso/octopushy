@@ -168,7 +168,9 @@ export function RunChanges({ detail, tiles, finished }: { detail: RunDetail; til
   }
   // What a playbook prepared is the change itself, so it is listed open, above the lines that open in place.
   const direct = tiles.filter((tile) => tile.prepared);
-  lines.push(...tiles.filter((tile) => !direct.includes(tile)).map(tileLine));
+  // With a recorded range, "Files that change" lists the same files with their text, so the names are not repeated here.
+  const shownBelow = (tile: Tile) => Boolean(detail.repositoryChanges) && tile.key.startsWith("files:");
+  lines.push(...tiles.filter((tile) => !direct.includes(tile) && !shownBelow(tile)).map(tileLine));
 
   const first = direct.length > 0 ? null : lines[0]?.key ?? null;
   const [open, setOpen] = useState<Set<string>>(() => new Set(first ? [first] : []));

@@ -1,7 +1,8 @@
 // What agents answered about each uptime check, made up deterministically from a few incidents, as GET /api/uptime returns
 // it: pve01 and its machines are up with a short blip or two; korriban, its node and the nas machine have been down for
-// two days; jellyfin's first link answers 502 since 40 minutes ago, so the service is degraded; dns is still being
-// created, so nothing has answered for it yet.
+// two days; jellyfin's first link answers 502 since 40 minutes ago, so the service is degraded; proxmox-backup answers
+// 503 since 12 minutes ago, so it is down while its machine pbs is up; dns is still being created, so nothing has
+// answered for it yet. With the runs, the Inventory also shows media's failed run and the guests waiting for approval.
 import type { Inventory, Uptime, UptimeCheck } from "../src/api/types.ts";
 import { ago, hex } from "./runs.ts";
 
@@ -101,16 +102,19 @@ export function uptime(inventory: Inventory): Uptime {
       for (const service of guest.services) {
         service.links.forEach((link, i) => {
           const broken = service.name === "jellyfin" && i === 0;
+          const down = service.name === "proxmox-backup";
           const kind = link.startsWith("tcp://") ? "service-tcp" : "service-http";
           checks.push(check(`${kind}|${service.address}|${link}`, kind, installation.address, guest.host, service.address, link, {
             ms: 25 + i * 9,
             pending: guest.name === "dns",
             incidents: broken
               ? [{ start: 40, minutes: null }, { start: hours(26), minutes: 30 }]
-              : service.name === "app"
-                ? [{ start: hours(20), minutes: 35 }]
-                : [],
-            detail: "HTTP 502",
+              : down
+                ? [{ start: 12, minutes: null }]
+                : service.name === "app"
+                  ? [{ start: hours(20), minutes: 35 }]
+                  : [],
+            detail: down ? "HTTP 503 Service Unavailable" : "HTTP 502",
           }));
         });
       }

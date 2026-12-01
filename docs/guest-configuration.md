@@ -212,6 +212,14 @@ All of this goes into one document, `preview.json`, whose SHA-256 the approval n
 `playbook` step receives that exact artifact and refuses anything else, as an apply refuses
 another plan.
 
+The run's page also shows those changed files' text, from `GET /api/runs/{id}/diff`. A run records which commits
+its changed files were found between: the lab repository's two config commits for the guest's folder, and the
+workflow's commit in each revision, with its version before and after. The endpoint reads Git's unified diff of
+those paths between those commits from Octopushy's mirrors, at most 200 files and 512 KiB, a binary file by name only.
+It is the repository's text at the two commits, not a prediction: what the guest has now is not read, and none of it
+is in the preview document or what the approval names. A guest's first run, and a run made before this was kept,
+have nothing to show.
+
 - **`policy.approval: manual`** waits for approval on every run, automatic, scheduled or manual.
 - **An action's own approval** overrides that for one action, in either direction, whatever starts it: the guest's
   `policy.actions.<action>.approval`, or else the workflow's `approval` on the action, which reaches every guest using

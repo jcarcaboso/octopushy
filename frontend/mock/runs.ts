@@ -1,7 +1,7 @@
 // The runs the mock serves: one per scenario in README.md, with their steps, attempts and logs, and the state changes
 // that approving, rejecting and cancelling make. Times are relative to when the server started.
 import { createHash } from "node:crypto";
-import type { Attempt, ConfigurePreview, LogLine, Plan, RunDetail, RunSummary, Step } from "../src/api/types.ts";
+import type { Attempt, ConfigurePreview, LogLine, Plan, RunDetail, RunDiff, RunSummary, Step } from "../src/api/types.ts";
 import { imageChanges } from "../src/lib/images.ts";
 import { preparedChanges } from "../src/lib/prepared.ts";
 
@@ -336,6 +336,7 @@ export const resources = {
   pbs: { id: "pbs", kind: "guest", address: "home/pve01/pbs", host: "ops@10.15.60.16:22" },
   web: { id: "web", kind: "guest", address: "home/pve01/web", host: "ops@10.15.60.20:22" },
   dns: { id: "dns", kind: "guest", address: "home/pve01/dns", host: "ops@10.15.60.21:22" },
+  ns: { id: "ns", kind: "guest", address: "home/pve01/ns", host: "ops@10.15.60.22:22" },
   app: { id: "web-app", kind: "service", address: "home/pve01/web/app", host: "ops@10.15.60.20:22" },
   fleet: { id: "svc-fleet", kind: "service", address: "home/pve01/dev/fleet", host: "ops@10.15.60.13:22" },
   jellyfin: { id: "svc-jellyfin", kind: "service", address: "home/pve01/media/jellyfin", host: "ops@10.15.60.15:22" },
@@ -453,6 +454,142 @@ const pbsPreview: ConfigurePreview = {
   previousPrepared: null,
   previewSha256: hex("preview-pbs"),
 };
+
+// A new release of the DNS workflow, 1.5 → 1.6, and a forwarder added in the guest's folder: the run the diff is for.
+
+const nsRoles: [string, string[]][] = [
+  ["preflight", ["Check the container is unprivileged", "Check the address is reserved", "Read the zone list", "Refuse a zone without an SOA"]],
+  ["node", ["Install the packages", "Download the release", "Unpack the release", "Write the unit", "Write the settings", "Start the service"]],
+  ["zones", ["Create the zone", "Write the records", "Set the forwarders", "Allow zone transfers"]],
+  ["verify", ["Wait for port 53", "Resolve the zone's SOA", "Resolve through a forwarder"]],
+];
+const nsCounts: Record<string, number> = { preflight: 14, node: 38, zones: 26, verify: 12 };
+
+/** Ninety tasks under their roles, as `ansible-playbook --list-tasks` prints them. */
+const nsTasks = [
+  "play #1 (all): Set up Technitium DNS",
+  ...nsRoles.flatMap(([role, names]) =>
+    Array.from({ length: nsCounts[role] }, (_, i) => `  ${role} : ${names[i % names.length]}${i >= names.length ? ` (${Math.floor(i / names.length) + 1})` : ""}`)),
+];
+
+const nsGuestFolder = "labs/home/proxmox/pve01/guests/ns";
+const nsRoot = "modules/ansible/technitium";
+
+const nsPreview: ConfigurePreview = {
+  action: "setup",
+  playbook: "configure.yml",
+  commit: headCommit,
+  image: "docker.io/skorcius/octopushy:ansible-2.21.5-7c1e9a2",
+  host: "ops@10.15.60.22:22",
+  toolVersion: "ansible-playbook [core 2.21.5]",
+  destructive: false,
+  tasks: nsTasks,
+  changedFiles: [
+    `M ${nsGuestFolder}/guest.yaml`,
+    `M ${nsRoot}/roles/node/defaults/main.yml`,
+    `M ${nsRoot}/roles/node/tasks/main.yml`,
+    `M ${nsRoot}/roles/node/templates/dns.service.j2`,
+  ],
+  vars: { dns_zone: "home.arpa", dns_forwarders: ["1.1.1.1", "9.9.9.9", "10.15.5.1"] },
+  secrets: [{ name: "technitium_admin_password", reference: "dns/ns/admin-password v3" }],
+  prepared: { technitium_release: "13.3", technitium_sha256: hex("technitium-13.3") },
+  previousPrepared: { technitium_release: "13.2", technitium_sha256: hex("technitium-13.2") },
+  hostKeyFingerprints: ["ssh-ed25519 SHA256:Hq2d0vZ8nX1cB5kL7mR3tW9yA4sE6uJ0pF2gN8oQ1iV"],
+  previewSha256: hex("preview-ns"),
+};
+
+const patch = (...lines: string[]) => `${lines.join("\n")}\n`;
+
+/** What `GET /api/runs/{id}/diff` answers, by run. A run with none answers no groups. */
+export const runDiffs = new Map<string, RunDiff>([
+  ["configure-diff", {
+    groups: [
+      {
+        kind: "guest", label: nsGuestFolder, repository: null, fromCommit: hex("revision-3", 40), toCommit: headCommit,
+        fromVersion: null, toVersion: null, paths: [nsGuestFolder], omitted: 0,
+        files: [{
+          path: `${nsGuestFolder}/guest.yaml`, status: "modified", additions: 2, deletions: 2, binary: false, truncated: false,
+          patch: patch(
+            "@@ -3,6 +3,6 @@ vmid: 122",
+            " setup:",
+            "-  workflow: technitium-dns-lxc@1.5",
+            "+  workflow: technitium-dns-lxc@1.6",
+            "   inputs:",
+            "     dns_zone: home.arpa",
+            "-    dns_forwarders: [1.1.1.1, 9.9.9.9]",
+            "+    dns_forwarders: [1.1.1.1, 9.9.9.9, 10.15.5.1]",
+            "   secrets:",
+          ),
+        }],
+      },
+      {
+        kind: "workflow", label: "technitium-dns-lxc", repository: workflowsRepository, fromCommit: hex("technitium-dns-lxc-1.5", 40),
+        toCommit: hex("technitium-dns-lxc-1.6", 40), fromVersion: "1.5", toVersion: "1.6",
+        paths: ["workflows/technitium-dns-lxc", nsRoot], omitted: 0,
+        files: [
+          {
+            path: `${nsRoot}/roles/node/defaults/main.yml`, status: "modified", additions: 1, deletions: 1, binary: false, truncated: false,
+            patch: patch(
+              "@@ -1,4 +1,4 @@",
+              " ---",
+              '-technitium_default_release: "13.2"',
+              '+technitium_default_release: "13.3"',
+              " technitium_port: 5380",
+              " technitium_data: /etc/dns",
+            ),
+          },
+          {
+            path: `${nsRoot}/roles/node/templates/dns.service.j2`, status: "modified", additions: 3, deletions: 0, binary: false, truncated: false,
+            patch: patch(
+              "@@ -14,6 +14,9 @@ [Service]",
+              " NoNewPrivileges=true",
+              " ProtectSystem=strict",
+              " ReadWritePaths=/etc/dns",
+              "+MemoryMax=512M",
+              "+Restart=on-failure",
+              "+RestartSec=5",
+              " ",
+              " [Install]",
+              " WantedBy=multi-user.target",
+            ),
+          },
+          {
+            path: `${nsRoot}/roles/node/tasks/main.yml`, status: "modified", additions: 8, deletions: 3, binary: false, truncated: false,
+            patch: patch(
+              "@@ -12,11 +12,13 @@",
+              " - name: Download the release",
+              "   ansible.builtin.get_url:",
+              '     url: "{{ technitium_url }}"',
+              "-    dest: /tmp/technitium.tar.gz",
+              '-    checksum: "sha256:{{ technitium_sha256 }}"',
+              '+    dest: "/tmp/technitium-{{ technitium_release }}.tar.gz"',
+              '+    checksum: "sha256:{{ technitium_sha256 }}"',
+              '+    mode: "0644"',
+              "+  register: technitium_download",
+              " ",
+              " - name: Unpack the release",
+              "   ansible.builtin.unarchive:",
+              "-    src: /tmp/technitium.tar.gz",
+              '+    src: "{{ technitium_download.dest }}"',
+              "     dest: /opt/technitium",
+              "     remote_src: true",
+              "@@ -40,4 +42,7 @@",
+              " - name: Start the service",
+              "   ansible.builtin.systemd_service:",
+              "     name: technitium",
+              "     state: started",
+              "+    enabled: true",
+              "+    daemon_reload: true",
+              "+  notify: Verify the DNS answers",
+            ),
+          },
+        ],
+      },
+    ],
+  }],
+]);
+// In the order Git lists them.
+for (const diff of runDiffs.values()) for (const group of diff.groups) group.files.sort((a, b) => (a.path < b.path ? -1 : 1));
 
 const infraPlan: Plan = {
   hasChanges: true,
@@ -608,6 +745,24 @@ function scenarios(): RunDetail[] {
         pending("verify"),
       ],
     }));
+  }
+
+  // h. Configure awaiting approval: a new release of the DNS workflow, with the files that changed since the last applied run.
+  {
+    const id = "configure-diff";
+    const t = (s: number) => ago(0.5, s);
+    const detail = run({
+      id, number: 53, operation: "configure", resource: resources.ns, reason: "revision", status: "awaiting-approval",
+      detail: `Approval is manual (set by ${guestFile("ns")}).`, minutesAgo: 0.5, currentStep: "approval", policy: manual("ns"),
+      workflow: { id: "technitium-dns-lxc", version: "1.6" },
+      steps: [
+        ran(id, 0, "preview", "succeeded", t(1), 22, ansiblePreview("configure.yml", nsTasks), { configurePreview: nsPreview }),
+        awaiting(nsPreview.previewSha256!, t(24), `Approval is manual (set by ${guestFile("ns")}).`),
+        pending("playbook"),
+      ],
+    });
+    detail.repositoryChanges = { workflowId: "technitium-dns-lxc", fromVersion: "1.5", toVersion: "1.6" };
+    runs.push(detail);
   }
 
   // a. Provision awaiting approval: resize bb.
