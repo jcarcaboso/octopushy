@@ -7,7 +7,7 @@ The vocabulary is in [CONTEXT.md](CONTEXT.md).
 
 ## Status
 
-Milestone 1 has shipped, up to release 0.11.5:
+Milestone 1 has shipped, up to release 0.12.0:
 
 - Definitions as [versioned workflows](docs/workflows.md): a guest or service names `<workflow>@<major>`
   or `@<major>.<minor>`, resolved from the release tags of a
@@ -34,6 +34,26 @@ Milestone 1 has shipped, up to release 0.11.5:
 - Proxmox installations observed through their API, next to what Git declares. An
   installation can be [observed only](docs/safety-boundary.md), and no plan may change,
   remove or import a machine that is not its run's own.
+
+New in 0.12.0:
+
+- **Duplicate and move a variable**, from #222: the Details tab of a variable-store entry has a **Key** section with
+  **Duplicate** and **Move**. `POST /api/variables/duplicate` and `POST /api/variables/move` copy the active value,
+  visibility and description to a new key on the server, re-sealed under the new key, so a secret never leaves the
+  backend. Neither overwrites an existing key or touches a `system/` key. Move applies Delete's guards, so a key a
+  definition holds or an unfinished run uses stays put, and removes the source in the same transaction.
+- **What fails, on the Inventory**, from #227: a row's mark combines its uptime checks with its deploy status, and nodes
+  and machines show the worst of everything under them with a count of what is wrong or waiting. A **Needs attention**
+  strip above the columns lists each item with its reason, since when, and one way to deal with it.
+- **The files a run will change**, from #227: a configure run waiting for approval sums up what moves in chips (the
+  workflow's version, the prepared values and the repository files that changed), names the preview hash and commit the
+  approval binds to, and shows each changed file's diff and its tasks by role. A configure run records the commit ranges
+  its changed files were found between, and the new `GET /api/runs/{id}/diff` reads Git's unified diff of them from the
+  mirrors, at most 200 files and 512 KiB ([guest configuration](docs/guest-configuration.md)). It is shown only: none of
+  it reaches an agent, the preview document or what the approval names.
+
+Upgrading from 0.11.5: no migration. A guest's first run and runs made before 0.12.0 have no diff to show. No agent
+contract or Ansible image change: agents at 0.11.5 keep working.
 
 New in 0.11.5:
 
