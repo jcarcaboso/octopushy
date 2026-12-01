@@ -90,7 +90,10 @@ public sealed partial class InventoryUpdater(RunFactory factory, RunEngine engin
             resource.LastRevisionId = revision.Id;
             // Back from missing, valid or not: the removal it had is over, and a later one is another occurrence.
             if (resource.MissingSince is not null)
+            {
                 resource.DesiredOccurrence = null;
+                resource.ProvisionWaiting = null;
+            }
             resource.MissingSince = null;
             resource.Valid = entry.Valid;
             resource.Definition = entry.Json?.ToJsonString();
@@ -143,6 +146,46 @@ public sealed partial class InventoryUpdater(RunFactory factory, RunEngine engin
                 await SupersedeAsync(db, activeRuns, revision, resource, $"The definition of {resource.Address} disappeared in {Short(revision.Commit)}.",
                     cancellationToken, keepRemoval: true);
                 // Deleting a folder asks for removal; the destructive policy decides whether it waits for approval.
+                if (resource.Kind == ResourceKinds.Service)
+                {
+                    resource.ProvisionWaiting = null;
+                    if (await DetachedByChangeAsync(db, resource, cancellationToken) is { } detachingService)
+                    {
+                        try
+                        {
+                            await engine.DetachServiceInternalAsync(db, resource, detachingService, cancellationToken);
+                            activeRuns.RemoveAll(r => r.ResourceId == resource.Id);
+                        }
+                        catch (RunException error)
+                        {
+                            resource.ProvisionWaiting = $"Waiting to be detached: {error.Message} The next sync tries again, or use Detach instead on this page.";
+                        }
+
+                        continue;
+                    }
+
+                    if (resource.ParentAddress is { } parent && (!byAddress.TryGetValue(parent, out var parentGuest) || !seen.Contains(parentGuest.Id)))
+                    {
+                        resource.ProvisionWaiting = ServiceRemoval.GuestAlsoMissing;
+                        continue;
+                    }
+
+                    try
+                    {
+                        if (await ServiceRemoval.ProposeAsync(db, revisions, factory, resource, revision, force: false, cancellationToken) is { } serviceRemoval)
+                            runs.Add(serviceRemoval);
+                    }
+                    catch (RunException error)
+                    {
+                        examined.Add(resource);
+                        logger.LogWarning("The removal of {Address} cannot be planned: {Error}", resource.Address, error.Message);
+                        resource.Issues = JsonSerializer.Serialize(new[] { new DefinitionIssue(IssueSeverity.Error, resource.DefinitionFile ?? resource.Address,
+                            null, $"The folder was deleted, but its removal cannot be planned: {error.Message}", resource.Address) }, IssueJson);
+                    }
+
+                    continue;
+                }
+
                 if (resource.Kind != ResourceKinds.Guest) continue;
                 // Unless it was deleted by a detach, or is an attached machine Octopushy never deletes: then the guest is forgotten
                 // and its machine left as it is. One that cannot be done yet waits, and is tried again at each sync: it never

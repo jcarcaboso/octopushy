@@ -1,13 +1,14 @@
-import { Rocket } from "lucide-react";
+import { Play, Rocket } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { isNotFound } from "../api/client";
-import { useDeployService, useService, useUptime } from "../api/queries";
+import { useDeployService, useRemoveService, useService, useUptime } from "../api/queries";
 import type { ServiceDetail } from "../api/types";
 import { StatusBadge } from "../components/Badge";
 import { Callout } from "../components/Callout";
 import { Card } from "../components/Card";
 import { DefinitionSheet, ViewYamlButton } from "../components/DefinitionSheet";
+import { DetachService } from "../components/DetachService";
 import { Glance } from "../components/Glance";
 import { IssueList } from "../components/IssueList";
 import { KeyValue } from "../components/KeyValue";
@@ -64,6 +65,7 @@ export function ServicePage() {
   const { id = "" } = useParams();
   const { data, error, isPending } = useService(id);
   const deploy = useDeployService(id);
+  const remove = useRemoveService(id);
   const navigate = useNavigate();
   const [changingIcon, setChangingIcon] = useState(false);
 
@@ -102,6 +104,18 @@ export function ServicePage() {
         actions={
           <>
             {data.definitionText !== null ? <ViewYamlButton file={data.definitionFile} text={data.definitionText} issues={data.issues} /> : null}
+            {missing ? <DetachService id={service.id} address={service.address} /> : null}
+            {missing && data.removable ? (
+              <button
+                type="button"
+                className="button button--primary"
+                onClick={() => remove.mutate(undefined, { onSuccess: (started) => navigate(`/runs/${started.runId}`) })}
+                disabled={remove.isPending}
+              >
+                <Play size={15} aria-hidden="true" />
+                {remove.isPending ? "Starting…" : "Plan removal"}
+              </button>
+            ) : null}
             {missing || data.retiredAt ? null : (
               <>
                 <ChangeActions resourceId={service.id} kind="service" />
@@ -122,11 +136,23 @@ export function ServicePage() {
       {changingIcon ? <IconDialog service={service} onClose={() => setChangingIcon(false)} /> : null}
       <div className="stack stack--large">
         <ErrorMessage error={deploy.error} />
+        <ErrorMessage error={remove.error} />
         {error ? <ErrorMessage error={error} title="Showing the last data; refreshing failed" /> : null}
         {missing ? (
           <Callout kind="warning" title={<>Folder deleted <RelativeTime value={data.missingSince} /></>}>
-            Nothing was removed, and nothing will be: removing a service is a later step. What it deployed is still on
-            the guest. Restore the folder to keep managing it.
+            {data.removable
+              ? "Octopushy proposes removing this service using its last applied definition and its approval and destructive policy. If no removal run is shown, use Plan removal. Restore the folder to keep managing it, or use Detach instead to forget it without touching the guest."
+              : (service.statusDetail ?? "This service's workflow declares no removal steps, so nothing was removed and what it deployed is still on the guest. Restore the folder to keep managing it, or use Detach instead to forget it.")}
+          </Callout>
+        ) : null}
+        {data.detachedAt ? (
+          <Callout kind="info" title={<>Detached <RelativeTime value={data.detachedAt} /></>}>
+            {data.detachedBy ? `${data.detachedBy} detached the service. ` : null}Octopushy no longer manages it, and
+            what it deployed was left on the guest. Its runs stay on record.
+          </Callout>
+        ) : data.retiredAt ? (
+          <Callout kind="info" title={<>Retired <RelativeTime value={data.retiredAt} /></>}>
+            This service was removed. Its runs stay on record.
           </Callout>
         ) : null}
         {service.activeRun?.status === "awaiting-approval" ? <WaitingRun run={service.activeRun} /> : null}

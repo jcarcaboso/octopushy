@@ -14,18 +14,36 @@ public sealed partial class RunFactory
     /// <paramref name="images"/> is kept in the context to be shown and nothing else; see <see cref="RunContext.ComposeImages"/>.
     /// </summary>
     public Run Pipeline(LabRepository repository, ServiceDefinition service, Resource resource, Resource guestResource, DefinitionRevision revision, string reason,
-        ComposeImagesContext? images = null)
+        ComposeImagesContext? images = null) =>
+        BuildPipeline(repository, service, resource, guestResource, revision, reason, removalCommit: null, images);
+
+    /// <summary>
+    /// Removes a service whose folder was deleted: its removable stages in reverse order (OpenTofu destroy, and Ansible
+    /// stages that declare a <c>remove</c> playbook), planned and previewed, approved once under its destructive policy,
+    /// then applied in order. Built from <paramref name="lastDefined"/> so it undoes what that definition deployed.
+    /// </summary>
+    public Run RemoveService(LabRepository repository, ServiceDefinition service, Resource resource, Resource guestResource,
+        DefinitionRevision lastDefined, string removalCommit, string reason) =>
+        BuildPipeline(repository, service, resource, guestResource, lastDefined, reason, removalCommit, images: null);
+
+    private Run BuildPipeline(LabRepository repository, ServiceDefinition service, Resource resource, Resource guestResource,
+        DefinitionRevision revision, string reason, string? removalCommit, ComposeImagesContext? images)
     {
+        var removal = removalCommit is not null;
         Managed(repository, repository.Guest(service.GuestAddress)?.InstallationAddress ?? string.Join('/', service.GuestAddress.Split('/').Take(2)));
         var inputs = PipelineInputs.Build(repository, service);
         var guest = inputs.Guest;
         if (guest.Retired)
-            throw new RunException("A retired guest gets no new services.");
+            throw new RunException(removal ? "The service's guest is retired." : "A retired guest gets no new services.");
+        var selected = removal ? inputs.Stages.Where(s => s.Definition.CanRemove).Reverse().ToList() : inputs.Stages.ToList();
+        if (removal && selected.Count == 0)
+            throw new RunException("This service's workflow declares no removal steps, so nothing can be removed automatically. Use Detach instead to forget it.");
+
         var secrets = new Dictionary<string, string>(StringComparer.Ordinal);
         var requestedVersions = new Dictionary<string, int>(StringComparer.Ordinal);
         var stages = new List<StageContext>();
         var workflow = inputs.Workflow.Label;
-        foreach (var (stage, definition) in inputs.Stages.Select(s => (s, s.Definition)))
+        foreach (var (stage, definition) in selected.Select(s => (s, s.Definition)))
         {
             void Bind(string role, StoreReference reference)
             {
@@ -67,12 +85,12 @@ public sealed partial class RunFactory
             var action = configure.OnChange!;
             stages.Add(new StageContext(stage.Name, workflow, null, new AnsibleContext(
                 workflow,
-                action.Id,
+                removal ? "remove" : action.Id,
                 definition.Root,
-                action.Playbook,
-                action.Prepare,
-                action.UsesAppliedSnapshot,
-                action.Destructive,
+                removal ? definition.RemovePlaybook! : action.Playbook,
+                removal ? null : action.Prepare,
+                removal ? false : action.UsesAppliedSnapshot,
+                removal || action.Destructive,
                 action.TimeoutMinutes,
                 definition.Image ?? options.Value.Tools.AnsibleImage,
                 guest.Id,
@@ -90,7 +108,7 @@ public sealed partial class RunFactory
         var installation = repository.Installation(guest.InstallationAddress)!;
         var policy = PolicyResolver.For(repository, guest, service);
         var labels = PolicyResolver.AgentLabels(repository, guest, service);
-        var run = NewRun(resource, Operations.Pipeline, revision, reason, new RunContext
+        var run = NewRun(resource, removal ? Operations.Retire : Operations.Pipeline, revision, reason, new RunContext
         {
             Address = service.Address,
             Kind = RunKinds.Pipeline,
@@ -104,13 +122,14 @@ public sealed partial class RunFactory
                 guest.Host, guest.Vmid, guest.Id, null),
             Secrets = secrets,
             RequestedSecretVersions = requestedVersions,
+            DefinitionRemovedIn = removalCommit,
             Stages = stages,
             GuestResourceId = guestResource.Id,
             // A stage logs in to the guest its service is on, so it pins that guest's host key, Octopushy's when the guest names none.
             ManagedHostKey = stages.Any(s => s.Ansible is not null) && PinsManagedHostKey(repository, guest),
             ComposeImages = images,
         });
-        run.InputsHash = inputs.Hash;
+        run.InputsHash = removal ? RetireHash(inputs.Hash) : inputs.Hash;
 
         void Add(string name, string? stage, string kind) => run.Steps.Add(new Step
         {

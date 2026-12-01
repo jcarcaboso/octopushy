@@ -245,6 +245,15 @@ public sealed record WorkflowStage(
     /// <c>inputs.dns_records[].name</c>. See <see cref="ServiceDefinition.Names"/>.
     /// </summary>
     public string? Names { get; init; }
+
+    /// <summary>
+    /// For an Ansible stage of <c>manages: service</c>, the playbook that removes what the stage deployed when the
+    /// service's folder is deleted; null when the stage declares no removal. Always treated as destructive.
+    /// </summary>
+    public string? RemovePlaybook { get; init; }
+
+    /// <summary>Whether this stage knows how to remove what it deployed: OpenTofu stages destroy, Ansible stages run <see cref="RemovePlaybook"/>.</summary>
+    public bool CanRemove => Executor == Executors.OpenTofu || RemovePlaybook is not null;
 }
 
 /// <summary>What an Ansible stage offers: the action that runs on change, any others, the outcomes it may report, and the secrets it needs.</summary>

@@ -23,6 +23,14 @@ public sealed partial class InventoryUpdater
                 continue;
             }
 
+            // Restoring a deleted service's folder cancels any removal that has not started changing anything.
+            foreach (var retire in activeRuns.Where(r => r.ResourceId == resource.Id && r.Operation == Operations.Retire && RunEngine.CanSupersede(r)).ToList())
+            {
+                await engine.CancelInternalAsync(db, retire.Id, $"{resource.Address} was restored in {Short(revision.Commit)}.", cancellationToken,
+                    endReason: RunEndReasons.Superseded);
+                activeRuns.Remove(retire);
+            }
+
             if (!states.TryGetValue(resource.Id, out var state))
             {
                 state = new GuestConfiguration { ResourceId = resource.Id };

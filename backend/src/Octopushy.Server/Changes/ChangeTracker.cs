@@ -236,10 +236,12 @@ public static class ChangeTracker
         var owed = await OwedAsync(db, change, revision, ct);
         if (runs.Count == 0)
         {
-            // A detach is done when the guest is, and until then it waits: it never fails into a removal.
+            // A detach is done when the resource is, and until then it waits: it never fails into a removal.
             if (change.Kind == ChangeKinds.Detach)
                 return resource?.DetachedAt is not null
-                    ? (ChangeStatuses.Applied, $"{change.Address} is detached: Octopushy forgot it and left its machine as it is.")
+                    ? (ChangeStatuses.Applied, change.ResourceKind == ResourceKinds.Service
+                        ? $"{change.Address} is detached: Octopushy forgot it and left what it deployed on the guest."
+                        : $"{change.Address} is detached: Octopushy forgot it and left its machine as it is.")
                     : (ChangeStatuses.Planning, resource?.ProvisionWaiting ?? $"Waiting for {change.Address} to be detached.");
             // An empty list is not "nothing to do" by itself: what the server recorded for the resource says why there is none.
             if (await ProblemAsync(db, change, revision, ct) is { } problem)

@@ -221,7 +221,7 @@ function Editor({ form, mode, host: wantedHost, reload, reloading }: {
           </Callout>
         ) : null}
         {reviewed ? (
-          <Review preview={reviewed} mode={mode} pending={commit.isPending} onBack={mode === "remove" || mode === "detach" ? null : () => setReviewed(null)}
+          <Review preview={reviewed} mode={mode} resourceKind={form.resourceKind} pending={commit.isPending} onBack={mode === "remove" || mode === "detach" ? null : () => setReviewed(null)}
             onCommit={commitChange} />
         ) : mode === "remove" || mode === "detach" ? (
           preview.isPending ? <PageSkeleton rows={2} /> : <ErrorMessage error={preview.error} />
@@ -283,18 +283,23 @@ function Editor({ form, mode, host: wantedHost, reload, reloading }: {
   );
 }
 
-function Review({ preview, mode, pending, onBack, onCommit }: { preview: ChangePreview; mode: Mode; pending: boolean;
+function Review({ preview, mode, resourceKind, pending, onBack, onCommit }: { preview: ChangePreview; mode: Mode; resourceKind: string; pending: boolean;
   onBack: (() => void) | null; onCommit: () => void }) {
   const remove = mode === "remove";
+  const isService = resourceKind === "service";
   return (
     <Card title="Review" meta={`${preview.files.length} file${preview.files.length === 1 ? "" : "s"}`}>
       <div className="stack stack--large">
         <p>
           {remove
-            ? "Committing deletes the guest's folder. Octopushy then proposes its retire run, under the guest's approval and destructive policy."
+            ? isService
+              ? "Committing deletes the service's folder. Octopushy then proposes its removal run, under the service's approval and destructive policy."
+              : "Committing deletes the guest's folder. Octopushy then proposes its retire run, under the guest's approval and destructive policy."
             : mode === "detach"
-              ? "Committing deletes the guest's folder, and Octopushy forgets the guest: no retire run, nothing sent to Proxmox. Its machine keeps "
-                + "running as it is, protection included, and the installation lists it as a VM Octopushy does not manage. The guest's runs stay on record."
+              ? isService
+                ? "Committing deletes the service's folder, and Octopushy forgets the service: nothing runs on the guest, what it deployed stays there, and its OpenTofu state is deleted. Its runs stay on record."
+                : "Committing deletes the guest's folder, and Octopushy forgets the guest: no retire run, nothing sent to Proxmox. Its machine keeps "
+                  + "running as it is, protection included, and the installation lists it as a VM Octopushy does not manage. The guest's runs stay on record."
             : "Committing writes this commit to the lab repository as you, syncs it at once, and the normal process runs: plan, approval as the policy says, apply."}
         </p>
         <CodeBlock code={preview.message} label="Commit message" copy={false} wrap />

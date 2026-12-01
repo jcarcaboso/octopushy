@@ -68,17 +68,20 @@ public sealed partial class ChangeService(
         var text = (await mirror.ReadFileAsync(head.Commit, file, ct))?.Text;
         var upgrade = reference is null ? null : await catalog.NewerMajorAsync(db, head.WorkflowsRepository, reference, ct);
         var fieldIssues = SchemaIssues(workflow, resource.Kind, json).ToList();
+        var canRemove = resource.Kind == ResourceKinds.Guest
+            || repository.Service(resource.Address)?.Stages.Any(s => s.Definition.CanRemove) == true;
         return new ChangeFormDto(resource.Id, resource.Kind, resource.Address, name, head.Commit, file, text,
             json["workflow"]?.ToString(), workflow is null ? null : WorkflowCatalog.Version(workflow, head.Commit),
             resource.Kind == ResourceKinds.Guest ? json["hardware"]?.DeepClone() : null,
             resource.Kind == ResourceKinds.Guest ? json["network"]?.DeepClone() : null,
             json["inputs"]?.DeepClone(), blocked ?? (text is null ? $"{file} is not a text file Octopushy can edit." : null),
-            resource.Kind == ResourceKinds.Guest, upgrade, fieldIssues,
+            canRemove, upgrade, fieldIssues,
             resource.Kind == ResourceKinds.Guest ? json["host"]?.ToString() : null,
             resource.Kind == ResourceKinds.Guest && repository.Guest(resource.Address) is { } guest
                 ? repository.Installation(guest.InstallationAddress)?.Hosts.Keys.Order(StringComparer.Ordinal).ToList()
                 : null,
-            resource.Kind == ResourceKinds.Guest ? await MovedToAsync(db, resource, json["host"]?.ToString(), ct) : null);
+            resource.Kind == ResourceKinds.Guest ? await MovedToAsync(db, resource, json["host"]?.ToString(), ct) : null,
+            CanDetach: true);
 
         static ChangeFormDto Empty(Resource resource, string name, string reason) => new(resource.Id, resource.Kind, resource.Address, name,
             null, null, null, null, null, null, null, null, reason, false, null, []);
@@ -492,6 +495,10 @@ public sealed partial class ChangeService(
 
     private static ComposedChange Compose(ChangeRequest request, Guid id, Target target, IReadOnlyList<TreeFile> tree)
     {
+        if (request.Kind == ChangeKinds.Remove && target.Kind == ResourceKinds.Service
+            && target.Repository.Service(target.Address)?.Stages.Any(s => s.Definition.CanRemove) != true)
+            throw new ChangeRefusal(ChangeRefusal.Reasons.Unsupported,
+                "This service's workflow declares no removal steps. Use Detach to delete its folder and forget it, keeping what it deployed on the guest.");
         if (request.Host is { } host && target.Repository.Guest(target.Address) is { } guest && host.Trim() != guest.Host)
             CheckMove(target.Repository, guest, host.Trim());
         return ChangeComposer.Compose(request, id, target.Kind, target.Address, target.File, target.Folder, target.Text, tree);
@@ -564,7 +571,7 @@ public sealed partial class ChangeService(
         if (recordedObservedOnly || repository.Installation(installation) is { Managed: false })
             return ObservedOnlyMessage(installation);
         if (resource.RetiredAt is not null)
-            return "This guest is retired.";
+            return resource.Kind == ResourceKinds.Service ? "This service is retired." : "This guest is retired.";
         if (resource.MissingSince is not null || !defined)
             return "The folder is deleted in the repository; restore it to change it.";
         return null;

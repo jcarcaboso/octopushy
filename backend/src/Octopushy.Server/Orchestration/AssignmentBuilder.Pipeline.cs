@@ -32,8 +32,13 @@ public sealed partial class AssignmentBuilder
     {
         var apply = step.Name == StepNames.Apply;
         var approved = apply ? await ApprovedStageArtifactAsync(run, step, PlanArtifact, cancellationToken) : null;
-        if (!await db.Resources.AnyAsync(r => r.Id == run.ResourceId && r.RetiredAt == null && r.MissingSince == null, cancellationToken))
-            throw new AssignmentException("The service is missing or retired.");
+        var allowed = run.Operation == Operations.Retire
+            ? await db.Resources.AnyAsync(r => r.Id == run.ResourceId && r.RetiredAt == null && r.MissingSince != null, cancellationToken)
+            : await db.Resources.AnyAsync(r => r.Id == run.ResourceId && r.RetiredAt == null && r.MissingSince == null, cancellationToken);
+        if (!allowed)
+            throw new AssignmentException(run.Operation == Operations.Retire
+                ? "The service is no longer missing or is already retired."
+                : "The service is missing or retired.");
         var tofu = stage.OpenTofu ?? throw new AssignmentException("Missing OpenTofu context.");
         var state = await states.CheckOutAsync(attempt, run, stage, apply, cancellationToken);
         var assignment = new Assignment
@@ -52,7 +57,7 @@ public sealed partial class AssignmentBuilder
                 ["variables"] = tofu.Variables.DeepClone(),
                 ["env"] = new JsonObject(),
                 ["secretEnv"] = new JsonObject(),
-                ["destroy"] = false,
+                ["destroy"] = run.Operation == Operations.Retire,
             }.ToJsonString(),
         };
         if (approved is not null)

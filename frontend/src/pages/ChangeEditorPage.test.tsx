@@ -26,6 +26,7 @@ function form(overrides: Partial<ChangeForm> = {}): ChangeForm {
     inputs: { worker_server_url: "https://octopushy.lan:8443", worker_agent_version: "0.5.0" },
     blockedReason: null,
     canRemove: true,
+    canDetach: true,
     upgrade: null,
     fieldIssues: [],
     ...overrides,
@@ -194,6 +195,33 @@ describe("ChangeEditorPage", () => {
     expect(await screen.findByRole("heading", { name: "Detach pve01-worker" })).toBeInTheDocument();
     expect(await screen.findByText(/no retire run, nothing sent to Proxmox/)).toBeInTheDocument();
     expect(requests.find((r) => r.path === "/api/changes/preview")!.body).toEqual({ resourceId: "guest-1", baseCommit: base, kind: "detach" });
+    await user.click(screen.getByRole("button", { name: "Commit the detach" }));
+    await waitFor(() => expect(requests.some((r) => r.method === "POST" && r.path === "/api/changes")).toBe(true));
+  });
+
+  it("removes and detaches a service with service-specific review copy", async () => {
+    const user = userEvent.setup();
+    const serviceForm = form({
+      resourceId: "svc-1",
+      resourceKind: "service",
+      address: "home/pve01/web/app",
+      name: "app",
+      file: "labs/home/proxmox/pve01/guests/web/services/app/service.yaml",
+      canRemove: true,
+      canDetach: true,
+    });
+    const serviceRoute = { path: "/services/:id/change", route: "/services/svc-1/change?mode=detach" };
+    const { requests } = mockApi({
+      "GET /api/changes/form/svc-1": () => serviceForm,
+      "POST /api/changes/preview": () => preview({ kind: "detach", address: "home/pve01/web/app", subject: "app: detach the service, keeping what it deployed" }),
+      "POST /api/changes": () => ({ id: "change-2" }),
+      "GET /api/changes/change-2": () => new Response(null, { status: 404 }),
+    });
+    renderAt(<ChangeEditorPage />, serviceRoute);
+
+    expect(await screen.findByRole("heading", { name: "Detach app" })).toBeInTheDocument();
+    expect(await screen.findByText(/nothing runs on the guest, what it deployed stays there/)).toBeInTheDocument();
+    expect(requests.find((r) => r.path === "/api/changes/preview")!.body).toEqual({ resourceId: "svc-1", baseCommit: base, kind: "detach" });
     await user.click(screen.getByRole("button", { name: "Commit the detach" }));
     await waitFor(() => expect(requests.some((r) => r.method === "POST" && r.path === "/api/changes")).toBe(true));
   });

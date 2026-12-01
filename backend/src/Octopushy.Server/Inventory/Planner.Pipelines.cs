@@ -13,6 +13,26 @@ public sealed partial class Planner
     public Task<Guid> DeployServiceAsync(Guid resourceId, CancellationToken cancellationToken) =>
         engine.ExecuteAsync((db, _) => DeployServiceAsync(db, resourceId, cancellationToken), cancellationToken);
 
+    /// <summary>Plans removal of a service whose folder was deleted, using its last applied or defined revision.</summary>
+    public Task<Guid> RemoveServiceAsync(Guid resourceId, CancellationToken cancellationToken) =>
+        engine.ExecuteAsync((db, _) => RemoveServiceAsync(db, resourceId, cancellationToken), cancellationToken);
+
+    private async Task<Guid> RemoveServiceAsync(OctopushyDb db, Guid resourceId, CancellationToken cancellationToken)
+    {
+        var service = await db.Resources.FirstOrDefaultAsync(r => r.Id == resourceId && r.Kind == ResourceKinds.Service, cancellationToken)
+            ?? throw new RunException("There is no such service.");
+        if (service.RetiredAt is not null)
+            throw new RunException(service.DetachedAt is not null ? "The service is already detached." : "The service is already retired.");
+        if (service.MissingSince is null)
+            throw new RunException("Remove the service's folder from the repository first: use Remove on its page.");
+        var head = await RepositoryTrust.HeadRevisions(db).AsNoTracking().OrderByDescending(r => r.Sequence).FirstOrDefaultAsync(cancellationToken)
+            ?? throw new RunException("Sync the current repository source before planning this service's removal.");
+        var removal = await ServiceRemoval.ProposeAsync(db, revisions, factory, service, head, force: true, cancellationToken)
+            ?? throw new RunException("A removal of this service is already under way.");
+        await engine.AddRunsAsync(db, [removal], cancellationToken);
+        return removal.Id;
+    }
+
     private async Task<Guid> DeployServiceAsync(OctopushyDb db, Guid resourceId, CancellationToken cancellationToken)
     {
         var (resource, revision, repository) = await LoadAsync(db, resourceId, ResourceKinds.Service, cancellationToken);

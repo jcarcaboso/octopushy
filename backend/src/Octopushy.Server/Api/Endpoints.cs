@@ -225,6 +225,19 @@ public static partial class Endpoints
             .WithTags("Inventory")
             .WithName("deployService");
 
+        api.MapPost("/services/{id:guid}/remove", async (Guid id, Planner planner, CancellationToken ct) =>
+            TypedResults.Ok(new StartedRun(await planner.RemoveServiceAsync(id, ct))))
+            .WithTags("Inventory")
+            .WithName("removeService");
+
+        api.MapPost("/services/{id:guid}/detach", async Task<NoContent> (Guid id, DetachServiceRequest request, RunEngine engine, HttpContext http, CancellationToken ct) =>
+        {
+            await engine.DetachServiceAsync(id, request.Address, http.User.Identity!.Name!, ct);
+            return TypedResults.NoContent();
+        })
+            .WithTags("Inventory")
+            .WithName("detachService");
+
         api.MapPost("/guests/{id:guid}/access/rotate", async (Guid id, Planner planner, CancellationToken ct) =>
             TypedResults.Ok(new StartedRun(await planner.RotateAccessAsync(id, ct))))
             .WithTags("Inventory")

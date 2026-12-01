@@ -591,6 +591,9 @@ public sealed record IconNamesDto(IReadOnlyList<string> Names);
 
 public sealed record ServiceStageDto(string Name, string Executor);
 
+/// <summary>Detaches a service whose folder was deleted, in place of its removal: <c>Address</c> is typed to confirm it.</summary>
+public sealed record DetachServiceRequest(string Address);
+
 public sealed record ServiceDetailDto(
     ServiceSummaryDto Service,
     Guid? GuestId,
@@ -608,7 +611,12 @@ public sealed record ServiceDetailDto(
     DateTimeOffset? RetiredAt,
     IReadOnlyList<RunSummaryDto> Runs,
     /// <summary>The definition file at <c>AppliedCommit</c>, when that is not the commit <c>DefinitionText</c> is read from.</summary>
-    string? AppliedDefinitionText = null);
+    string? AppliedDefinitionText = null,
+    /// <summary>When and by whom the service was detached: forgotten, with what it deployed left on the guest. <c>RetiredAt</c> is set too.</summary>
+    DateTimeOffset? DetachedAt = null,
+    string? DetachedBy = null,
+    /// <summary>Whether the service's workflow declares removal steps (OpenTofu stages or Ansible <c>remove</c> playbooks).</summary>
+    bool Removable = false);
 
 public sealed record InstallationDetailDto(
     InstallationSummaryDto Installation,

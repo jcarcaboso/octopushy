@@ -23,7 +23,10 @@ public sealed partial class Planner
                 throw new RunException($"Run #{newer} is newer and does the same work.");
             return run.Operation switch
             {
-                Operations.Provision or Operations.Retire => await PlanGuestAsync(db, run.ResourceId, cancellationToken),
+                Operations.Provision => await PlanGuestAsync(db, run.ResourceId, cancellationToken),
+                Operations.Retire => await db.Resources.AsNoTracking().Where(r => r.Id == run.ResourceId).Select(r => r.Kind).FirstOrDefaultAsync(cancellationToken) == ResourceKinds.Service
+                    ? await RemoveServiceAsync(db, run.ResourceId, cancellationToken)
+                    : await PlanGuestAsync(db, run.ResourceId, cancellationToken),
                 Operations.Configure => await ConfigureGuestAsync(db, run.ResourceId, RunContext.Parse(run.Context).Ansible?.Action, cancellationToken),
                 Operations.Pipeline => await DeployServiceAsync(db, run.ResourceId, cancellationToken),
                 Operations.RotateAccess => await RotateAccessAsync(db, services, run.ResourceId, cancellationToken),
@@ -40,7 +43,13 @@ public sealed partial class Planner
     /// <summary>The number of a later run of the same resource that does the same work: the same action, for a configure run.</summary>
     private static async Task<long?> NewerRunAsync(OctopushyDb db, Run run, CancellationToken cancellationToken)
     {
-        string[] same = run.Operation is Operations.Provision or Operations.Retire ? [Operations.Provision, Operations.Retire] : [run.Operation];
+        string[] same = run.Operation switch
+        {
+            Operations.Provision => [Operations.Provision, Operations.Retire],
+            Operations.Pipeline => [Operations.Pipeline, Operations.Retire],
+            Operations.Retire => [Operations.Provision, Operations.Pipeline, Operations.Retire],
+            _ => [run.Operation],
+        };
         var newer = await db.Runs.AsNoTracking()
             .Where(r => r.ResourceId == run.ResourceId && r.CreatedAt > run.CreatedAt && same.Contains(r.Operation))
             .OrderByDescending(r => r.CreatedAt)

@@ -7,13 +7,14 @@ import type { ApprovalPanelProps } from "./ApprovalPanel";
 export function approvalProps(detail: RunDetail, step: Step): ApprovalPanelProps {
   const planStep = detail.steps.find((s) => s.name === "plan");
   const operation = detail.run.operation;
+  const pipeline = operation === "pipeline" || detail.steps.some((s) => Boolean(s.stage));
   return {
     runId: detail.run.id,
     step,
-    plan: planStep?.plan && operation !== "pipeline" ? summarizePlan(planStep.plan) : null,
+    plan: planStep?.plan && !pipeline ? summarizePlan(planStep.plan) : null,
     overview: step.status === "awaiting-approval" ? buildRunOverview(detail.steps) : [],
     configure: operation === "configure" || operation === "rotate-access",
-    pipeline: operation === "pipeline",
+    pipeline,
     rotation: operation === "rotate-access",
   };
 }

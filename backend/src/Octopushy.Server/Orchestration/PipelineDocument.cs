@@ -37,7 +37,9 @@ public sealed record PipelineDocument(string Text, string Sha256, IReadOnlyList<
                     throw new RunException($"Stage {stage.Name} has no saved preview for an approval to name.");
                 hasChanges = true;
                 if (ansible.Destructive)
-                    destructive.Add($"{stage.Name} (the workflow declares {ansible.Action} destructive)");
+                    destructive.Add(run.Operation == Operations.Retire
+                        ? $"{stage.Name} (removes what the stage deployed)"
+                        : $"{stage.Name} (the workflow declares {ansible.Action} destructive)");
                 entry["kind"] = Executors.Ansible;
                 entry["action"] = ansible.Action;
                 entry["destructive"] = ansible.Destructive;

@@ -26,14 +26,16 @@ export function stepTitle(step: Step): string {
   return step.stage ? `${step.stage} · ${stepName(step)}` : stepName(step);
 }
 
-export function describe(step: Step, operation: string): string | null {
+export function describe(step: Step, operation: string, resourceKind?: string): string | null {
   switch (step.name) {
     case "plan":
       return operation === "retire"
-        ? "OpenTofu plans destroying the machine; the saved plan is what gets applied."
+        ? step.stage
+          ? "OpenTofu plans destroying what this stage created; the saved plan is what gets applied."
+          : "OpenTofu plans destroying the machine; the saved plan is what gets applied."
         : "OpenTofu plans the change; the saved plan is what gets applied.";
     case "approval":
-      return operation === "pipeline"
+      return operation === "pipeline" || (operation === "retire" && resourceKind === "service")
         ? "One approval, by policy or by you, of every stage's plan and preview at once."
         : operation === "configure"
         ? "The preview is approved by policy or by you."

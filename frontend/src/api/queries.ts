@@ -397,6 +397,23 @@ export function useDeployService(id: string) {
   });
 }
 
+export function useRemoveService(id: string) {
+  const refresh = useRefreshRuns();
+  return useMutation({
+    mutationFn: () => unwrap(api.POST("/api/services/{id}/remove", { params: { path: { id } } })),
+    onSuccess: () => refresh(),
+  });
+}
+
+export function useDetachService() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, address }: { id: string; address: string }) =>
+      unwrap(api.POST("/api/services/{id}/detach", { params: { path: { id } }, body: { address } })),
+    onSuccess: () => client.invalidateQueries({ predicate: (query) => query.queryKey[0] !== "auth" }),
+  });
+}
+
 /** A new icon for a service: an uploaded picture, a predefined file by name, or back to the automatic match. */
 export type IconChange = { picture: File } | { predefined: string } | "default";
 

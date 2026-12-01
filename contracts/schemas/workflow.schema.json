@@ -131,6 +131,7 @@
           "enum": ["managed"]
         },
         "playbook": { "description": "Ansible: what runs when the guest, the service or this workflow changes. Relative to root.", "type": "string", "minLength": 1 },
+        "remove": { "description": "Ansible, in manages: service only: the playbook that removes what this stage deployed, run when the service's folder is deleted. Always treated as destructive. Relative to root.", "type": "string", "minLength": 1 },
         "prepare": { "description": "Ansible: a playbook run on the agent before approval, with no secrets and no access to the guest. Relative to root.", "type": "string", "minLength": 1 },
         "destructive": { "description": "Ansible: whether the playbook can delete data or a service. False when not set.", "type": "boolean" },
         "timeoutMinutes": { "description": "Tool timeout in minutes. OpenTofu defaults to 60.", "type": "integer", "minimum": 1, "maximum": 1440 },
@@ -149,7 +150,7 @@
         {
           "if": { "properties": { "executor": { "const": "ansible" } }, "required": ["executor"] },
           "then": { "required": ["playbook"], "properties": { "verify": false, "hostKey": false } },
-          "else": { "properties": { "playbook": false, "prepare": false, "destructive": false, "interface": false } }
+          "else": { "properties": { "playbook": false, "remove": false, "prepare": false, "destructive": false, "interface": false } }
         }
       ],
       "additionalProperties": false

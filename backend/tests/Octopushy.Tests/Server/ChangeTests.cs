@@ -1546,13 +1546,34 @@ public class ChangeTests(PostgresFixture postgres) : IClassFixture<PostgresFixtu
         var form = await setup.FormAsync(ServiceDefinitionTests.Guest + "/web");
         Assert.Equal(ResourceKinds.Service, form.ResourceKind);
         Assert.Null(form.Hardware);
-        Assert.False(form.CanRemove);
+        Assert.True(form.CanRemove);
+        Assert.True(form.CanDetach);
         var change = await CommitAsync(setup, new ChangeRequest(form.ResourceId, form.BaseCommit!, Inputs: new JsonObject { ["port"] = 8443 }));
         Assert.Equal("web: port 8080 → 8443", change.Message);
         Assert.Equal(ServiceDefinitionTests.TofuOnly.Replace("8080", "8443") + "\n", setup.RemoteFile(ServiceDefinitionTests.ServiceFile));
         Assert.Equal([ServiceDefinitionTests.ServiceFile], change.Files);
         var hardware = await RefusedAsync(setup, new ChangeRequest(form.ResourceId, change.Commit!, Hardware: Hardware(1, 512)));
         Assert.Equal(ChangeRefusal.Reasons.Invalid, hardware.Reason);
+    }
+
+    [Fact]
+    public async Task A_service_without_removal_steps_can_be_detached_from_the_ui_and_refuses_remove()
+    {
+        const string ansibleOnly = "schemaVersion: 1\nworkflow: two-webs@1\nsecrets:\n  web_password: { store: web/password }\n";
+        var lab = ServiceDefinitionTests.Repository(ansibleOnly);
+        await using var setup = await StartAsync(lab);
+        var form = await setup.FormAsync(ServiceDefinitionTests.Address);
+        Assert.False(form.CanRemove);
+        Assert.True(form.CanDetach);
+
+        var refused = await RefusedAsync(setup, new ChangeRequest(form.ResourceId, form.BaseCommit!, Kind: ChangeKinds.Remove));
+        Assert.Equal(ChangeRefusal.Reasons.Unsupported, refused.Reason);
+
+        var detached = await CommitAsync(setup, new ChangeRequest(form.ResourceId, form.BaseCommit!, Kind: ChangeKinds.Detach));
+        Assert.Equal(ChangeKinds.Detach, detached.Kind);
+        Assert.Equal(ChangeStatuses.Applied, detached.Status);
+        Assert.Contains("left what it deployed on the guest", detached.Detail);
+        Assert.NotNull((await setup.Server.ResourceAsync(ServiceDefinitionTests.Address)).DetachedAt);
     }
 
     [Fact]
