@@ -5702,6 +5702,232 @@ button.inbox-row {
   content: none;
 }
 
+/* What it runs: one row per role, opening in place to its numbered tasks */
+.run-roles__play + .run-roles__play {
+  margin-top: var(--space-3);
+}
+
+.run-roles__heading {
+  margin: 0 0 var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.run-role__head {
+  grid-template-columns: minmax(6rem, 12rem) minmax(0, 1fr) 1rem;
+  min-height: 2.25rem;
+  font-size: var(--text-sm);
+}
+
+.run-role__name {
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.run-role__count {
+  color: var(--text-muted);
+}
+
+.run-role__changed {
+  color: var(--warning-fg);
+}
+
+.run-role__tasks {
+  padding: 0 var(--space-4) var(--space-3);
+}
+
+/* The approval's chips: what moves, and what the approval binds to */
+.approval-chips {
+  margin-bottom: var(--space-3);
+}
+
+.approval-chips__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.approval-chips__chip {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.approval-chips__chip b {
+  font-weight: 650;
+}
+
+.approval-chips__chip--quiet {
+  border-style: dashed;
+  background: none;
+  color: var(--text-faint);
+}
+
+.approval-chips__add,
+.file-diff__add {
+  color: var(--success-fg);
+}
+
+.approval-chips__del,
+.file-diff__del {
+  color: var(--danger-fg);
+}
+
+.approval-chips__bound {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+/* Files that change: the repository's text, file by file */
+.run-files__group + .run-files__group {
+  margin-top: var(--space-4);
+}
+
+.run-files__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.run-files__sub {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.file-diff {
+  border: 1px solid var(--code-border);
+  border-radius: var(--radius-lg);
+  background: var(--code-bg);
+  overflow: hidden;
+}
+
+.file-diff + .file-diff {
+  margin-top: var(--space-2);
+}
+
+.file-diff__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto 1rem;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+button.file-diff__head {
+  cursor: pointer;
+}
+
+button.file-diff__head:hover {
+  background: var(--surface-2);
+}
+
+button.file-diff__head:focus-visible {
+  outline-offset: -2px;
+}
+
+.file-diff__path {
+  overflow-wrap: anywhere;
+}
+
+.file-diff__counts {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.file-diff__body {
+  overflow-x: auto;
+  border-top: 1px solid var(--code-border);
+}
+
+.file-diff__table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.file-diff__table td {
+  padding: 0;
+  vertical-align: top;
+}
+
+.file-diff__hunk td {
+  padding: 2px var(--space-3);
+  background: var(--surface-3);
+  color: var(--text-muted);
+}
+
+.file-diff__section {
+  color: var(--text-faint);
+}
+
+.file-diff__table .file-diff__num {
+  width: 1%;
+  padding: 0 var(--space-2);
+  color: var(--code-line-number);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.file-diff__sign {
+  width: 1.25rem;
+  text-align: center;
+  user-select: none;
+}
+
+.file-diff__table .file-diff__text {
+  padding-right: var(--space-3);
+  white-space: pre;
+}
+
+.file-diff__line--add {
+  background: var(--success-bg);
+  color: var(--success-fg);
+}
+
+.file-diff__line--del {
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+.file-diff__line--note {
+  color: var(--text-faint);
+}
+
+.file-diff__note {
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border-top: 1px solid var(--code-border);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.run-files__group > .file-diff__note {
+  border: 0;
+  padding-inline: 0;
+}
+
 @media (max-width: 560px) {
   .prepared__row {
     grid-template-columns: 1rem minmax(0, 1fr) auto;

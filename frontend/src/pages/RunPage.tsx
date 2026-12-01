@@ -12,6 +12,7 @@ import { ErrorMessage, NotFound, PageSkeleton } from "../components/States";
 import { buildRunOverview } from "../lib/changes";
 import { humanize, operationLabel, reasonLabel, runResourcePath } from "../lib/format";
 import { RunChanges } from "./run/RunChanges";
+import { RunFiles } from "./run/RunFiles";
 import { RunFoot } from "./run/RunFoot";
 import { RunTasks } from "./run/RunTasks";
 import { RunVerdict } from "./run/RunVerdict";
@@ -130,6 +131,7 @@ export function RunPage() {
         ) : null}
       />
       <RunChanges detail={data} tiles={tiles} finished={!live} />
+      <RunFiles detail={data} finished={!live} />
       <RunTasks detail={data} finished={!live} />
       <section className="run-section" aria-labelledby="run-steps-title">
         <h2 id="run-steps-title" className="run-section__title">{live ? "How it is going" : "How it went"}</h2>

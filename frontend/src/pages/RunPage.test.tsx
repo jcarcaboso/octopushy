@@ -200,7 +200,11 @@ it("says what a playbook run changes as things, and lists the tasks it runs", as
 
   const ran = within(screen.getByRole("region", { name: "What it ran" }));
   expect(ran.getByText("ops@10.15.60.12:22")).toBeInTheDocument();
-  expect(ran.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Update the tools", "Install the tools"]);
+  // A play's own tasks are one row under its name, closed until opened.
+  const tools = ran.getByRole("button", { name: /Update the tools\s*1 task/ });
+  expect(ran.queryByText("Install the tools")).toBeNull();
+  await userEvent.click(tools);
+  expect(ran.getByRole("list", { name: "Tasks of Update the tools" }).textContent).toBe("Install the tools");
 });
 
 it("says so when a playbook run prepared the same values as the last one", async () => {
@@ -220,6 +224,90 @@ it("says so when a playbook run prepared the same values as the last one", async
   const changed = within(await screen.findByRole("region", { name: "What changed" }));
   expect(changed.getByText("Nothing new: the same values as the last successful run.")).toBeInTheDocument();
   expect(changed.getByRole("button", { name: "+ 1 unchanged" })).toBeInTheDocument();
+});
+
+describe("the files a configure run's approval moves", () => {
+  const preview = {
+    action: "setup", playbook: "configure.yml", commit: "131b7ef0c0ffee1234c0ffee1234c0ffee123456", image: null, host: "ops@10.15.60.22:22",
+    toolVersion: null, destructive: false,
+    tasks: ["play #1 (all): Set up DNS", "  preflight : Check the container", "  node : Install the packages", "  node : Start the service"],
+    changedFiles: ["M labs/ns/guest.yaml", "M modules/dns/roles/node/tasks/main.yml"],
+    vars: {}, secrets: [],
+    prepared: { technitium_release: "13.3", technitium_sha256: "e".repeat(64) },
+    previousPrepared: { technitium_release: "13.2", technitium_sha256: "9".repeat(64) },
+    hostKeyFingerprints: [], previewSha256: sha,
+  };
+  const file = (path: string, patch: string, additions: number, deletions: number) => ({
+    path, status: "modified", additions, deletions, binary: false, truncated: false, patch,
+  });
+  const long = `@@ -1,60 +1,60 @@\n${Array.from({ length: 60 }, (_, i) => ` line ${i}`).join("\n")}\n`;
+  const diff = {
+    groups: [
+      { kind: "guest", label: "labs/ns", repository: null, fromCommit: "a".repeat(40), toCommit: "b".repeat(40), fromVersion: null,
+        toVersion: null, paths: ["labs/ns"], omitted: 0,
+        files: [file("labs/ns/guest.yaml", "@@ -3,3 +3,3 @@ vmid: 122\n setup:\n-  workflow: dns@1.5\n+  workflow: dns@1.6\n   inputs:\n", 1, 1)] },
+      { kind: "workflow", label: "dns", repository: "https://git.example.org/workflows.git", fromCommit: "c".repeat(40),
+        toCommit: "d".repeat(40), fromVersion: "1.5", toVersion: "1.6", paths: ["workflows/dns", "modules/dns"], omitted: 0,
+        files: [file("modules/dns/roles/node/tasks/main.yml", long, 2, 0)] },
+    ],
+  };
+  const configureRun = (recorded: boolean) => {
+    const detail = runDetail({ operation: "configure", status: "awaiting-approval", currentStep: "approval" });
+    detail.steps[0] = { ...detail.steps[0], name: "preview", plan: null, configurePreview: preview };
+    detail.repositoryChanges = recorded ? { workflowId: "dns", fromVersion: "1.5", toVersion: "1.6" } : null;
+    return detail;
+  };
+
+  it("names the workflow's new version, the values and the files that move, and what the approval binds to", async () => {
+    const { requests } = mockApi({
+      "GET /api/runs/run-1": () => configureRun(true),
+      "GET /api/runs/run-1/diff": () => diff,
+      "POST /api/runs/run-1/steps/step-approval/approve": () => undefined,
+    });
+    renderAt(<RunPage />, { path: "/runs/:id", route: "/runs/run-1" });
+
+    const chips = within(await screen.findByRole("list", { name: "What moves" }));
+    expect(chips.getByText((_, el) => el?.tagName === "LI" && el.textContent === "Workflow dns 1.5 → 1.6")).toBeInTheDocument();
+    expect(chips.getByText((_, el) => el?.tagName === "LI" && el.textContent === "technitium_release 13.2 → 13.3")).toBeInTheDocument();
+    expect(chips.getByText((_, el) => el?.tagName === "LI" && el.textContent === "1 other prepared value")).toBeInTheDocument();
+    expect(await chips.findByText((_, el) => el?.tagName === "LI" && el.textContent === "2 files, +3 −1")).toBeInTheDocument();
+    expect(screen.getByText(/Approving runs exactly preview/).textContent)
+      .toBe(`Approving runs exactly preview sha256:${sha.slice(0, 10)}… at commit 131b7ef. A change after this asks again.`);
+
+    // The guest's folder, then the workflow's, each file with old and new line numbers and a sign besides its colour.
+    const files = within(screen.getByRole("region", { name: "Files that change" }));
+    const guest = within(files.getByRole("group", { name: "This guest" }));
+    expect(guest.getByText("guest.yaml")).toHaveAttribute("title", "labs/ns/guest.yaml");
+    const rows = within(guest.getByRole("region", { name: "labs/ns/guest.yaml" })).getAllByRole("row").map((row) => row.textContent);
+    expect(rows).toEqual(["@@ -3,3 +3,3 @@ vmid: 122", "33 setup:", "4−  workflow: dns@1.5", "4+  workflow: dns@1.6", "55   inputs:"]);
+    // A long file starts folded and opens in place.
+    const workflow = within(files.getByRole("group", { name: "Workflow dns" }));
+    expect(workflow.getByRole("heading").textContent).toBe("Workflow dns 1.5 → 1.6 · 1 file");
+    const tasks = workflow.getByRole("button", { name: /roles\/node\/tasks\/main\.yml/ });
+    expect(tasks).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(tasks);
+    expect(workflow.getByRole("region", { name: "modules/dns/roles/node/tasks/main.yml" })).toBeInTheDocument();
+    expect(files.getByText("The repository's own text at the two commits. What the guest has now is not read.")).toBeInTheDocument();
+
+    // The role a changed file is in says so; its tasks open in place.
+    const ran = within(screen.getByRole("region", { name: "What it runs" }));
+    const node = ran.getByRole("button", { name: /node\s*2 tasks\s*· 1 changed file in this role/ });
+    expect(ran.getByRole("button", { name: /preflight\s*1 task$/ })).toBeInTheDocument();
+    await userEvent.click(node);
+    expect(ran.getByRole("list", { name: "Tasks of node" }).textContent).toBe("Install the packagesStart the service");
+
+    await userEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(requests.some((r) => r.method === "POST")).toBe(true));
+    expect(requests.find((r) => r.method === "POST")?.body).toMatchObject({ planSha256: sha });
+  });
+
+  it("reads no diff for a run that recorded none, and shows no files", async () => {
+    const { requests } = mockApi({ "GET /api/runs/run-1": () => configureRun(false) });
+    renderAt(<RunPage />, { path: "/runs/:id", route: "/runs/run-1" });
+    await screen.findByRole("list", { name: "What moves" });
+    expect(screen.queryByRole("region", { name: /Files that/ })).toBeNull();
+    expect(requests.map((r) => r.path)).not.toContain("/api/runs/run-1/diff");
+  });
 });
 
 it("lists what an approval will change, one line per kind, opening in place", async () => {
