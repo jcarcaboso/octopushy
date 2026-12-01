@@ -108,12 +108,15 @@ public sealed partial class RunEngine
                     : $"Approval is automatic (set by {policy.ApprovalSetBy}).";
             step.Status = StepStatuses.Succeeded;
             step.FinishedAt = clock.GetUtcNow();
-            await PreApproveAsync(db, run, step, context, null, needed: false, cancellationToken);
+            if (run.Operation == Operations.Pipeline)
+                await PreApproveAsync(db, run, step, context, null, needed: false, cancellationToken);
             return true;
         }
 
         // A deploy that asked to approve its plan in the same click: only a first pipeline that does nothing but create.
-        var preApproval = await PreApproveAsync(db, run, step, context, PipelineMoreThanCreate(run, context), needed: true, cancellationToken);
+        var preApproval = run.Operation == Operations.Pipeline
+            ? await PreApproveAsync(db, run, step, context, PipelineMoreThanCreate(run, context), needed: true, cancellationToken)
+            : default;
         if (preApproval.Approved)
             return true;
 
@@ -158,14 +161,27 @@ public sealed partial class RunEngine
         }
     }
 
-    /// <summary>Every stage ended well, so the service is at these inputs.</summary>
+    /// <summary>Every stage ended well, so the service is at these inputs, or retired after a removal.</summary>
     private async Task FinishPipelineAsync(OctopushyDb db, Run run, CancellationToken cancellationToken)
     {
+        var now = clock.GetUtcNow();
+        if (run.Operation == Operations.Retire)
+        {
+            if (await db.Resources.FirstOrDefaultAsync(r => r.Id == run.ResourceId, cancellationToken) is { } resource)
+            {
+                resource.RetiredAt ??= now;
+                resource.ProvisionWaiting = null;
+            }
+
+            Finish(run, RunStatuses.Succeeded, null);
+            return;
+        }
+
         if (await db.GuestConfigurations.FirstOrDefaultAsync(c => c.ResourceId == run.ResourceId, cancellationToken) is { } state)
         {
             state.AppliedHash = run.InputsHash;
             state.AppliedRevisionId = run.RevisionId;
-            state.AppliedAt = clock.GetUtcNow();
+            state.AppliedAt = now;
         }
 
         Finish(run, RunStatuses.Succeeded, null);
@@ -211,7 +227,8 @@ public sealed partial class RunEngine
 
     /// <summary>A pipeline's change that is still queued, or was taken back, reached no agent, so it changed nothing.</summary>
     private static bool NeverSent(Run run, Attempt attempt) =>
-        run.Operation == Operations.Pipeline && attempt.AssignedAt is null && attempt.StartedAt is null
+        (run.Operation == Operations.Pipeline || run.Operation == Operations.Retire && run.Steps.Any(s => s.Stage is not null))
+        && attempt.AssignedAt is null && attempt.StartedAt is null
         && attempt.Status is AttemptStatuses.Queued or AttemptStatuses.Cancelled;
 
     /// <summary>
@@ -224,7 +241,8 @@ public sealed partial class RunEngine
         {
             var run = await LoadRunAsync(db, runId, cancellationToken);
             var failed = run.Steps.OrderBy(s => s.Ordinal).FirstOrDefault(s => s.Status == StepStatuses.Failed);
-            if (run.Operation != Operations.Pipeline || run.Status != RunStatuses.Failed || failed?.Stage is null || !Applying.Contains(failed.Name))
+            var isRemoval = run.Operation == Operations.Retire && failed?.Stage is not null;
+            if ((run.Operation != Operations.Pipeline && !isRemoval) || run.Status != RunStatuses.Failed || failed?.Stage is null || !Applying.Contains(failed.Name))
                 throw new RunException("Only a pipeline that failed while applying a stage can be retried.");
             if (run.Steps.SelectMany(s => s.Attempts).Any(a => a.Status == AttemptStatuses.Uncertain && a.Mutating))
                 throw new RunException("A stage's outcome is uncertain, so it cannot be repeated. Inspect the guest and deploy again.");
@@ -232,12 +250,17 @@ public sealed partial class RunEngine
                 throw new RunException(trustReason);
             var resource = await db.Resources.FirstAsync(r => r.Id == run.ResourceId, cancellationToken);
             var state = await db.GuestConfigurations.AsNoTracking().FirstOrDefaultAsync(c => c.ResourceId == run.ResourceId, cancellationToken);
-            if (!resource.Valid || resource.MissingSince is not null || resource.RetiredAt is not null
-                || state is null || state.DesiredHash != run.InputsHash || state.ProposedHash != run.InputsHash
-                || await db.Runs.AnyAsync(r => r.ResourceId == run.ResourceId && r.Id != run.Id && r.CreatedAt > run.CreatedAt, cancellationToken))
-                throw new RunException("The inputs changed since this was approved. Deploy again: a new run needs its own approval.");
+            var newer = await db.Runs.AnyAsync(r => r.ResourceId == run.ResourceId && r.Id != run.Id && r.CreatedAt > run.CreatedAt, cancellationToken);
+            var stale = isRemoval
+                ? resource.MissingSince is null || resource.RetiredAt is not null || resource.DesiredInputsHash != run.InputsHash || newer
+                : !resource.Valid || resource.MissingSince is not null || resource.RetiredAt is not null
+                  || state is null || state.DesiredHash != run.InputsHash || state.ProposedHash != run.InputsHash || newer;
+            if (stale)
+                throw new RunException(isRemoval
+                    ? "The service changed since this removal was approved. Plan removal again: a new run needs its own approval."
+                    : "The inputs changed since this was approved. Deploy again: a new run needs its own approval.");
             if (failed.Name == StepNames.Apply && await StateMovedAsync(db, run, failed, cancellationToken))
-                throw new RunException("The failed apply changed this stage's state, so OpenTofu will not use the saved plan. Deploy again to plan what is left.");
+                throw new RunException($"The failed apply changed this stage's state, so OpenTofu will not use the saved plan. {(isRemoval ? "Plan removal again" : "Deploy again")} to plan what is left.");
 
             foreach (var step in run.Steps.Where(s => s.Ordinal >= failed.Ordinal && !PlannedNoChanges(run, s)))
             {

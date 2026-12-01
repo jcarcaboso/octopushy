@@ -688,10 +688,14 @@ public sealed partial class Views(OctopushyDb db, RevisionCache revisions, Repos
 
     public static (string Status, string? Detail) ServiceStatus(Resource resource, Run? active, Run? last, GuestConfiguration? state, string? waiting)
     {
+        if (resource.DetachedAt is not null)
+            return (GuestStatuses.Detached, $"Detached by {resource.DetachedBy}: Octopushy no longer manages it, and what it deployed was left on the guest.");
         if (resource.RetiredAt is not null)
             return (GuestStatuses.Retired, null);
         if (resource.MissingSince is not null && active is null)
-            return (GuestStatuses.Missing, "The folder was deleted. Nothing was removed: removing a service is not built yet, so what it deployed is still on the guest. Restore the folder to keep managing it.");
+            return (GuestStatuses.Missing, resource.ProvisionWaiting ?? (resource.DesiredInputsHash?.StartsWith("retire:", StringComparison.Ordinal) == true
+                ? "The folder was deleted. Octopushy proposes removing the service; Plan removal proposes it again. Restore the folder to keep managing it, or use Detach instead to forget it."
+                : "The folder was deleted. Nothing was removed, so what it deployed is still on the guest. Restore the folder to keep managing it, or use Detach instead to forget it."));
         if (!resource.Valid)
             return (GuestStatuses.Invalid, "The definition has errors.");
         if (active is not null && Waiting(active) is { } held)
@@ -748,6 +752,9 @@ public sealed partial class Views(OctopushyDb db, RevisionCache revisions, Repos
         var active = runs.Where(r => !RunStatuses.IsTerminal(r.Status)).MinBy(r => r.CreatedAt);
         var last = runs.FirstOrDefault(r => RunStatuses.IsTerminal(r.Status));
         var text = latest is null || resource.MissingSince is not null ? null : await DefinitionTextAsync(latest.Commit, resource.DefinitionFile, cancellationToken);
+        var removable = resource.MissingSince is not null && resource.RetiredAt is null
+            ? await ServiceRemoval.CanRemoveAsync(db, revisions, resource, state, cancellationToken)
+            : definition?.Stages.Any(s => s.Definition.CanRemove) == true;
         return new ServiceDetailDto(
             ServiceSummary(resource, active, last, state, await ServiceWaitingAsync(guest, resource, latest, cancellationToken), definition,
                 (await StoredIconsAsync([id], cancellationToken)).GetValueOrDefault(id)),
@@ -765,7 +772,10 @@ public sealed partial class Views(OctopushyDb db, RevisionCache revisions, Repos
             resource.MissingSince,
             resource.RetiredAt,
             runs.Select(r => Summary(r, resource.Address, ResourceKinds.Service)).ToList(),
-            text is null ? null : await AppliedDefinitionTextAsync(commits.GetValueOrDefault(state?.AppliedRevisionId ?? Guid.Empty), latest!.Commit, resource.DefinitionFile, cancellationToken));
+            text is null ? null : await AppliedDefinitionTextAsync(commits.GetValueOrDefault(state?.AppliedRevisionId ?? Guid.Empty), latest!.Commit, resource.DefinitionFile, cancellationToken),
+            resource.DetachedAt,
+            resource.DetachedBy,
+            removable);
     }
 
     /// <summary>The version runs use: public, and all there is to show. The private half never reaches this layer.</summary>

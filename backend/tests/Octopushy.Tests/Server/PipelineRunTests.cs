@@ -1439,15 +1439,27 @@ public class PipelineRunTests(PostgresFixture postgres) : IClassFixture<Postgres
     }
 
     [Fact]
-    public async Task Deleting_a_folder_shows_the_service_as_missing_and_removes_nothing()
+    public async Task Deleting_a_folder_without_removal_steps_shows_the_service_as_missing_and_removes_nothing()
     {
-        var test = Repository.Repository();
+        const string ansibleOnly = """
+            schemaVersion: 1
+            workflow: two-webs@1
+            secrets:
+              web_password: { store: web/password }
+            """;
+        var test = Repository.Repository(ansibleOnly);
         await using var server = await ServerHarness.StartAsync(postgres, test);
         var (agent, http) = await ReadyAsync(server);
         using var _ = http;
         await ScheduleAsync(server);
-        await PlanStagesAsync(agent);
-        await ApplyStagesAsync(server, agent);
+        for (var i = 0; i < 2; i++)
+        {
+            var (outputs, artifact) = Preview($"stage-{i}");
+            await agent.ReportAsync(await agent.NextAsync("preview"), Outcome.Succeeded, outputs, artifacts: artifact);
+        }
+        for (var i = 0; i < 2; i++)
+            await agent.ReportAsync(await agent.NextAsync("run"), Outcome.Succeeded, ConfigureRunTests.Recap());
+        await server.TickAsync();
         var resource = await server.ResourceAsync(Service);
         var runs = await RunCountAsync(server, resource.Id);
 
@@ -1460,12 +1472,14 @@ public class PipelineRunTests(PostgresFixture postgres) : IClassFixture<Postgres
         Assert.Empty(agent.TakeAssignments());
         var view = await ServiceViewAsync(http, resource.Id);
         Assert.Equal("missing", Status(view));
-        Assert.Contains("Nothing was removed", view["service"]!["statusDetail"]!.GetValue<string>());
+        Assert.False(view["removable"]!.GetValue<bool>());
+        Assert.Contains("declares no removal steps", view["service"]!["statusDetail"]!.GetValue<string>());
         var guest = await server.ResourceAsync(Guest);
         Assert.Contains((await http.GetFromJsonAsync<JsonObject>($"/api/guests/{guest.Id}"))!["services"]!.AsArray(), s => s!["status"]!.GetValue<string>() == "missing");
         Assert.NotEqual(HttpStatusCode.OK, (await http.PostAsync($"/api/services/{resource.Id}/deploy", null)).StatusCode);
+        Assert.NotEqual(HttpStatusCode.OK, (await http.PostAsync($"/api/services/{resource.Id}/remove", null)).StatusCode);
 
-        test.Write(PipelineFile, Repository.Service);
+        test.Write(PipelineFile, ansibleOnly);
         server.Commit("Restore the service");
         await server.SyncAsync();
         Assert.Null((await server.ResourceAsync(Service)).MissingSince);

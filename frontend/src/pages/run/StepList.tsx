@@ -41,7 +41,7 @@ function StepRow({ step, detail, open, onToggle }: { step: Step; detail: RunDeta
   const bodyId = useId();
   const duration = step.kind === "approval" ? null : elapsed(step.startedAt, step.finishedAt, now);
   const quiet = quietStatuses.has(step.status);
-  const description = describe(step, detail.run.operation);
+  const description = describe(step, detail.run.operation, detail.run.resourceKind);
   // Open, the step's detail is printed in full below, so the row does not repeat it.
   const note = open && stepNote(step) === step.detail ? null : stepNote(step);
   const counts = step.plan?.counts;

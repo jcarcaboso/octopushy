@@ -184,13 +184,22 @@ public sealed class WorkflowReader
                     : $"Stage '{name}' cannot install a managed host key: only the OpenTofu stage that makes a VM, the first of a workflow with manages: vm, does.");
 
             ConfigureActions? configure = null;
+            string? remove = null;
             if (executor == Executors.Ansible)
             {
                 var playbook = node["playbook"]!.GetValue<string>();
                 var prepare = node["prepare"]?.GetValue<string>();
+                remove = node["remove"]?.GetValue<string>();
                 CheckPlaybook(root, playbook, $"the playbook of stage '{name}'", $"{at}/playbook", Invalid);
                 if (prepare is not null)
                     CheckPlaybook(root, prepare, $"the prepare playbook of stage '{name}'", $"{at}/prepare", Invalid);
+                if (remove is not null)
+                {
+                    if (manages != WorkflowKinds.Service)
+                        Invalid($"{at}/remove", $"Stage '{name}' declares remove, and only an Ansible stage of a workflow with manages: service removes a service.");
+                    else
+                        CheckPlaybook(root, remove, $"the remove playbook of stage '{name}'", $"{at}/remove", Invalid);
+                }
                 var onChange = new WorkflowAction(
                     WorkflowKinds.IsMachine(manages) ? WorkflowDefinition.SetupAction : name,
                     node["description"]?.GetValue<string>(),
@@ -241,6 +250,7 @@ public sealed class WorkflowReader
                 Interface = slot,
                 InterfaceSchema = slotSchema,
                 Names = names,
+                RemovePlaybook = manages == WorkflowKinds.Service ? remove : null,
             });
         }
 

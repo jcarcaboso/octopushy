@@ -98,15 +98,17 @@ public static class ChangeComposer
         if (request.Kind is ChangeKinds.Remove or ChangeKinds.Detach)
         {
             var detach = request.Kind == ChangeKinds.Detach;
-            if (resourceKind != ResourceKinds.Guest)
+            if (resourceKind is not (ResourceKinds.Guest or ResourceKinds.Service))
                 throw new ChangeRefusal(ChangeRefusal.Reasons.Unsupported, detach
-                    ? "Only a guest can be detached."
-                    : "Only a guest can be removed here. Removing a service is a later step.");
+                    ? "Only a guest or service can be detached."
+                    : "Only a guest or service can be removed here.");
             var files = tree.Where(f => f.Path.StartsWith(folder + "/", StringComparison.Ordinal)).Select(f => f.Path).ToList();
             if (files.Count > 64)
                 throw new ChangeRefusal(ChangeRefusal.Reasons.Unsupported,
                     $"{folder} holds {files.Count} files, more than one change here deletes; remove it in the repository editor or in Git.");
-            var subject = detach ? $"{name}: detach the guest, keeping its machine" : $"{name}: remove the guest";
+            var subject = resourceKind == ResourceKinds.Service
+                ? (detach ? $"{name}: detach the service, keeping what it deployed" : $"{name}: remove the service")
+                : (detach ? $"{name}: detach the guest, keeping its machine" : $"{name}: remove the guest");
             return new ComposedChange(request.Kind, resourceKind, address, name, file, files.Select(p => new DraftFileChange(p, null)).ToList(),
                 files, folder, subject, Message(subject, [], id), null, null);
         }

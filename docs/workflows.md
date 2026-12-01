@@ -294,12 +294,14 @@ inputs: inputs.schema.json        # validates { inputs } from the service
 secrets: [web_password]
 stages:
   - { name: expose, executor: opentofu, root: ../../modules/opentofu/web-rules }
-  - { name: deploy, executor: ansible, root: ../../modules/ansible/web, playbook: deploy.yml }
+  - { name: deploy, executor: ansible, root: ../../modules/ansible/web, playbook: deploy.yml, remove: remove.yml }
 ```
 
 A service workflow has one stage or more, planned and previewed, approved once, then applied in order: see
 [services and their runs](#services-and-their-runs). An Ansible stage runs on the guest's connection, and its action is
-named after the stage. An OpenTofu stage has a state of its own, its inputs as variables, and no credentials of any kind.
+named after the stage. An optional `remove` playbook on an Ansible stage runs when the service is removed, in reverse
+stage order, and is always treated as destructive. An OpenTofu stage has a state of its own, its inputs as variables,
+and no credentials of any kind; on removal, it plans and applies a destroy.
 A service offers Deploy only, so a service workflow has no `actions`, and an outcome a person approves is refused: that
 would be a second approval, after something has changed. So is `promote: false`: a service is at its inputs once every
 stage passes.
@@ -1027,13 +1029,23 @@ is an in-place update and one reboot.
 
 ### Removal
 
-**Later.** A deleted folder proposes a removal under the same single approval and policy, and removes only what workflows
-declare.
+Deleting a service's folder in Git, or using **Remove** on the service's page, reports the service as *missing* and
+proposes a removal run built from the revision the service was last applied from (or last defined in). The removal runs
+the workflow's removable stages in reverse order under one approval and the service's `policy.destructive`: OpenTofu
+stages plan and apply with `destroy`, and Ansible stages that declare `remove:` preview and run that playbook (always
+counted as destructive). Ansible stages without `remove:` are skipped. Once every removal stage finishes, the service is
+retired, keeping its run history. **Plan removal** on the service page proposes it again after a cancellation or failure,
+and restoring the folder cancels a removal that has not started changing anything.
 
-**Today a deleted service folder is shown as *missing*, and removes nothing.** No run starts. Whatever the service deployed
-stays on the guest, and its stages' OpenTofu state stays in Octopushy. Restoring the folder picks the service up again.
-Removing the guest does remove the service as a resource, with what was inside the guest, and ends any of its runs still
-going. Anything a stage made outside the guest stays there, since nothing plans its destroy yet.
+When a workflow declares no removal steps (no OpenTofu stages and no Ansible `remove:` playbook), deleting its folder
+starts no run: the service is shown as *missing* and what it deployed stays on the guest.
+
+**Detach** stops managing a service and leaves what it deployed on the guest. **Detach** on the service page deletes its
+folder in one commit and forgets the service with no removal run; a service whose folder was already deleted offers
+**Detach instead** on its service page and in Inventory details, typed to confirm. Detaching cancels any non-mutating
+active run, deletes the service's OpenTofu state, marks the service detached and retired, and keeps its run history.
+
+Removing or detaching the guest still removes its services as resources and ends their active runs.
 
 ## The earlier format is refused
 
@@ -1164,7 +1176,7 @@ stages:
   a playbook that talks to the slot's systems delegates those tasks to the agent (`delegate_to: localhost`). Routing
   does not model that second endpoint: the agent chosen reaches the guest, and is expected to reach the slot's systems
   from there.
-- Nothing removes what a stage wrote when its service is deleted, as for any service today.
+- When a service is deleted, an interface stage runs its `remove:` playbook if it declares one, in reverse stage order with the other stages.
 
 ## Names a stage sets
 

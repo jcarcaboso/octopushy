@@ -17,8 +17,8 @@ A **change** is a structured edit of one guest or service, made in a form and wr
 |---|---|
 | `edit` | A guest's `host`, `hardware`, `network`, `inputs` and `workflow`, or a service's `inputs` and `workflow` |
 | `upgrade` | An edit that moves `workflow:` to a newer major of the same workflow, such as `fedora-vm@1` to `fedora-vm@2`, with any inputs the new major needs |
-| `remove` | Deletes a guest's folder. Octopushy then proposes the guest's retire run, under its approval and destructive policy, as for a folder deleted in Git |
-| `detach` | Deletes a guest's folder, and Octopushy forgets the guest and leaves its machine as it is: no retire run. See [removal](workflows.md#rules) |
+| `remove` | Deletes a guest's or service's folder. Octopushy then proposes its retire/removal run, under its approval and destructive policy, as for a folder deleted in Git. Offered on a service when its workflow declares removal steps |
+| `detach` | Deletes a guest's or service's folder, and Octopushy forgets it and leaves the machine or deployed workload as it is: no removal run. See [removal](workflows.md#rules) |
 | `create-guest` | A new guest's folder with its `guest.yaml`, from [the workflow wizard](#the-workflow-wizard) |
 | `create-service` | A new service's folder under a guest, with its `service.yaml`, from the wizard |
 
@@ -397,7 +397,6 @@ spent on that one decision: it never covers a later plan, a setup run, a retire,
 
 - Power, snapshots and actions as recorded runs, and live updates (Phase 4).
 - Editing secrets, schedules, access and policy from a form.
-- Removing a service: deleting a service's folder removes nothing yet ([services](workflows.md#removal)).
 - Approving a deploy's setup run in the same click: a guest's setup is a later run, so it waits for approval as the policy says.
 - Deploying several guests at once, such as a cluster.
 - An authoritative check that one VMID is free, independent of ACLs, such as Proxmox's `/cluster/nextid?vmid=<n>` asked by an

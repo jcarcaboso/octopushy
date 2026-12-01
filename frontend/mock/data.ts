@@ -288,7 +288,7 @@ export function serviceDetail(id: string): ServiceDetail | null {
       definitionText: `schemaVersion: 1\nworkflow: ${other.workflow}\n${other.links.length ? `links:\n${other.links.map((l) => `  - ${l}\n`).join("")}` : ""}`,
       issues: [], policy: { approval: "automatic", approvalSetBy: "octopushy.yaml", destructive: "manual", destructiveSetBy: "octopushy.yaml" },
       agentLabels: ["home"], agentLabelsSetBy: "labs/home/lab.yaml", stages: [{ name: "deploy", executor: "ansible" }],
-      appliedCommit: hex("revision-7", 40), appliedAt: ago(9000), missingSince: null, retiredAt: null, runs: runsOf(other.id),
+      appliedCommit: hex("revision-7", 40), appliedAt: ago(9000), missingSince: null, retiredAt: null, runs: runsOf(other.id), removable: false,
     };
   }
   if (id !== resources.app.id) return null;
@@ -309,6 +309,7 @@ export function serviceDetail(id: string): ServiceDetail | null {
     retiredAt: null,
     runs: runsOf(resources.app.id),
     appliedDefinitionText: "schemaVersion: 1\nworkflow: web@1\nlinks:\n  - https://app.home.example.org/\ninputs:\n  app_hostname: app.home.example.org\n  app_port: 8080\nsecrets:\n  web_password: { store: home/pve01/web/app/web_password }\n",
+    removable: true,
   };
 }
 
@@ -823,7 +824,7 @@ export function changeForm(resourceId: string): ChangeForm | null {
       resourceId, resourceKind: "service", address: resources.app.address, name: "app", baseCommit: headCommit, file: serviceFile,
       text: serviceDetail(resourceId)!.definitionText, workflow: "web@1", resolved: workflows.workflows[4].versions[0],
       hardware: null, network: null, inputs: { app_hostname: "app.home.example.org", app_port: 8443 },
-      blockedReason: null, canRemove: false, upgrade: null, fieldIssues: [],
+      blockedReason: null, canRemove: true, canDetach: true, upgrade: null, fieldIssues: [],
     };
   }
   const g = guests.find((x) => x.id === resourceId);
@@ -835,7 +836,7 @@ export function changeForm(resourceId: string): ChangeForm | null {
     hardware: { cores: g.cores, memory: g.memory, disks: g.disks.map((size) => ({ size })) },
     network: { bridge: "vmbr0", mode: "static", address: `${g.ip}/24`, gateway: "10.15.60.1" },
     inputs: g.inputs ?? {},
-    blockedReason: null, canRemove: true, upgrade: null, fieldIssues: [],
+    blockedReason: null, canRemove: true, canDetach: true, upgrade: null, fieldIssues: [],
   };
 }
 

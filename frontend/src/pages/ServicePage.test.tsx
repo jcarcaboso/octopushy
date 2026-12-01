@@ -28,6 +28,7 @@ function detail(overrides: Partial<ServiceDetail> = {}, status = "in-sync", stat
     missingSince: null,
     retiredAt: null,
     runs: [],
+    removable: true,
     ...overrides,
   };
 }
@@ -114,11 +115,47 @@ describe("ServicePage", () => {
     expect(await screen.findByText(/setup to be applied/)).toBeInTheDocument();
   });
 
-  it("says a deleted folder removed nothing, and offers no deploy", async () => {
-    mockApi({ "GET /api/services/svc-1": () => detail({ missingSince: "2026-11-02T08:00:00Z" }, "missing") });
-    renderAt(<ServicePage />, route);
-    expect(await screen.findByText(/Nothing was removed, and nothing will be/)).toBeInTheDocument();
+  it("offers Detach instead for a deleted service without removal steps, and Plan removal when removable", async () => {
+    const user = userEvent.setup();
+    const { requests } = mockApi({
+      "GET /api/services/svc-1": () => detail({ missingSince: "2026-11-02T08:00:00Z", removable: false }, "missing"),
+      "POST /api/services/svc-1/detach": () => new Response(null, { status: 204 }),
+    });
+    const first = renderAt(<ServicePage />, route);
+    expect(await screen.findByText(/workflow declares no removal steps/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Deploy" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Plan removal" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Detach instead" }));
+    const dialog = await screen.findByRole("dialog", { name: "Detach home/korriban/krb-app-01/app?" });
+    const confirm = within(dialog).getByRole("button", { name: "Detach, keep on guest" });
+    expect(confirm).toBeDisabled();
+    await user.type(within(dialog).getByLabelText("Type home/korriban/krb-app-01/app to confirm"), "home/korriban/krb-app-01/app");
+    await user.click(confirm);
+    await waitFor(() => expect(requests.some((r) => r.path === "/api/services/svc-1/detach")).toBe(true));
+    expect(requests.find((r) => r.path === "/api/services/svc-1/detach")!.body).toEqual({ address: "home/korriban/krb-app-01/app" });
+    first.unmount();
+
+    const removableApi = mockApi({
+      "GET /api/services/svc-1": () => detail({ missingSince: "2026-11-02T08:00:00Z", removable: true }, "missing"),
+      "POST /api/services/svc-1/remove": () => ({ runId: "run-9" }),
+      "GET /api/runs/run-9": () => new Response(null, { status: 404 }),
+    });
+    const second = renderAt(<ServicePage />, route);
+    await user.click(await screen.findByRole("button", { name: "Plan removal" }));
+    await waitFor(() => expect(removableApi.requests.some((r) => r.path === "/api/services/svc-1/remove")).toBe(true));
+    second.unmount();
+
+    mockApi({
+      "GET /api/services/svc-1": () => detail({
+        missingSince: "2026-11-02T08:00:00Z",
+        retiredAt: "2026-11-02T09:00:00Z",
+        detachedAt: "2026-11-02T09:00:00Z",
+        detachedBy: "ops",
+      }, "detached"),
+    });
+    renderAt(<ServicePage />, route);
+    expect(await screen.findByText(/ops detached the service/)).toBeInTheDocument();
   });
 
   describe("Change icon", () => {

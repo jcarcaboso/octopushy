@@ -26,8 +26,14 @@ public sealed partial class AssignmentBuilder
         var preview = step.Name == StepNames.Preview ? null
             : step.Stage is null ? await ApprovedPreviewAsync(run, step, cancellationToken)
             : await ApprovedStageArtifactAsync(run, step, PreviewArtifact, cancellationToken);
-        if (!await db.Resources.AnyAsync(r => r.Id == run.ResourceId && r.RetiredAt == null && r.MissingSince == null, cancellationToken))
-            throw new AssignmentException("The guest is missing or retired.");
+        var retiringService = run.Operation == Operations.Retire && step.Stage is not null;
+        var allowed = retiringService
+            ? await db.Resources.AnyAsync(r => r.Id == run.ResourceId && r.RetiredAt == null && r.MissingSince != null, cancellationToken)
+            : await db.Resources.AnyAsync(r => r.Id == run.ResourceId && r.RetiredAt == null && r.MissingSince == null, cancellationToken);
+        if (!allowed)
+            throw new AssignmentException(retiringService
+                ? "The service is no longer missing or is already retired."
+                : step.Stage is not null ? "The service is missing or retired." : "The guest is missing or retired.");
         var snapshot = ansible.UsesAppliedSnapshot && step.Name == StepNames.Preview
             ? await db.GuestConfigurations.AsNoTracking().Where(c => c.ResourceId == run.ResourceId).Select(c => c.Snapshot).FirstOrDefaultAsync(cancellationToken)
                 ?? throw new AssignmentException("This action reuses what the last successful run prepared, and the guest has none yet.")

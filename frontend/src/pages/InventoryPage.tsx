@@ -9,6 +9,7 @@ import type { RunSummary, UptimeCheck } from "../api/types";
 import { Badge, StatusBadge } from "../components/Badge";
 import { Callout } from "../components/Callout";
 import { DeleteInstallation } from "../components/DeleteInstallation";
+import { DetachService } from "../components/DetachService";
 import { GuestLinks } from "../components/GuestLinks";
 import { IssueList } from "../components/IssueList";
 import { Meter } from "../components/Meter";
@@ -639,6 +640,7 @@ function ServiceDetail({ service, machine, span }: { service: ServiceEntry; mach
                 Open <ExternalLink size={13} aria-hidden="true" />
               </a>
             ) : null}
+            {s.status === "missing" || s.activeRun?.operation === "retire" ? <DetachService id={s.id} address={s.address} small /> : null}
             <Link className="button button--small" to={`/services/${s.id}`}>
               Service page
             </Link>

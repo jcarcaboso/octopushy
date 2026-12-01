@@ -15,7 +15,7 @@ function base({ resourceId, kind }: Props) {
 }
 
 /**
- * Edit, upgrade to a newer major, and for a guest remove: each a change, committed to the lab repository from a form.
+ * Edit, upgrade to a newer major, remove and detach: each a change, committed to the lab repository from a form.
  * The form says when it is read-only, and why.
  */
 export function ChangeActions(props: Props) {
@@ -33,14 +33,20 @@ export function ChangeActions(props: Props) {
           Upgrade to {upgrade}
         </Link>
       ) : null}
-      {props.kind === "guest" && form?.canRemove ? (
+      {form?.canRemove ? (
         <Link to={`${base(props)}?mode=remove`} className="button button--danger-outline">
           <Trash2 size={15} aria-hidden="true" />
           Remove
         </Link>
       ) : null}
-      {props.kind === "guest" && form?.canRemove ? (
-        <Link to={`${base(props)}?mode=detach`} className="button" title="Stop managing the guest and keep its machine as it is.">
+      {form?.canDetach ? (
+        <Link
+          to={`${base(props)}?mode=detach`}
+          className="button"
+          title={props.kind === "service"
+            ? "Stop managing the service and leave what it deployed on the guest."
+            : "Stop managing the guest and keep its machine as it is."}
+        >
           <Unlink size={15} aria-hidden="true" />
           Detach
         </Link>

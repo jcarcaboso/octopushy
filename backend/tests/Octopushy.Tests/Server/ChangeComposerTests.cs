@@ -19,4 +19,28 @@ public class ChangeComposerTests
         Assert.Equal("schemaVersion: 1\nworkflow: test-vm@1\ninputs: { feature: null, note: new }\n", composed.NewText);
         Assert.Equal("krb-app-01: note old → new", composed.Subject);
     }
+
+    [Fact]
+    public void Composes_service_remove_and_detach_changes_deleting_only_the_service_folder()
+    {
+        const string serviceFile = "labs/home/proxmox/korriban/guests/krb-app-01/services/web/service.yaml";
+        const string folder = "labs/home/proxmox/korriban/guests/krb-app-01/services/web";
+        var tree = new[]
+        {
+            new Octopushy.Server.Git.TreeFile(serviceFile, "100644", "blob", 20),
+            new Octopushy.Server.Git.TreeFile($"{folder}/docker-compose.yml", "100644", "blob", 30),
+            new Octopushy.Server.Git.TreeFile("labs/home/proxmox/korriban/guests/krb-app-01/guest.yaml", "100644", "blob", 40),
+        };
+        var removed = ChangeComposer.Compose(new ChangeRequest(Guid.NewGuid(), new string('a', 40), Kind: ChangeKinds.Remove), Guid.NewGuid(),
+            ResourceKinds.Service, "home/korriban/krb-app-01/web", serviceFile, folder, "schemaVersion: 1\n", tree);
+        Assert.Equal(ChangeKinds.Remove, removed.Kind);
+        Assert.Equal("web: remove the service", removed.Subject);
+        Assert.Equal([serviceFile, $"{folder}/docker-compose.yml"], removed.Files);
+
+        var detached = ChangeComposer.Compose(new ChangeRequest(Guid.NewGuid(), new string('a', 40), Kind: ChangeKinds.Detach), Guid.NewGuid(),
+            ResourceKinds.Service, "home/korriban/krb-app-01/web", serviceFile, folder, "schemaVersion: 1\n", tree);
+        Assert.Equal(ChangeKinds.Detach, detached.Kind);
+        Assert.Equal("web: detach the service, keeping what it deployed", detached.Subject);
+        Assert.Equal([serviceFile, $"{folder}/docker-compose.yml"], detached.Files);
+    }
 }

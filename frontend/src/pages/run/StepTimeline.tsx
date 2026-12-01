@@ -23,7 +23,7 @@ import { describe, stepName } from "./steps";
 export function StepBody({ step, detail, approvalAbove = false }: { step: Step; detail: RunDetail; approvalAbove?: boolean }) {
   const retryStage = useRetryStage();
   const lostChange = detail.steps.some((s) => s.attempts.some((a) => a.status === "uncertain" && a.mutating));
-  const canRetryStage = detail.run.operation === "pipeline" && detail.run.status === "failed" && step.status === "failed"
+  const canRetryStage = (detail.run.operation === "pipeline" || detail.run.operation === "retire") && detail.run.status === "failed" && step.status === "failed"
     && Boolean(step.stage) && ["apply", "playbook"].includes(step.name) && !lostChange;
   const plan = step.plan ? summarizePlan(step.plan) : null;
   if (step.kind === "approval") {
@@ -62,7 +62,7 @@ function StepItem({ step, detail }: { step: Step; detail: RunDetail }) {
   const tone = statusStyle(step.status).tone;
   const duration = step.kind === "approval" ? null : elapsed(step.startedAt, step.finishedAt, now);
   const quiet = step.status === "pending" || step.status === "skipped";
-  const description = describe(step, detail.run.operation);
+  const description = describe(step, detail.run.operation, detail.run.resourceKind);
   return (
     <li className={`timeline__item timeline__item--${tone}${quiet ? " timeline__item--quiet" : ""}`}>
       <span className="timeline__marker" aria-hidden="true" />

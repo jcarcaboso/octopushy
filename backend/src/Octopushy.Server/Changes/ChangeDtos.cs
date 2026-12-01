@@ -49,7 +49,8 @@ public sealed record ChangeFormDto(
     IReadOnlyList<FieldIssueDto> FieldIssues,
     string? Host = null,
     IReadOnlyList<string>? Hosts = null,
-    string? ObservedHost = null);
+    string? ObservedHost = null,
+    bool CanDetach = false);
 
 /// <summary>
 /// What committing a change would do, without committing it: the exact diff, the commit message, and its validation against

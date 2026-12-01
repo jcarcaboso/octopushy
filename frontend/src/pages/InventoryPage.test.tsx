@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import type { GuestSummary, InstallationSummary, Inventory, ObservedGuest, RunSummary, ServiceSummary, Uptime, UptimeCheck } from "../api/types";
@@ -347,4 +347,59 @@ it("says why a machine is red, and keeps it under Problems", async () => {
 it("says when no agent checks uptime", async () => {
   show("/inventory", false);
   expect(await screen.findByText("Nothing checks uptime right now")).toBeInTheDocument();
+});
+
+it("offers Detach instead in Inventory details for a missing service", async () => {
+  const user = userEvent.setup();
+  const missing: ServiceSummary = {
+    ...service("home/pve01/media", "nod", []),
+    status: "missing",
+    statusDetail: "The folder was deleted.",
+  };
+  const inv: Inventory = {
+    revision: null,
+    labs: [{
+      id: "lab", address: "home", name: "Home", valid: true, issues: [],
+      installations: [installation("pve01", "https://10.0.0.2:8006/", true, [guest("home/pve01", "pve01", "media", 115, [missing])])],
+    }],
+  };
+  const { requests } = mockApi({
+    "GET /api/inventory": () => inv,
+    "GET /api/uptime": () => ({ checking: true, checks: [] }),
+    "POST /api/services/svc-nod/detach": () => new Response(null, { status: 204 }),
+  });
+  renderAt(<InventoryPage />, { path: "/inventory", route: "/inventory?node=home/pve01/pve01&machine=home/pve01/media&service=home/pve01/media/nod" });
+  const details = await screen.findByRole("region", { name: "Details" });
+  await user.click(within(details).getByRole("button", { name: "Detach instead" }));
+  const dialog = await screen.findByRole("dialog", { name: "Detach home/pve01/media/nod?" });
+  await user.type(within(dialog).getByLabelText("Type home/pve01/media/nod to confirm"), "home/pve01/media/nod");
+  await user.click(within(dialog).getByRole("button", { name: "Detach, keep on guest" }));
+  await waitFor(() => expect(requests.some((r) => r.path === "/api/services/svc-nod/detach")).toBe(true));
+});
+
+it("offers Detach instead in Inventory details while a service removal run awaits approval", async () => {
+  const retiring: ServiceSummary = {
+    ...service("home/pve01/media", "nod", []),
+    status: "awaiting-approval",
+    activeRun: {
+      id: "run-retire", number: 52, operation: "retire", status: "awaiting-approval", reason: "revision",
+      resourceId: "svc-nod", resourceKind: "service", address: "home/pve01/media/nod", commit: null, action: null,
+      detail: "Destructive is manual.", waiting: null, currentStep: "approval", createdAt: "2026-11-10T10:00:00Z",
+      startedAt: "2026-11-10T10:00:01Z", finishedAt: null, steps: [], canCancel: true,
+    },
+  };
+  const inv: Inventory = {
+    revision: null,
+    labs: [{
+      id: "lab", address: "home", name: "Home", valid: true, issues: [],
+      installations: [installation("pve01", "https://10.0.0.2:8006/", true, [guest("home/pve01", "pve01", "media", 115, [retiring])])],
+    }],
+  };
+  mockApi({
+    "GET /api/inventory": () => inv,
+    "GET /api/uptime": () => ({ checking: true, checks: [] }),
+  });
+  renderAt(<InventoryPage />, { path: "/inventory", route: "/inventory?node=home/pve01/pve01&machine=home/pve01/media&service=home/pve01/media/nod" });
+  const details = await screen.findByRole("region", { name: "Details" });
+  expect(within(details).getByRole("button", { name: "Detach instead" })).toBeInTheDocument();
 });

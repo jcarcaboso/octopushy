@@ -197,6 +197,28 @@ public class ServiceDefinitionTests
     }
 
     [Fact]
+    public void A_service_ansible_stage_may_declare_a_remove_playbook_and_other_workflows_may_not()
+    {
+        using var test = Repository();
+        test.Write("modules/ansible/web/remove.yml", "- hosts: all\n");
+        Replace(test, "workflows/web/workflow.yaml", "playbook: deploy.yml", "playbook: deploy.yml\n    remove: remove.yml");
+        var repository = LabRepositoryLoader.Load(test.Root);
+        Assert.Empty(repository.Issues);
+        var service = repository.Service(Address)!;
+        Assert.True(service.Stages[0].Definition.CanRemove);
+        Assert.Equal("remove.yml", service.Stages[1].Definition.RemovePlaybook);
+        Assert.True(service.Stages[1].Definition.CanRemove);
+
+        Replace(test, "workflows/web/workflow.yaml", "remove: remove.yml", "remove: missing.yml");
+        Assert.Contains("remove playbook of stage 'deploy'", Errors(test));
+
+        using var vm = Repository();
+        vm.Write("modules/ansible/app/remove.yml", "- hosts: all\n");
+        Replace(vm, "workflows/app/workflow.yaml", "playbook: site.yml\n    prepare:", "playbook: site.yml\n    remove: remove.yml\n    prepare:");
+        Assert.Contains("only an Ansible stage of a workflow with manages: service removes a service", Errors(vm));
+    }
+
+    [Fact]
     public void A_guest_cannot_name_a_service_workflow()
     {
         using var test = Repository();
