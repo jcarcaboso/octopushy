@@ -677,6 +677,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{id}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRunDiff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{id}/steps/{stepId}/approve": {
         parameters: {
             query?: never;
@@ -2422,6 +2438,34 @@ export interface components {
             canForceStop: boolean;
             images?: null | components["schemas"]["RunImageDto"][];
             baselineCommit?: null | string;
+            repositoryChanges?: null | components["schemas"]["RunRepositoryChangesDto"];
+        };
+        RunDiffDto: {
+            groups: components["schemas"]["RunDiffGroupDto"][];
+        };
+        RunDiffFileDto: {
+            path: string;
+            status: string;
+            /** Format: int32 */
+            additions: number;
+            /** Format: int32 */
+            deletions: number;
+            binary: boolean;
+            truncated: boolean;
+            patch: null | string;
+        };
+        RunDiffGroupDto: {
+            kind: string;
+            label: string;
+            repository: null | string;
+            fromCommit: string;
+            toCommit: string;
+            fromVersion: null | string;
+            toVersion: null | string;
+            paths: string[];
+            files: components["schemas"]["RunDiffFileDto"][];
+            /** Format: int32 */
+            omitted: number;
         };
         RunImageDto: {
             service: string;
@@ -2433,6 +2477,11 @@ export interface components {
             approvalSetBy: string;
             destructive: string;
             destructiveSetBy: string;
+        };
+        RunRepositoryChangesDto: {
+            workflowId: string;
+            fromVersion: null | string;
+            toVersion: string;
         };
         RunStepSummaryDto: {
             /** Format: uuid */
@@ -5219,6 +5268,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunDetailDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getRunDiff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunDiffDto"];
                 };
             };
             /** @description Bad Request */

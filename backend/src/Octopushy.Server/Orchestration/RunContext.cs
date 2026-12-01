@@ -137,6 +137,14 @@ public sealed record RunContext
     /// </summary>
     public ComposeImagesContext? ComposeImages { get; init; }
 
+    /// <summary>
+    /// The commits a configure run's <see cref="AnsibleContext.ChangedFiles"/> were found between, so the run's page can show
+    /// the repository's text that changed. Shown only, like <see cref="PreviousPrepared"/>: it is never sent to an agent, and
+    /// no manifest, approval document or hash names it. Null when nothing was applied to the guest before, and in a run made
+    /// before it was kept.
+    /// </summary>
+    public RepositoryChangesContext? RepositoryChanges { get; init; }
+
     /// <summary>A role as a pipeline run records it.</summary>
     public static string StageRole(string stage, string role) => $"{stage}/{role}";
 
@@ -227,6 +235,28 @@ public sealed record WorkflowContext(string Id, string Version, string Reference
 /// read at, null when nothing was applied before.
 /// </summary>
 public sealed record ComposeImagesContext(string? BaselineCommit, IReadOnlyList<ComposeImageChange> Images);
+
+/// <summary>
+/// See <see cref="RunContext.RepositoryChanges"/>: the ranges compared, and the guest's workflow, <paramref name="WorkflowId"/>, at the
+/// version last applied and at the run's. <paramref name="FromVersion"/> is null when the applied revision does not say,
+/// as for a workflow kept in the lab repository, or when it was another workflow.
+/// </summary>
+public sealed record RepositoryChangesContext(string WorkflowId, string? FromVersion, string ToVersion, IReadOnlyList<RepositoryRange> Ranges);
+
+/// <summary>
+/// Paths of one repository compared between two commits. <paramref name="Repository"/> is a workflows repository's URL, or
+/// null for the lab repository. <paramref name="Group"/> is one of <see cref="RepositoryRangeGroups"/>.
+/// </summary>
+public sealed record RepositoryRange(string Group, string? Repository, string From, string To, IReadOnlyList<string> Paths);
+
+public static class RepositoryRangeGroups
+{
+    /// <summary>The guest's own folder.</summary>
+    public const string Guest = "guest";
+
+    /// <summary>The workflow's folder and its setup stage's root.</summary>
+    public const string Workflow = "workflow";
+}
 
 /// <summary>One compose service's image as written, at the commit last applied and at the run's; null where it had none.</summary>
 public sealed record ComposeImageChange(string Service, string? Before, string? After);

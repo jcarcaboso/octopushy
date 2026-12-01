@@ -137,11 +137,12 @@ public sealed partial class RunFactory(IOptions<OctopushyOptions> options, TimeP
     /// <summary>
     /// A configure run: one action of the setup stage of the guest's workflow. It reaches the guest over SSH, so
     /// it holds no Proxmox credentials. The installation's endpoint stays in its context because
-    /// trust in that installation still decides whether its guests are worked on.
+    /// trust in that installation still decides whether its guests are worked on. <paramref name="repositoryChanges"/> is
+    /// kept in the context to be shown and nothing else; see <see cref="RunContext.RepositoryChanges"/>.
     /// </summary>
     public Run Configure(LabRepository repository, GuestDefinition guest, Resource resource, DefinitionRevision revision,
         string actionId, string reason, GuestConfiguration? configuration, IReadOnlyList<string>? changedFiles, DateTimeOffset? scheduledFor = null,
-        JsonObject? peers = null)
+        JsonObject? peers = null, RepositoryChangesContext? repositoryChanges = null)
     {
         if (guest.Retired)
             throw new RunException("A retired guest is not configured.");
@@ -198,6 +199,7 @@ public sealed partial class RunFactory(IOptions<OctopushyOptions> options, TimeP
             ScheduledFor = scheduledFor,
             ManagedHostKey = managedHostKey,
             PreviousPrepared = configuration?.Snapshot is { } snapshot ? JsonNode.Parse(snapshot) : null,
+            RepositoryChanges = repositoryChanges,
             Ansible = new AnsibleContext(
                 inputs.Workflow.Label,
                 action.Id,

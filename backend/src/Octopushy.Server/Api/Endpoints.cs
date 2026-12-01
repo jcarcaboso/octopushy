@@ -413,9 +413,21 @@ public static partial class Endpoints
                 await Planner.CanRunAgainAsync(db, run, ct),
                 !RunStatuses.IsTerminal(run.Status) && Views.Applying(run),
                 context.ComposeImages?.Images.Select(i => new RunImageDto(i.Service, i.Before, i.After)).ToList(),
-                context.ComposeImages?.BaselineCommit));
+                context.ComposeImages?.BaselineCommit,
+                context.RepositoryChanges is { } changes ? new RunRepositoryChangesDto(changes.WorkflowId, changes.FromVersion, changes.ToVersion) : null));
         })
         .WithName("getRun");
+
+        // Read on demand, so the run's page loads without it: the repositories' text between the commits the run recorded.
+        group.MapGet("/{id:guid}/diff", async Task<Results<Ok<RunDiffDto>, NotFound>> (Guid id, OctopushyDb db, RepositoryMirror mirror,
+            WorkflowsMirrors workflows, CancellationToken ct) =>
+        {
+            var context = await db.Runs.AsNoTracking().Where(r => r.Id == id).Select(r => r.Context).FirstOrDefaultAsync(ct);
+            if (context is null)
+                return TypedResults.NotFound();
+            return TypedResults.Ok(await RunDiff.BuildAsync(RunContext.Parse(context).RepositoryChanges, mirror, workflows, ct));
+        })
+        .WithName("getRunDiff");
 
         group.MapPost("/{id:guid}/steps/{stepId:guid}/approve", async (Guid id, Guid stepId, DecisionRequest request, HttpContext http, RunEngine engine, CancellationToken ct) =>
         {

@@ -756,6 +756,138 @@ public class ConfigureRunTests(PostgresFixture postgres) : IClassFixture<Postgre
     }
 
     [Fact]
+    public async Task A_run_keeps_the_ranges_its_changed_files_came_from_and_shows_their_text_only_to_people()
+    {
+        await using var server = await ServerHarness.StartAsync(postgres, Repository.Repository());
+        var (_, agent, http) = await ProvisionedAsync(server);
+        using var _ = http;
+        await ScheduleAsync(server);
+        await PreviewAsync(agent);
+        await agent.ReportAsync(await agent.NextAsync("run"), Outcome.Succeeded, Recap());
+        await server.TickAsync();
+        var first = await server.LatestRunAsync(Guest, Operations.Configure);
+        Assert.Equal(RunStatuses.Succeeded, first.Status);
+        // A guest's first run has nothing to compare with.
+        Assert.Null(RunContext.Parse(first.Context).RepositoryChanges);
+        Assert.Null((await http.GetFromJsonAsync<JsonObject>($"/api/runs/{first.Id}"))!["repositoryChanges"]);
+        Assert.Empty((await http.GetFromJsonAsync<JsonObject>($"/api/runs/{first.Id}/diff"))!["groups"]!.AsArray());
+        var applied = first.Context;
+
+        const string file = "labs/home/proxmox/korriban/guests/krb-app-01/guest.yaml";
+        // A comment is no input of a plan: only the playbook's change starts a run, and the guest's folder still shows.
+        server.Repository.Write(file, File.ReadAllText(Path.Combine(server.Repository.Root, file)) + "# Greets on login.");
+        server.Repository.Write("modules/ansible/app/site.yml", "- hosts: all\n  tasks: []");
+        server.Commit("Greet on login");
+        await server.SyncAsync();
+        await server.TickAsync();
+        await ScheduleAsync(server);
+        var second = await server.LatestRunAsync(Guest, Operations.Configure);
+        Assert.NotEqual(first.Id, second.Id);
+
+        var changes = RunContext.Parse(second.Context).RepositoryChanges!;
+        var from = RunContext.Parse(applied).Commit!;
+        var to = RunContext.Parse(second.Context).Commit!;
+        Assert.Equal(("app", "1.0"), (changes.WorkflowId, changes.ToVersion));
+        Assert.Equal(
+            [
+                ("guest", null, from, to, "labs/home/proxmox/korriban/guests/krb-app-01"),
+                ("workflow", (string?)null, from, to, "workflows/app modules/ansible/app"),
+            ],
+            changes.Ranges.Select(r => (r.Group, r.Repository, r.From, r.To, string.Join(' ', r.Paths))));
+        // The names come from the same ranges, in one listing of the lab repository.
+        Assert.Equal(["M labs/home/proxmox/korriban/guests/krb-app-01/guest.yaml", "M modules/ansible/app/site.yml"],
+            RunContext.Parse(second.Context).Ansible!.ChangedFiles);
+
+        // Shown only: the agent and the manifest an approval names never see the ranges.
+        var previewed = await PreviewAsync(agent);
+        Assert.DoesNotContain("repositoryChanges", previewed.InputJson);
+        Assert.DoesNotContain("ranges", previewed.InputJson);
+
+        var view = (await http.GetFromJsonAsync<JsonObject>($"/api/runs/{second.Id}"))!;
+        Assert.Equal("app", view["repositoryChanges"]!["workflowId"]!.GetValue<string>());
+        Assert.Equal("1.0", view["repositoryChanges"]!["toVersion"]!.GetValue<string>());
+        var groups = (await http.GetFromJsonAsync<JsonObject>($"/api/runs/{second.Id}/diff"))!["groups"]!.AsArray();
+        Assert.Equal(["guest", "workflow"], groups.Select(g => g!["kind"]!.GetValue<string>()));
+        Assert.Equal(["labs/home/proxmox/korriban/guests/krb-app-01", "app"], groups.Select(g => g!["label"]!.GetValue<string>()));
+        Assert.Equal((from, to), (groups[0]!["fromCommit"]!.GetValue<string>(), groups[0]!["toCommit"]!.GetValue<string>()));
+        var guest = groups[0]!["files"]!.AsArray().Single()!;
+        Assert.Equal((file, "modified", 1, 0), (guest["path"]!.GetValue<string>(), guest["status"]!.GetValue<string>(),
+            guest["additions"]!.GetValue<int>(), guest["deletions"]!.GetValue<int>()));
+        Assert.EndsWith("\n+# Greets on login.\n", guest["patch"]!.GetValue<string>());
+        var site = groups[1]!["files"]!.AsArray().Single()!;
+        Assert.Equal("modules/ansible/app/site.yml", site["path"]!.GetValue<string>());
+        Assert.Equal("@@ -1,2 +1,2 @@\n - hosts: all\n-\n+  tasks: []\n", site["patch"]!.GetValue<string>());
+
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"/api/runs/{Guid.NewGuid()}/diff")).StatusCode);
+        using var anonymous = server.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/runs/{second.Id}/diff")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_new_release_of_the_workflow_shows_as_its_versions_and_the_text_between_its_two_commits()
+    {
+        // The guest's workflow, app, from a workflows repository of its own, released as 1.0.
+        using var workflows = TestWorkflows.Create(tag: false);
+        var lab = Repository.Repository();
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(lab.Root, "workflows"), "*", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(Path.Combine(lab.Root, "modules"), "*", SearchOption.AllDirectories)))
+        {
+            var relative = Path.GetRelativePath(lab.Root, file);
+            workflows.Files.Write(relative, File.ReadAllText(file).TrimEnd('\n'));
+        }
+
+        var released = workflows.Commit("app 1.0");
+        workflows.Tag("app/v1.0");
+        await using var server = await ServerHarness.StartAsync(postgres, workflows.Config(lab),
+            settings: new() { ["Octopushy:AllowLocalWorkflowSources"] = "true" });
+        await SetKeysAsync(server);
+        using var http = await InstallationTrustTests.AuthenticateAsync(server);
+        await server.ConfirmWorkflowSourceAsync(http);
+        var agent = await server.ConnectAgentAsync("home");
+        await server.SyncAndTrustAsync(http);
+        await agent.ReportAsync(await agent.NextAsync("preview"), Outcome.Succeeded, FakeAgent.Plan(create: 1), artifacts: FakeAgent.PlanArtifact());
+        await agent.ReportAsync(await agent.NextAsync("apply"), Outcome.Succeeded);
+        await agent.ReportAsync(await agent.NextAsync("verify-guest"), Outcome.Succeeded);
+        await server.TickAsync();
+        await ScheduleAsync(server);
+        await PreviewAsync(agent);
+        await agent.ReportAsync(await agent.NextAsync("run"), Outcome.Succeeded, Recap());
+        await server.TickAsync();
+        var first = await server.LatestRunAsync(Guest, Operations.Configure);
+        Assert.Equal(RunStatuses.Succeeded, first.Status);
+
+        workflows.Files.Write("workflows/app/workflow.yaml",
+            File.ReadAllText(Path.Combine(workflows.Root, "workflows/app/workflow.yaml")).Replace("version: \"1.0\"", "version: \"1.1\"").TrimEnd('\n'));
+        workflows.Files.Write("modules/ansible/app/site.yml", "- hosts: all\n  tasks: []");
+        var release = workflows.Commit("app 1.1");
+        workflows.Tag("app/v1.1");
+        await server.SyncAsync();
+        // The machine is planned again with the new release, and nothing in it changes.
+        await agent.ReportAsync(await agent.NextAsync("preview"), Outcome.Succeeded, FakeAgent.Plan(), artifacts: FakeAgent.PlanArtifact("no changes"));
+        await agent.ReportAsync(await agent.NextAsync("verify-guest"), Outcome.Succeeded);
+        await server.TickAsync();
+        await ScheduleAsync(server);
+        var second = await server.LatestRunAsync(Guest, Operations.Configure);
+        Assert.NotEqual(first.Id, second.Id);
+
+        // The lab repository's commit is the same: only the workflow moved, between the commits of its two releases.
+        var changes = RunContext.Parse(second.Context).RepositoryChanges!;
+        Assert.Equal(("app", "1.0", "1.1"), (changes.WorkflowId, changes.FromVersion, changes.ToVersion));
+        var range = Assert.Single(changes.Ranges);
+        Assert.Equal(("workflow", workflows.Root, released, release), (range.Group, range.Repository, range.From, range.To));
+        Assert.Equal(["M modules/ansible/app/site.yml", "M workflows/app/workflow.yaml"], RunContext.Parse(second.Context).Ansible!.ChangedFiles);
+
+        var view = (await http.GetFromJsonAsync<JsonObject>($"/api/runs/{second.Id}"))!["repositoryChanges"]!;
+        Assert.Equal(("1.0", "1.1"), (view["fromVersion"]!.GetValue<string>(), view["toVersion"]!.GetValue<string>()));
+        var group = (await http.GetFromJsonAsync<JsonObject>($"/api/runs/{second.Id}/diff"))!["groups"]!.AsArray().Single()!;
+        Assert.Equal(("workflow", "app", workflows.Root, "1.0", "1.1"), (group["kind"]!.GetValue<string>(), group["label"]!.GetValue<string>(),
+            group["repository"]!.GetValue<string>(), group["fromVersion"]!.GetValue<string>(), group["toVersion"]!.GetValue<string>()));
+        Assert.Equal(["modules/ansible/app/site.yml", "workflows/app/workflow.yaml"],
+            group["files"]!.AsArray().Select(f => f!["path"]!.GetValue<string>()));
+        Assert.Contains("-version: \"1.0\"\n+version: \"1.1\"\n", group["files"]![1]!["patch"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task A_workflows_automatic_action_runs_unattended_on_a_manual_guest()
     {
         await using var server = await ServerHarness.StartAsync(postgres, Repository.WithWorkflowApproval("", "automatic"));

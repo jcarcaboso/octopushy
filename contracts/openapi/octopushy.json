@@ -2778,6 +2778,70 @@
         }
       }
     },
+    "/api/runs/{id}/diff": {
+      "get": {
+        "tags": [
+          "Runs"
+        ],
+        "operationId": "getRunDiff",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDiffDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/runs/{id}/steps/{stepId}/approve": {
       "post": {
         "tags": [
@@ -10604,6 +10668,133 @@
               "null",
               "string"
             ]
+          },
+          "repositoryChanges": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RunRepositoryChangesDto"
+              }
+            ]
+          }
+        }
+      },
+      "RunDiffDto": {
+        "required": [
+          "groups"
+        ],
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunDiffGroupDto"
+            }
+          }
+        }
+      },
+      "RunDiffFileDto": {
+        "required": [
+          "path",
+          "status",
+          "additions",
+          "deletions",
+          "binary",
+          "truncated",
+          "patch"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "additions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deletions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "binary": {
+            "type": "boolean"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "patch": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "RunDiffGroupDto": {
+        "required": [
+          "kind",
+          "label",
+          "repository",
+          "fromCommit",
+          "toCommit",
+          "fromVersion",
+          "toVersion",
+          "paths",
+          "files",
+          "omitted"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "repository": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fromCommit": {
+            "type": "string"
+          },
+          "toCommit": {
+            "type": "string"
+          },
+          "fromVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "toVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunDiffFileDto"
+            }
+          },
+          "omitted": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -10651,6 +10842,28 @@
             "type": "string"
           },
           "destructiveSetBy": {
+            "type": "string"
+          }
+        }
+      },
+      "RunRepositoryChangesDto": {
+        "required": [
+          "workflowId",
+          "fromVersion",
+          "toVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "workflowId": {
+            "type": "string"
+          },
+          "fromVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "toVersion": {
             "type": "string"
           }
         }
