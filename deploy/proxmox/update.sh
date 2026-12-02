@@ -8,12 +8,14 @@
 # for the newest build of the main branch, or sha-<commit>. compose.yaml comes from the
 # matching Git ref.
 #
-# Steps: pull the new images (nothing stops if that fails), stop everything but
+# Steps: remove the images no container uses, pull the new images (nothing stops if
+# that fails), stop everything but
 # PostgreSQL (the internal agent lets running applies finish first), dump the database
 # to this host, snapshot the container, switch compose.yaml
 # and the image tags, start (migrations run first), and check /api/health. If the check
 # fails, the container is rolled back to the snapshot: database, data, and configuration
-# together. The newest N update snapshots are kept (3 by default).
+# together. Once the check passes, the images the new ones replaced are removed. The
+# newest N update snapshots are kept (3 by default).
 set -euo pipefail
 
 repo=${OCTOPUSHY_REPO:-jcarcaboso/octopushy}
@@ -70,6 +72,11 @@ for component in backend frontend agent; do
   targets+=("$repository:$component-$version")
   set_images+=(-e "'s|^$var=.*|$var=$repository:$component-$version|'")
 done
+
+# Earlier updates left their images behind. Docker keeps every image a container uses, so what runs
+# now stays, and the snapshot below still holds it.
+say "Removing images no container uses, to make room"
+in_ct "docker image prune --all --force" || true
 
 say "Pulling ${targets[*]}"
 in_ct "for image in ${targets[*]}; do docker pull -q \$image; done"
@@ -140,6 +147,9 @@ if ! apply; then
   fi
   die "the update failed and there is no snapshot. The previous files are $dir/.env.prev and $dir/compose.yaml.prev; the database dump is $dumps/ct$ct-$stamp.sql.gz"
 fi
+
+say "Removing the images $version replaced"
+in_ct "docker image prune --all --force" || true
 
 if ((snapshot)); then
   # Snapshot names sort by time; delete all but the newest $keep.
