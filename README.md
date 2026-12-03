@@ -7,7 +7,7 @@ The vocabulary is in [CONTEXT.md](CONTEXT.md).
 
 ## Status
 
-Milestone 1 has shipped, up to release 0.12.0:
+Milestone 1 has shipped, up to release 0.12.1:
 
 - Definitions as [versioned workflows](docs/workflows.md): a guest or service names `<workflow>@<major>`
   or `@<major>.<minor>`, resolved from the release tags of a
@@ -34,6 +34,24 @@ Milestone 1 has shipped, up to release 0.12.0:
 - Proxmox installations observed through their API, next to what Git declares. An
   installation can be [observed only](docs/safety-boundary.md), and no plan may change,
   remove or import a machine that is not its run's own.
+
+New in 0.12.1:
+
+- **Removing a service**, from #229: deleting a service's folder, in Git or with **Remove** on its page, proposes a
+  removal run built from the revision it was last applied from. The workflow's removable stages run in reverse order
+  under one approval and the service's destructive policy: OpenTofu stages destroy, and an Ansible stage runs its new
+  optional `remove:` playbook, always counted as destructive. Once it finishes, the service is retired and its runs
+  stay on record. **Plan removal** on the service page proposes it again ([removal](docs/workflows.md#removal)).
+- **Detaching a service**, from #229: **Detach** forgets a service and leaves what it deployed on the guest, with no
+  removal run. A service whose folder was already deleted offers **Detach instead** on its page and in the Inventory
+  details, typed to confirm. Detaching deletes its OpenTofu state and takes it off the Inventory's problems.
+- **Updates prune old images**, from #230: `octopushy-update` runs `docker image prune --all` before the pull and again
+  once the new version answers, so the container's disk no longer fills up release by release.
+
+Upgrading from 0.12.0: no migration. On the first sync, a service whose folder was already deleted and whose workflow
+declares removal steps gets a removal run proposed, which waits for approval as its policy says; use **Detach instead**
+to keep what it deployed. A service with no removal steps stays *missing* until restored or detached. No agent contract
+or Ansible image change: agents at 0.12.0 keep working.
 
 New in 0.12.0:
 
