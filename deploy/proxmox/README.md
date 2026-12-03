@@ -244,7 +244,8 @@ octopushy-update <ctid> main      # main, as last published by hand
 ```
 
 It removes the images no container uses, which earlier updates left behind, and pulls the
-new images (nothing stops if that fails). Then it stops everything but
+new images (nothing stops if that fails). The new images are never removed at this step, so
+running it again after a failed or cancelled attempt reuses what that attempt pulled. Then it stops everything but
 PostgreSQL (the internal agent lets running applies finish first), dumps the database to `/var/backups/octopushy/` on the host, snapshots the
 container, takes `compose.yaml` from the matching Git ref (`v0.2.0`, `main`, or the
 commit), sets the image tags in `.env`, and starts the project; `migrate` runs before the
@@ -253,8 +254,8 @@ back to the snapshot: database, data volume, and configuration together. Once it
 the images the new version replaced are removed; the snapshot still holds them. It keeps the
 three newest update snapshots (`--keep N`) and the five newest dumps.
 
-Both removals are `docker image prune --all`: any image in the container that no container
-uses goes, not only Octopushy's. Docker keeps every image a container uses, stopped ones too.
+Both removals take any image in the container that no container uses, not only
+Octopushy's. Docker keeps every image a container uses, stopped ones too.
 
 Wait for running provision runs to finish before you update; there is no automatic drain
 yet.
