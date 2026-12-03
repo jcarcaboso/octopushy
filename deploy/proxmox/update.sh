@@ -8,8 +8,8 @@
 # for the newest build of the main branch, or sha-<commit>. compose.yaml comes from the
 # matching Git ref.
 #
-# Steps: remove the images no container uses, pull the new images (nothing stops if
-# that fails), stop everything but
+# Steps: remove the images no container uses (keeping the new ones, in case an earlier
+# attempt pulled them), pull the new images (nothing stops if that fails), stop everything but
 # PostgreSQL (the internal agent lets running applies finish first), dump the database
 # to this host, snapshot the container, switch compose.yaml
 # and the image tags, start (migrations run first), and check /api/health. If the check
@@ -73,10 +73,15 @@ for component in backend frontend agent; do
   set_images+=(-e "'s|^$var=.*|$var=$repository:$component-$version|'")
 done
 
-# Earlier updates left their images behind. Docker keeps every image a container uses, so what runs
-# now stays, and the snapshot below still holds it.
-say "Removing images no container uses, to make room"
-in_ct "docker image prune --all --force" || true
+# Earlier updates left their images behind. docker rmi refuses an image a container uses, so
+# what runs now stays, and the snapshot below still holds it. The target images stay too: a
+# retry after a failed or cancelled update reuses what the last attempt pulled.
+say "Removing images no container uses, except ${targets[*]}, to make room"
+in_ct "keep=' ${targets[*]} '
+  docker image ls --format '{{.Repository}}:{{.Tag}}' | while read -r image; do
+    [[ \$image == *'<none>'* || \$keep == *\" \$image \"* ]] || docker rmi \"\$image\" >/dev/null 2>&1 || true
+  done
+  docker image prune --force" || true
 
 say "Pulling ${targets[*]}"
 in_ct "for image in ${targets[*]}; do docker pull -q \$image; done"
