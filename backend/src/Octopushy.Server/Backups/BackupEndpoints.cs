@@ -61,24 +61,39 @@ public static class BackupEndpoints
             .WithName("getBackupSummary");
 
         system.MapPost("/backup", async Task<Results<PushStreamHttpResult, ProblemHttpResult>> (BackupRequest request, HttpContext http, OctopushyDb db,
-            AccountLoginLimiter limiter, SystemBackups backups, TimeProvider clock, CancellationToken ct) =>
+            AccountLoginLimiter limiter, SystemBackups backups, BackupGate gate, TimeProvider clock, CancellationToken ct) =>
         {
             if (await AccountEndpoints.ReverifyAsync(http, db, limiter, request.Password, ct) is { } refused)
                 return refused;
             if (request.Passphrase.Length < BackupCipher.MinimumPassphraseLength)
                 return TypedResults.Problem(title: $"Use a passphrase of at least {BackupCipher.MinimumPassphraseLength} characters.", statusCode: StatusCodes.Status400BadRequest);
+            // One backup at a time, a scheduled one included; held until the download is written.
+            if (!gate.TryEnter())
+                return TypedResults.Problem(title: "A backup is being written. Try again once it is done.", statusCode: StatusCodes.Status409Conflict);
             http.Response.Headers.CacheControl = "no-store";
             var name = $"octopushy-{clock.GetUtcNow().UtcDateTime:yyyyMMdd-HHmmss}{BackupCipher.Extension}";
             var user = http.User.Identity!.Name!;
             // Written as it is read, from one snapshot. An error half way aborts the response, and the file reads as cut short.
-            return TypedResults.Stream(output => backups.ExportAsync(output, request.Passphrase, request.IncludeSecrets, user, http.RequestAborted),
-                "application/octet-stream", name);
+            return TypedResults.Stream(async output =>
+            {
+                try
+                {
+                    await backups.ExportAsync(output, request.Passphrase, request.IncludeSecrets, user, http.RequestAborted);
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            }, "application/octet-stream", name);
         })
             .Produces(StatusCodes.Status200OK, typeof(Stream), "application/octet-stream")
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .WithName("createBackup")
             .WithDescription("Downloads an encrypted backup. Needs the signed-in user's password; operator tokens cannot take one. See docs/backups.md.")
             .RequireRateLimiting(AccountEndpoints.LoginRateLimit);
+
+        BackupScheduleEndpoints.MapBackupSchedule(system);
 
         app.MapPost("/api/setup/restore", async Task<Results<Ok<RestoreSummaryDto>, NotFound, ProblemHttpResult>> (
             [FromHeader(Name = SetupCodeHeader)] string? setupCode, HttpContext http, OctopushyDb db, SetupCode setup, RunEngine engine,

@@ -1652,8 +1652,17 @@ public static class NotificationKinds
     /// <summary>The installation was restored from a backup. The first notification after a restore.</summary>
     public const string SystemRestored = "system-restored";
 
+    /// <summary>A scheduled backup, or one started with Run now, failed. Its title says why, as a <see cref="Backups.BackupScheduleFailures"/> code.</summary>
+    public const string BackupFailed = "backup-failed";
+
+    /// <summary>Someone changed the backup schedule, or its passphrase. Names who, and whether secrets are in the backups.</summary>
+    public const string BackupScheduleChanged = "backup-schedule-changed";
+
     public static readonly IReadOnlyList<string> All =
-        [CheckDown, CheckUp, RunFailed, RunUncertain, RunApproval, AgentOffline, AgentOnline, AgentUpdateFailed, BackupCreated, SystemRestored];
+    [
+        CheckDown, CheckUp, RunFailed, RunUncertain, RunApproval, AgentOffline, AgentOnline, AgentUpdateFailed, BackupCreated, SystemRestored,
+        BackupFailed, BackupScheduleChanged,
+    ];
 }
 
 /// <summary>
@@ -1740,6 +1749,56 @@ public sealed class WebhookState
     public DateTimeOffset? StoppedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// When backups are taken by themselves and how the last one went: a single row, id 1, added when someone first saves the
+/// schedule. Its passphrase is the store key <see cref="Backups.ScheduledBackups.PassphraseKey"/>. Settings are saved by the
+/// schedule endpoint; the run state only by <see cref="Backups.ScheduledBackups"/>, with bulk updates of those columns alone.
+/// See docs/backups.md.
+/// </summary>
+public sealed class BackupSchedule
+{
+    public int Id { get; set; } = 1;
+
+    public bool Enabled { get; set; }
+
+    /// <summary>Five-field cron, read in <see cref="Timezone"/>, as guest schedules are.</summary>
+    public string Cron { get; set; } = Backups.ScheduledBackups.DefaultCron;
+
+    /// <summary>The IANA time zone <see cref="Cron"/> is read in.</summary>
+    public string Timezone { get; set; } = "UTC";
+
+    public bool IncludeSecrets { get; set; } = true;
+
+    /// <summary>How many of this installation's scheduled backups the directory keeps.</summary>
+    public int Keep { get; set; } = Backups.ScheduledBackups.DefaultKeep;
+
+    /// <summary>
+    /// When its times last changed: the schedule, its time zone, or turning it on or off. A time the schedule fell due before
+    /// it is not owed. Changing only what is kept or the passphrase leaves it.
+    /// </summary>
+    public DateTimeOffset ChangedAt { get; set; }
+
+    /// <summary>Who changed its times at <see cref="ChangedAt"/>.</summary>
+    public string? ChangedBy { get; set; }
+
+    public DateTimeOffset? LastAttemptAt { get; set; }
+
+    public DateTimeOffset? LastSuccessAt { get; set; }
+
+    /// <summary>The file name the last backup that succeeded was written to, in the directory.</summary>
+    public string? LastSuccessFile { get; set; }
+
+    public DateTimeOffset? LastFailureAt { get; set; }
+
+    /// <summary>One of <see cref="Backups.BackupScheduleFailures"/>.</summary>
+    public string? LastFailureCode { get; set; }
+
+    /// <summary>Why, in the server's own words.</summary>
+    public string? LastFailureDetail { get; set; }
+
+    public int ConsecutiveFailures { get; set; }
 }
 
 /// <summary>

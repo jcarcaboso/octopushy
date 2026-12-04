@@ -20,6 +20,8 @@ The bell needs no setup.
 | `agent-update-failed` | an agent's [update](worker-routing.md) failed | the Agents page |
 | `backup-created` | someone took a [backup](backups.md), or the `backup` command wrote one; the title says who, and whether secrets are in it | nothing |
 | `system-restored` | the installation was restored from a backup; the first notification after a restore | nothing |
+| `backup-failed` | a [scheduled backup](backups.md#scheduled-backups), or one started with Run now, failed; the title says why | nothing |
+| `backup-schedule-changed` | someone saved the backup schedule; the title says who, and whether its backups include secrets | nothing |
 
 A run that succeeds is not told, and neither is one whose plan its policy approves by itself. A run is told each time
 it starts waiting, so one that is blocked while it waits, say because its installation must be trusted again, is told
@@ -40,7 +42,14 @@ never carries what the tool printed. That is on the run's page.
 
 A backup's notification names who took it, `cli` for the server's `backup` command, and whether secrets are in it, such
 as "Backup taken by ops, secrets included". The restore's names when the backup was taken and says what to check next:
-OpenTofu state is as of the backup, and the agents are paused.
+OpenTofu state is as of the backup, and the agents are paused. When the backup's schedule was on, it also says the restore
+turned it off.
+
+A scheduled backup that succeeds is not told; one started with Run now is told as `backup-created` once it is written. A
+failed one is told each time, such as "Scheduled backup failed: the directory is missing", or "Backup failed: …" for Run
+now, with the server's own detail. A change of the
+schedule names who made it and says whether secrets are in its backups, such as "Scheduled backups set by ops, secrets
+included", and gives the schedule and how many are kept.
 
 ## In the app
 
@@ -66,7 +75,8 @@ exists exactly when the uptime answer, the run's status, or the agent's state wa
 save interceptor, so it covers every place that fails a run and writes no run itself. An agent's notifications are added
 by the code that saves its state: the presence check, which writes only the agent's `offline_notified_at`, and the
 update that fails. A backup's is saved before the backup is written, so one that fails half way is told too, and a
-restore's in the restore's own transaction.
+restore's in the restore's own transaction. A failed scheduled backup's is saved with the schedule's failure, and a change
+of schedule's with the schedule.
 
 `GET /api/notifications` returns a page of notifications, newest first: with no parameters, the latest fifty. `limit`
 sets how many, from 1 to 200. `before` and `after` keep ids below or above one. `kind`, repeated for more than one, keeps
@@ -80,8 +90,14 @@ never make a run's save fail. Its link is dropped once the resource is gone.
 ## The webhook
 
 Set it at `/notifications/webhook`, which the Notifications page links to: a URL, and the kinds to send. By default those are `run-approval`,
-`run-failed`, `run-uncertain`, `agent-offline`, `agent-online`, `agent-update-failed`, `backup-created` and
-`system-restored`: a backup carries every secret, so taking one is worth hearing about. The uptime kinds are left
+`run-failed`, `run-uncertain`, `agent-offline`, `agent-online`, `agent-update-failed`, `backup-created`,
+`system-restored`, `backup-failed` and `backup-schedule-changed`: a backup carries every secret, so taking one is worth
+hearing about, and so is a failed scheduled backup or a change of where they are taken.
+
+Kinds are saved with the webhook, so a new default reaches only a webhook saved after it. The upgrade that brought
+scheduled backups adds `backup-created`, `system-restored`, `backup-failed` and `backup-schedule-changed` to a webhook
+that was sending exactly the six kinds that were the default before backups. A webhook whose kinds were chosen otherwise
+keeps them: tick the backup kinds on the webhook's page to have them. The uptime kinds are left
 out, because a check that flaps would post every minute; tick them to have them too. **Send a test event** posts a
 `test` event to the URL at once, past the queue, and says what the receiver answered. It may be pressed six times a
 minute.

@@ -7,7 +7,7 @@ import { WebhookPage } from "./WebhookPage";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const defaults = ["run-approval", "run-failed", "run-uncertain", "agent-offline", "agent-online", "agent-update-failed", "backup-created", "system-restored"];
+const defaults = ["run-approval", "run-failed", "run-uncertain", "agent-offline", "agent-online", "agent-update-failed", "backup-created", "system-restored", "backup-failed", "backup-schedule-changed"];
 
 const unset: Webhook = {
   configured: false, host: null, enabled: false, kinds: defaults, defaultKinds: defaults,

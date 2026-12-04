@@ -23,6 +23,7 @@ history, so a restore never replays work. Why it is built this way is in [ADR 00
 | `uptime-checks` | The last answer of each uptime check. |
 | `service-icons` | The icon chosen or uploaded for each service. |
 | `webhook` | The webhook's kinds. Its URL and signing secret are `system/` keys. |
+| `backup-schedule` | When [scheduled backups](#scheduled-backups) are taken and how many are kept. Its passphrase is a `system/` key. A restore turns it off. |
 
 It leaves out:
 
@@ -35,7 +36,7 @@ It leaves out:
 | Built images | They are files in the data volume and are built again. |
 | Observations, uptime history, notifications | History. The next observation gathers what an installation has. |
 | Enrollment tokens | Short-lived; make a new one. |
-| The data volume | Logs, artifacts, the Git mirror, images and the session key ring. |
+| The data volume | Logs, artifacts, the Git mirror, images, the session key ring and the installation id. |
 | The guests' own data | A backup is not a VM backup. |
 
 `BackupRegistry` lists every entity as one or the other, and a test fails when an entity is in neither. Another test
@@ -53,8 +54,9 @@ with any KEK, and the KEK never leaves the server. The session key ring is not i
 A backup includes secrets by default, `system/` keys among them: the agent CA's key, the guests' SSH keys, the snippet
 upload keys, the Git credential and the webhook's URL and secret. Without them a restored installation cannot reach its
 guests, and every agent must enroll again. This is the one place `system/` keys leave the server. Only an operator
-signed in to the web interface can take a backup, after typing their password again; an operator token cannot, and
-every backup is told as a `backup-created` notification.
+signed in to the web interface can take a backup, or set the schedule that takes them, after typing their password
+again; an operator token cannot. Every backup a person takes is told as a `backup-created` notification, and every change
+of the schedule as `backup-schedule-changed`; a [scheduled backup](#scheduled-backups) that succeeds is not told.
 
 A backup **without secrets** leaves out:
 
@@ -101,6 +103,157 @@ as who took it.
 
 A backup reads everything from one snapshot of the database, in one read-only transaction, and takes no lock: runs go
 on while it is written. A run that is not settled is listed in the manifest's `unsettledRuns` and is not restored.
+
+## Scheduled backups
+
+Octopushy can take a backup by itself, on a schedule, and write it to a directory: a share on a NAS, so a lost disk or
+host does not take the backups with it. Set it up in the web interface. A scheduled backup is the same
+file as a download, encrypted the same way, and restores the same way.
+
+### Where they go
+
+The server writes to `Octopushy:Backups:Directory`, `/var/lib/octopushy-backups` by default. In the Proxmox install that
+is a directory of a NAS share: the Proxmox host mounts the share and binds one directory of it into the container,
+because the server runs unprivileged and cannot mount NFS itself. [ADR 0012](adr/0012-scheduled-backups-to-a-mounted-directory.md)
+says why. [deploy/proxmox/README.md](../deploy/proxmox/README.md#backups-to-a-nas) says how to set it up. To the
+server it is a directory; `Octopushy:Backups:DestinationLabel`, such as `nfs nas.home.arpa:/export/octopushy`, is what
+the web interface shows for it, and nothing reads it.
+
+The server never creates the directory or its parents, and never changes its mode.
+
+In the Proxmox install the share reaches the container through an optional bind mount, so the container still starts
+when the NAS is down. The directory is then the empty local folder beneath the mount, and a backup written there would
+look taken but sit on the wrong disk. So the install sets `Octopushy:Backups:RequireMarker`, and puts a file named
+`.octopushy-backup-destination` on the share. While the option is on, the directory counts only when that file is in it:
+without it the destination is `missing`, a backup fails with `not-mounted`, and nothing in the folder is written or
+deleted. The server never writes or deletes the marker. A share that comes up after the container started is not bound
+into it until the container restarts; see [deploy/proxmox/README.md](../deploy/proxmox/README.md#backups-to-a-nas).
+The option is off by default, for a directory that is always there.
+
+The schedule's page shows how the directory answers each time it opens:
+
+| `state` | What |
+| --- | --- |
+| `available` | It exists, and the server made and deleted a file in it. |
+| `missing` | It does not exist, or `RequireMarker` is on and the marker is not in it: the share is not mounted, or not bound into the container. |
+| `not-writable` | The server may not create a file in it, or it is mounted read-only. |
+| `error` | It could not be read, or did not answer within five seconds, as a share that is down may not. |
+
+### When
+
+The schedule is five cron fields, read in a time zone, as [guest schedules](guest-configuration.md) are: `0 3 * * *` is
+every day at 03:00, `30 2 * * sun` every Sunday at 02:30. The time zone is an IANA name such as `Europe/Madrid`, UTC by
+default. When the clocks change, a time in the hour they skip runs as they jump, and a time in the hour they repeat runs
+once. A schedule may fall due at most once an hour.
+
+A time the schedule fell due before its times last changed, by a new schedule or time zone or by turning it on, is not
+owed. Changing only how many are kept, whether secrets are included, or the passphrase forgives no time that is. Each time is taken once, whether its backup
+succeeds or not: a failed one is not tried again until the next time, or until someone presses **Run now**. If the
+server was down at a time, it takes one backup when it starts again, if the last one that succeeded is older than the
+newest time it missed. It takes one, however many times it missed.
+
+**Run now** takes a backup at once with the schedule's settings, even while the schedule is off.
+
+One backup is read from the database at a time, whether scheduled, started with Run now or downloaded. A scheduled
+backup or Run now first looks at the directory, for at most five seconds, and fails at once when it does not answer.
+It then writes the export to a staging file in the data directory, `backup-staging/` under `/var/lib/octopushy`, and only
+then copies it to the directory. Only the export holds the lock downloads share, so a share that hangs while a backup is
+copied to it holds that backup, never the downloads. One run of the schedule or Run now goes at a time: Run now answers
+409 while another backup is being taken or downloaded, a scheduled time that falls due meanwhile is taken at the next look,
+half a minute later, and a download answers 409 only while another export is under way. The staging file is deleted once
+it is copied, and whatever a stopped run left there is deleted by the next one; it needs room for one backup.
+
+### Which files are its own
+
+Each installation makes a random id once, keeps it in its data directory, and names its scheduled backups
+`octopushy-<installation id>-<UTC yyyyMMdd-HHmmss>.opyb`. The id is not in the database, so a backup never carries it, and
+a restored installation has its own.
+
+After each backup that succeeds, the server deletes its own oldest backups beyond the number to keep, 14 by default and
+from 1 to 365. The backup it just wrote is always kept, and counts as one of them. It deletes only files named with its own
+id. A name of its own dated more than five minutes after the server's clock, one planted on the share or written by a
+clock that ran ahead, is neither counted nor deleted, so it never pushes out a new backup; the schedule's page and the
+log say how many there are. Nothing else in the directory is touched: another installation's backups, downloads and other
+files are only counted, as other backups when they end in `.opyb`.
+
+Two installations with different ids can write to one directory, and neither deletes the other's files. An Octopushy
+restore gives the restored installation its own id, so a restore rehearsal beside the original is safe. A copy made below
+Octopushy is not: a Proxmox `pct clone`, or a vzdump backup restored as a second container, copies the data volume with
+the id file in it, and keeps the schedule on. Two such copies would write files with the same id to the same share and
+delete each other's. After cloning or restoring the container that way, before starting the copy's Octopushy, either
+delete its `installation-id`, which is in the data directory, `/var/lib/octopushy/installation-id` in the backend
+container (in the `data` volume), or turn the copy's schedule off or point it at another share. A new id is made at the
+next start. The original's files then count as other backups for the copy.
+
+A backup is written as `<name>.partial` in the same directory, mode `0600`, flushed to disk and renamed, and then the
+directory itself is flushed. A run that stops half way leaves its `.partial` file, and the next run deletes the ones with
+this installation's id. A backup that fails removes its own at once.
+
+### The passphrase
+
+Scheduled backups are encrypted with a passphrase set with the schedule, of at least 12 characters. The server keeps it in
+the variable store as the secret `system/backups/passphrase`, sealed under the KEK as every secret is. No endpoint
+returns it; the schedule's page says only whether one is set. Saving the schedule, with or without a new passphrase, asks
+for your password again.
+
+Keeping it does not make a backup easier to open. The files on the share still need the passphrase, and the passphrase
+is in the database, under the KEK, which never leaves the server. Someone who can read the store already holds every
+secret a backup would give them. Keep a copy of the passphrase apart from the server and the share: a restore into a new
+installation needs it.
+
+A backup with secrets carries the passphrase's key, as it carries every `system/` key, and one without secrets leaves it
+out. Choose with the schedule whether its backups include secrets; they do by default.
+
+### After a restore
+
+A restore turns the schedule off, whatever it was, and forgets how the original's last backups went. A restored copy that
+started writing to the same share by itself would be a surprise, and with a passphrase in it, it could. The
+`system-restored` notification says so. Turn it on again if this installation should take backups.
+Its files have its own id, so it never deletes the original's. That holds for an Octopushy restore only: see
+[which files are its own](#which-files-are-its-own) for a container cloned or restored by Proxmox.
+
+### Failures and notifications
+
+A scheduled backup that succeeds is not told: it would be told every day. A backup someone starts with Run now is told as
+`backup-created` once it is written. Every one that fails, of any kind, is told as `backup-failed`, titled "Scheduled
+backup failed" or, for Run now, "Backup failed", and the schedule's page shows when it failed, why, and how many in a row
+have. Its code is one of:
+
+| Code | What |
+| --- | --- |
+| `directory-missing` | The directory does not exist. |
+| `not-mounted` | The directory exists, but `RequireMarker` is on and the marker is not in it: the share is not mounted. |
+| `not-writable` | The server may not create a file in it. |
+| `no-passphrase` | No passphrase is stored, as after restoring a backup without secrets. |
+| `not-responding` | The directory did not answer within five seconds, as a share whose server is gone may not. |
+| `write-failed` | Staging, creating, writing, flushing or renaming the file failed, such as on a full disk or a share that went away. |
+| `export-failed` | Reading the backup from the database failed, such as a value that does not open with this server's key. |
+| `unexpected` | Anything else, such as a stored passphrase that does not open, or a database error. |
+
+For `export-failed` and `unexpected` the detail names the kind of error only, never its message, which could quote what
+was being read. The server's log has the rest.
+
+Saving the schedule is told as `backup-schedule-changed`, naming who saved it and whether its backups include secrets.
+Both kinds are sent to the webhook by default.
+
+A share that hangs while a backup is copied to it, as an NFS share whose server is gone may, holds that run until the
+share answers or the server restarts. Meanwhile Run now answers 409 and scheduled times are not taken; downloads go on.
+
+### API
+
+Each needs a session cookie; an operator token answers 401.
+
+- `GET /api/system/backup/schedule` (`getBackupSchedule`) returns the settings, `passphraseSet`, `nextRunAt`, whether a
+  backup is `running`, the `lastRun`, the `destination` with its `state` and free bytes, this installation's `files`
+  newest first, the number of `otherFiles`, and the `installationId`.
+- `PUT /api/system/backup/schedule` (`updateBackupSchedule`) takes
+  `{ "enabled", "schedule", "timezone", "includeSecrets", "keep", "passphrase", "password" }`. `timezone` and
+  `passphrase` may be left out: UTC, and the stored passphrase. A wrong password answers 403; a schedule that does not
+  parse or is longer than 100 characters, a time zone that does not exist, `keep` out of range, a short passphrase, or
+  turning it on with no passphrase stored or given answers 400. `changedAt` and `changedBy` say when and by whom its
+  times or on and off last changed.
+- `POST /api/system/backup/schedule/run` (`runScheduledBackup`) starts a backup and answers 202, or 409 while another is
+  being taken or downloaded. Before the schedule is saved with a passphrase it answers 400.
 
 ## Restoring
 

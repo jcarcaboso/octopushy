@@ -101,6 +101,20 @@ public static class BackupRegistry
         new BackupSection<ServiceIcon>("service-icons", "The icon chosen or uploaded for each service."),
         // Delivery state is reset after the restore, from the manifest: notifications are not restored.
         new BackupSection<WebhookState>("webhook", "The webhook's kinds and state; its URL and secret are system/ keys.") { SecretsOnly = true },
+        // Its passphrase is a system/ key, kept or left out as the others are.
+        new BackupSection<BackupSchedule>("backup-schedule", "When backups are taken by themselves, and how many are kept.")
+        {
+            OnRestore = (s, scope) =>
+            {
+                // Off, so a restored copy, a rehearsal beside the original say, never starts writing to the same share by itself.
+                scope.ScheduleTurnedOff |= s.Enabled;
+                s.Enabled = false;
+                (s.ChangedAt, s.ChangedBy) = (scope.Now, "restore");
+                // How the original's last backups went, and the files it wrote, are not this installation's.
+                (s.LastAttemptAt, s.LastSuccessAt, s.LastSuccessFile) = (null, null, null);
+                (s.LastFailureAt, s.LastFailureCode, s.LastFailureDetail, s.ConsecutiveFailures) = (null, null, null, 0);
+            },
+        },
     ];
 
     /// <summary>What a backup leaves out, and why.</summary>
@@ -294,8 +308,11 @@ public sealed class BackupExportScope(bool includeSecrets)
     }
 }
 
-/// <summary>What a restore knows while it writes rows.</summary>
+/// <summary>What a restore knows while it writes rows, and what it learns from them.</summary>
 public sealed class BackupRestoreScope(DateTimeOffset now)
 {
     public DateTimeOffset Now { get; } = now;
+
+    /// <summary>The backup's schedule was on, and the restore turned it off.</summary>
+    public bool ScheduleTurnedOff { get; set; }
 }

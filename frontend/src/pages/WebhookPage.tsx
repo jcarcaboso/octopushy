@@ -25,6 +25,8 @@ const kindLabels: Record<string, string> = {
   "check-up": "An uptime check came back up",
   "backup-created": "Someone took a backup",
   "system-restored": "The installation was restored from a backup",
+  "backup-failed": "A scheduled backup failed",
+  "backup-schedule-changed": "Someone changed the backup schedule",
 };
 
 function Status({ webhook }: { webhook: Webhook }) {
@@ -163,7 +165,7 @@ function WebhookCard({ webhook }: { webhook: Webhook }) {
               ))}
             </div>
             <div className="field__hint">
-              By default, everything that waits on you or went wrong with an agent, and every backup and restore. Uptime checks are
+              By default, everything that waits on you or went wrong with an agent, and everything about backups and restores. Uptime checks are
               left out: a check that flaps would post every minute.
             </div>
           </fieldset>

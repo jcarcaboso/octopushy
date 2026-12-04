@@ -52,10 +52,18 @@ services:
       # The name the internal agent uses on the agents network.
       Octopushy__AgentChannel__Hostnames__1: backend
       Octopushy__AgentChannel__PublicUrl: https://${OCTOPUSHY_AGENT_HOST}:${OCTOPUSHY_AGENT_PORT:-8443}
+      # Where scheduled backups go, as the web interface names it, such as the NAS export.
+      Octopushy__Backups__DestinationLabel: ${OCTOPUSHY_BACKUP_LABEL:-}
+      # With true, a backup directory without the file .octopushy-backup-destination counts as
+      # missing, so nothing is written to an empty directory left where a share is not mounted.
+      Octopushy__Backups__RequireMarker: ${OCTOPUSHY_BACKUP_REQUIRE_MARKER:-false}
     secrets:
       - kek
     volumes:
       - data:/var/lib/octopushy
+      # Scheduled backups. The backend's user (uid 1654) must be able to write the directory;
+      # one Docker creates belongs to root. See deploy/README.md.
+      - ${OCTOPUSHY_BACKUP_DIR:-./backups}:/var/lib/octopushy-backups
       # A folder of icons for the Services page, read-only; see docs/service-icons.md.
       # - /srv/icons:/var/lib/octopushy/icons:ro
     networks:

@@ -15,7 +15,8 @@
 # and the image tags, start (migrations run first), and check /api/health. If the check
 # fails, the container is rolled back to the snapshot: database, data, and configuration
 # together. Once the check passes, the images the new ones replaced are removed. The
-# newest N update snapshots are kept (3 by default).
+# newest N update snapshots are kept (3 by default). .env keeps every line but the image
+# tags, so settings such as the backup share (octopushy-backup-share) stay.
 set -euo pipefail
 
 repo=${OCTOPUSHY_REPO:-jcarcaboso/octopushy}
@@ -53,6 +54,15 @@ in_ct() { pct exec "$ct" -- bash -c "set -euo pipefail; cd $dir; $1"; }
 
 [[ $(id -u) == 0 ]] || die "run this as root on the Proxmox VE host"
 pct status "$ct" | grep 'status: running' >/dev/null || die "container $ct is not running"
+# A volume on storage without snapshots, or a bind mount point (mpN), makes pct snapshot
+# refuse. Find that out before anything stops.
+if ((snapshot)); then
+  node=$(uname -n)
+  if pvesh get "/nodes/${node%%.*}/lxc/$ct/feature" --feature snapshot --output-format json 2>/dev/null |
+    grep -Eq '"hasFeature" *: *(0|false)'; then
+    die "container $ct cannot be snapshotted: a volume is on storage without snapshots, or a mount point is a host directory (pct config $ct). Run again with --no-snapshot: the database dump is then the way back"
+  fi
+fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -124,11 +134,13 @@ if ((snapshot)); then
 fi
 
 # Switches compose.yaml and the image tags, starts the project (migrate runs before the
-# backend), and waits for /api/health through the frontend.
+# backend), and waits for /api/health through the frontend. The default backup directory
+# must belong to the backend's user (1654), or Docker creates it for root.
 apply() {
   pct push "$ct" "$work/compose.yaml" "$dir/compose.yaml.new" || return 1
   in_ct "cp compose.yaml compose.yaml.prev && cp .env .env.prev && mv compose.yaml.new compose.yaml
-    sed -i ${set_images[*]} .env" || return 1
+    sed -i ${set_images[*]} .env
+    install -d -o 1654 -g 1654 -m 0700 backups" || return 1
   in_ct "docker compose up -d --remove-orphans" || return 1
   local port
   port=$(in_ct "sed -n 's/^OCTOPUSHY_UI_PORT=//p' .env")
@@ -162,4 +174,12 @@ if ((snapshot)); then
     while read -r old; do pct delsnapshot "$ct" "$old"; done || true
 fi
 in_ct "rm -f compose.yaml.prev .env.prev"
+# octopushy-backup-share on this host follows the release the container runs. Releases
+# before scheduled backups have none; then whatever is installed stays.
+if curl -fsSL "https://raw.githubusercontent.com/$repo/$ref/deploy/proxmox/backup-share.sh" -o "$work/backup-share.sh" 2>/dev/null; then
+  install -m 0755 "$work/backup-share.sh" /usr/local/sbin/octopushy-backup-share
+  say "Installed octopushy-backup-share from $ref"
+else
+  printf '\033[33mwarning:\033[0m %s\n' "$ref has no deploy/proxmox/backup-share.sh, so octopushy-backup-share was not installed or changed" >&2
+fi
 say "Octopushy in container $ct now runs $version"
