@@ -789,7 +789,8 @@ public sealed partial class VariableStore(OctopushyDb db, Envelope envelope, Tim
 
     private static string? Trimmed(string? note) => string.IsNullOrWhiteSpace(note) ? null : note.Trim();
 
-    private static string Context(string key, int version) => $"store\0{key}\0{version}";
+    /// <summary>What a version's value is sealed to; a backup seals a restored value to the same.</summary>
+    internal static string Context(string key, int version) => $"store\0{key}\0{version}";
 
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*$")]
     private static partial Regex KeyPattern();

@@ -1012,6 +1012,7 @@ down(2885, at.korriban, "No answer within 5 seconds");
 down(2880, at.nas, "no route to host");
 down(2879, at.samba, "Could not connect.");
 ran(2950, "run-approval", "Configure", "history-rejected", 42, subject("dev", "guest", "home/pve01/dev"));
+tell(3600, { kind: "backup-created", title: "Backup taken by ops, secrets included" });
 // A machine since removed from the lab: nothing to lead to.
 outage(4300, at.oldProxy, 14, "HTTP 502");
 // A month before: the laptop sleeps most nights, dns flaps every third day and traefik stumbles now and then.
@@ -1039,9 +1040,9 @@ export const webhook: Webhook = {
   configured: true,
   host: "hooks.example.org",
   enabled: true,
-  kinds: ["run-approval", "run-failed", "run-uncertain", "agent-offline", "agent-online", "agent-update-failed"],
-  defaultKinds: ["run-approval", "run-failed", "run-uncertain", "agent-offline", "agent-online", "agent-update-failed"],
-  availableKinds: ["check-down", "check-up", "run-failed", "run-uncertain", "run-approval", "agent-offline", "agent-online", "agent-update-failed"],
+  kinds: ["run-approval", "run-failed", "run-uncertain", "agent-offline", "agent-online", "agent-update-failed", "backup-created", "system-restored"],
+  defaultKinds: ["run-approval", "run-failed", "run-uncertain", "agent-offline", "agent-online", "agent-update-failed", "backup-created", "system-restored"],
+  availableKinds: ["check-down", "check-up", "run-failed", "run-uncertain", "run-approval", "agent-offline", "agent-online", "agent-update-failed", "backup-created", "system-restored"],
   httpAllowed: false,
   linksIncluded: true,
   lastAttemptAt: ago(1),

@@ -11,6 +11,7 @@ export interface RecordedRequest {
   body: unknown;
   /** The Content-Type sent; a body that is not JSON is kept as a Blob. */
   type: string | null;
+  headers: Headers;
 }
 
 type Handler = (request: RecordedRequest) => unknown;
@@ -33,6 +34,7 @@ export function mockApi(handlers: Record<string, Handler>) {
       search: url.search,
       body: json ? (text ? JSON.parse(text) : undefined) : await request.blob(),
       type,
+      headers: request.headers,
     };
     requests.push(recorded);
     const handler = handlers[`${request.method} ${url.pathname}`];

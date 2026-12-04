@@ -1646,7 +1646,14 @@ public static class NotificationKinds
     /// <summary>An agent's update to the server's version failed.</summary>
     public const string AgentUpdateFailed = "agent-update-failed";
 
-    public static readonly IReadOnlyList<string> All = [CheckDown, CheckUp, RunFailed, RunUncertain, RunApproval, AgentOffline, AgentOnline, AgentUpdateFailed];
+    /// <summary>Someone downloaded a backup, or the server's backup command wrote one. See docs/backups.md.</summary>
+    public const string BackupCreated = "backup-created";
+
+    /// <summary>The installation was restored from a backup. The first notification after a restore.</summary>
+    public const string SystemRestored = "system-restored";
+
+    public static readonly IReadOnlyList<string> All =
+        [CheckDown, CheckUp, RunFailed, RunUncertain, RunApproval, AgentOffline, AgentOnline, AgentUpdateFailed, BackupCreated, SystemRestored];
 }
 
 /// <summary>

@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/setup/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Restores a backup into an installation without an account. The setup code goes in the X-Octopushy-Setup-Code header. The body is multipart/form-data with the field passphrase first and then the part file, in that order. Answers 404 once an account exists. The server stops once it answered; see docs/backups.md. */
+        post: operations["restoreBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/state": {
         parameters: {
             query?: never;
@@ -112,6 +129,23 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["revokeCurrentOperatorToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getBackupSummary"];
+        put?: never;
+        /** @description Downloads an encrypted backup. Needs the signed-in user's password; operator tokens cannot take one. See docs/backups.md. */
+        post: operations["createBackup"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1583,6 +1617,21 @@ export interface components {
             authenticated: boolean;
             username: null | string;
         };
+        BackupRequest: {
+            password: string;
+            passphrase: string;
+            /** @default true */
+            includeSecrets: boolean;
+        };
+        BackupSummaryDto: {
+            /** Format: int32 */
+            secretEntries: number;
+            /** Format: int32 */
+            systemKeys: number;
+            /** Format: int32 */
+            agents: number;
+            unsettledRuns: components["schemas"]["UnsettledRun"][];
+        };
         BindingDto: {
             installation: string;
             /** Format: int32 */
@@ -2027,6 +2076,8 @@ export interface components {
             links: components["schemas"]["GuestLinkDto"][];
             drift?: null | components["schemas"]["MachineDriftDto"];
         };
+        /** Format: binary */
+        IFormFile: string;
         IconNamesDto: {
             names: string[];
         };
@@ -2422,6 +2473,22 @@ export interface components {
             credentialUsername: null | string;
             credentialSecret: null | string;
         };
+        RestoreSummaryDto: {
+            /** Format: date-time */
+            createdAt: string;
+            appVersion: string;
+            createdBy: string;
+            includesSecrets: boolean;
+            omittedKeys: string[];
+            counts: {
+                [key: string]: number;
+            };
+            unsettledRuns: components["schemas"]["UnsettledRun"][];
+        };
+        RestoreUpload: {
+            passphrase: string;
+            file: components["schemas"]["IFormFile"];
+        };
         RevealedVariableDto: {
             key: string;
             value: null | string;
@@ -2779,6 +2846,15 @@ export interface components {
         TrustInstallationRequest: {
             endpoints: string[];
         };
+        UnsettledRun: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            number: number;
+            status: string;
+            operation: string;
+            resource: null | string;
+        };
         UptimeCheckDto: {
             key: string;
             kind: string;
@@ -3056,6 +3132,93 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    restoreBackup: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Octopushy-Setup-Code"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RestoreUpload"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreSummaryDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     getAuthState: {
         parameters: {
             query?: never;
@@ -3365,6 +3528,113 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getBackupSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupSummaryDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": components["schemas"]["Stream"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };

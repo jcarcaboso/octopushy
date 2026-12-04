@@ -50,6 +50,12 @@ The [webhook](http://127.0.0.1:5176/notifications/webhook) page shows a webhook 
 try failed with a 503. Saving a URL shows a made-up signing secret once. A test event is delivered, unless the URL's host
 has `down` in it.
 
+Backups: the [CLI access](http://127.0.0.1:5176/operator-access#backup) page's Backup card counts 14 secret entries, 9
+`system/` keys and 4 agents, and lists the runs not settled. Any password but `wrong` downloads a small fake `.opyb` file.
+Start with `MOCK_SETUP=1 just mock` to see the [setup page](http://127.0.0.1:5176/setup) of a new installation. Restoring
+needs any setup code (sent in the `X-Octopushy-Setup-Code` header) and a file named `*.opyb`, and answers 404 once setup is done; the passphrase `wrong` is refused, and one containing `nosecrets` answers
+as a backup without secrets. After a restore the server does not answer for 4 seconds, as if it started again.
+
 Icons: `GET /api/icons` lists twelve predefined files, each drawn as a coloured square with its first two letters.
 traefik, jellyfin, samba, fleet and open-webui match one by name; app, technitium and proxmox-backup show their letter.
 Change icon on a service's page chooses a file, uploads a picture (kept in memory and served back) or goes back to the

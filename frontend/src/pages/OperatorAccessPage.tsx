@@ -5,6 +5,7 @@ import { Callout } from "../components/Callout";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ErrorMessage } from "../components/States";
 import { useDocumentTitle } from "../components/useDocumentTitle";
+import { BackupCard } from "./backup/BackupCard";
 
 const key = ["operator-tokens"] as const;
 
@@ -93,6 +94,7 @@ export function OperatorAccessPage() {
         pending={pending} error={error} onConfirm={() => { void remove(); }} onClose={() => setRevoke(null)}>
         <p>Revoke {revoke?.name}? Its CLI requests will be refused immediately. This does not cancel already approved or running work.</p>
       </ConfirmDialog>
+      <BackupCard />
     </div>
   );
 }

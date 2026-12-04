@@ -10,6 +10,7 @@ it("requires explicit authority consent and shows the token only until dismissed
   const create = vi.fn(() => ({ id: "grant-1", token: "synthetic-secret", expiresAt: "2026-12-01T00:00:00Z" }));
   mockApi({
     "GET /api/auth/operator-tokens": () => [],
+    "GET /api/system/backup": () => ({ secretEntries: 0, systemKeys: 0, agents: 0, unsettledRuns: [] }),
     "POST /api/auth/operator-tokens": create,
   });
   const user = userEvent.setup();
@@ -29,6 +30,7 @@ it("requires explicit authority consent and shows the token only until dismissed
 async function createGrant() {
   mockApi({
     "GET /api/auth/operator-tokens": () => [],
+    "GET /api/system/backup": () => ({ secretEntries: 0, systemKeys: 0, agents: 0, unsettledRuns: [] }),
     "POST /api/auth/operator-tokens": () => ({ id: "grant-1", token: "synthetic-secret", expiresAt: "2026-12-01T00:00:00Z" }),
   });
   const user = userEvent.setup();

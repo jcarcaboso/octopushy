@@ -4,11 +4,24 @@ import { useAuthState, useSetup } from "../api/queries";
 import { useDocumentTitle } from "../components/useDocumentTitle";
 import { ErrorMessage, Spinner } from "../components/States";
 import { AuthFrame } from "./AuthFrame";
+import { RestoreDone, RestoreForm, type RestoreSummary } from "./backup/Restore";
 
 const minPassword = 12;
 
+/** Where the setup code is, for both ways out of setup. */
+const whereTheCodeIs = (
+  <>
+    The server wrote the code to the file <code className="mono">setup-code</code> in its data directory when it started, so only
+    someone with access to the server can claim it.
+  </>
+);
+
+type Mode = "create" | "restore";
+
 export function SetupPage() {
-  useDocumentTitle("Create the account");
+  const [mode, setMode] = useState<Mode>("create");
+  const [restored, setRestored] = useState<RestoreSummary | null>(null);
+  useDocumentTitle(restored ? "Restored" : mode === "create" ? "Create the account" : "Restore from a backup");
   const { data: auth, isPending } = useAuthState();
   const setup = useSetup();
   const navigate = useNavigate();
@@ -23,6 +36,14 @@ export function SetupPage() {
       <div className="center-screen">
         <Spinner />
       </div>
+    );
+  }
+  // Once restored, the server has an account: stay here until it has started again.
+  if (restored) {
+    return (
+      <AuthFrame title="Restored">
+        <RestoreDone summary={restored} />
+      </AuthFrame>
     );
   }
   if (auth && !auth.setupRequired) return <Navigate to={auth.authenticated ? "/" : "/login"} replace />;
@@ -40,17 +61,44 @@ export function SetupPage() {
     );
   }
 
+  const choice = (
+    <div className="segmented" role="group" aria-label="How to set up">
+      <button type="button" className="segmented__item" aria-pressed={mode === "create"} onClick={() => setMode("create")}>
+        New installation
+      </button>
+      <button type="button" className="segmented__item" aria-pressed={mode === "restore"} onClick={() => setMode("restore")}>
+        Restore from backup
+      </button>
+    </div>
+  );
+
+  if (mode === "restore") {
+    return (
+      <AuthFrame
+        title="Restore from a backup"
+        intro={
+          <p>
+            This is a fresh install. Restore a backup taken from another installation, with its passphrase and this server's
+            one-time setup code. {whereTheCodeIs}
+          </p>
+        }
+      >
+        {choice}
+        <RestoreForm onRestored={setRestored} />
+      </AuthFrame>
+    );
+  }
+
   return (
     <AuthFrame
       title="Create the account"
       intro={
         <p>
-          This is a fresh install. Enter the one-time setup code to create the single account. The server wrote the
-          code to the file <code className="mono">setup-code</code> in its data directory when it started, so only
-          someone with access to the server can claim it.
+          This is a fresh install. Enter the one-time setup code to create the single account. {whereTheCodeIs}
         </p>
       }
     >
+      {choice}
       <form className="form" onSubmit={submit} noValidate>
         <div className="field">
           <label htmlFor="setup-code">Setup code</label>

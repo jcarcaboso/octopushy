@@ -410,6 +410,12 @@ authorization of all future changes to the same target.
 An explicit decision about how to proceed after failure or an uncertain outcome.
 _Avoid_: Retry when the previous operation may still be running
 
+**Backup**:
+An encrypted copy of the installation's state that cannot be rebuilt from Git or the
+infrastructure, restored only into a new installation. It holds neither run history
+nor the guests' own data.
+_Avoid_: Dump, which is a copy of the database bound to one version and its key
+
 **Verification**:
 Evidence that specified requirements were checked against a target at a stated
 time, distinct from the exit status of the preceding mutation.

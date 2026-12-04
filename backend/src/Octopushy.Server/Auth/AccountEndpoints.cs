@@ -121,6 +121,9 @@ public static class AccountEndpoints
 
         group.MapPost("/setup", async Task<Results<Ok<AuthState>, ProblemHttpResult>> (SetupRequest request, HttpContext http, OctopushyDb db, SetupCode setup, TimeProvider clock, CancellationToken ct) =>
         {
+            // Held to the commit, as a restore holds it, so a restore and a setup never both add accounts.
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await db.Database.ExecuteSqlRawAsync($"LOCK TABLE users IN {Backups.SystemBackups.UsersLock} MODE", ct);
             if (await db.Users.AnyAsync(ct))
             {
                 return TypedResults.Problem(title: "The account already exists.", statusCode: StatusCodes.Status409Conflict);
@@ -140,6 +143,7 @@ public static class AccountEndpoints
             user.PasswordHash = Hasher.HashPassword(user, request.Password);
             db.Users.Add(user);
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
             setup.Remove();
             await SignInAsync(http, user, clock);
             return TypedResults.Ok(new AuthState(false, true, user.Username));
@@ -200,6 +204,24 @@ public static class AccountEndpoints
         })
         .WithName("logout")
         .WithDescription("Signs the account out of every browser, not only this one. Operator CLI grants keep working.");
+    }
+
+    /// <summary>
+    /// Asks the signed-in user for their password again, for an action that hands out what the session alone should not, such
+    /// as a backup. Counted with sign-in attempts for the user name. Null when it is right; a wrong one is 403, not 401, since
+    /// the session itself stays valid.
+    /// </summary>
+    internal static async Task<ProblemHttpResult?> ReverifyAsync(HttpContext http, OctopushyDb db, AccountLoginLimiter limiter, string password, CancellationToken ct)
+    {
+        if (!int.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
+            || await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct) is not { } user)
+            return TypedResults.Problem(title: "Sign in again.", statusCode: StatusCodes.Status401Unauthorized);
+        using var lease = limiter.AttemptLimiter.AttemptAcquire(AccountLoginLimiter.Bucket(user.Username, SignedInBefore(http, user.Username)));
+        if (!lease.IsAcquired)
+            return TypedResults.Problem(title: "Too many password attempts for this user name. Try again later.", statusCode: StatusCodes.Status429TooManyRequests);
+        return Hasher.VerifyHashedPassword(user, user.PasswordHash, password) == PasswordVerificationResult.Failed
+            ? TypedResults.Problem(title: "The password is wrong.", statusCode: StatusCodes.Status403Forbidden)
+            : null;
     }
 
     private static string? PasswordProblem(string username, string password)

@@ -1,18 +1,22 @@
 // A mock of Octopushy's API for UI work: realistic data, no backend, database or agent. See README.md.
 // Run it with `just mock`, or `node mock/server.ts` from frontend/ (MOCK_PORT sets the port).
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from "node:http";
 import type {
   Agent, AuthState, Change, ChangePreview, CreatedToken, DraftValidation, InstallationTrust, LogChunk, Problem, Repository, RunDetail,
   SnippetAccess,
 } from "../src/api/types.ts";
 import * as data from "./data.ts";
 import {
-  Refused, approve, cancel, forceStop, headCommit, hex, logChunk, reject, resources, runDiffs, runs, startRun, summary, type Resource,
+  Refused, approve, cancel, forceStop, headCommit, hex, isFinished, logChunk, reject, resources, runDiffs, runs, startRun, summary, type Resource,
 } from "./runs.ts";
 import { uptime } from "./uptime.ts";
 
 const port = Number(process.env.MOCK_PORT ?? 18280);
-let user: string | null = "ops";
+// MOCK_SETUP=1 starts as a new installation, on the setup page, with no one signed in.
+let setupRequired = process.env.MOCK_SETUP === "1";
+let user: string | null = setupRequired ? null : "ops";
+/** After a restore the server stops and starts again: until then it does not answer. */
+let restartingUntil = 0;
 
 // Routing
 
@@ -23,6 +27,9 @@ interface Request {
   /** The body as sent, and its Content-Type, for an upload. */
   raw: Buffer;
   type: string;
+  /** The full Content-Type, with a multipart form's boundary. */
+  contentType: string;
+  headers: IncomingHttpHeaders;
 }
 
 /** A reply with a status other than 200, or no body. */
@@ -35,13 +42,15 @@ class Reply {
   }
 }
 
-/** A reply that is a file, not JSON. */
+/** A reply that is a file, not JSON; with a name, a download. */
 class FileReply {
   readonly type: string;
   readonly bytes: Uint8Array | string;
-  constructor(type: string, bytes: Uint8Array | string) {
+  readonly name: string | null;
+  constructor(type: string, bytes: Uint8Array | string, name: string | null = null) {
     this.type = type;
     this.bytes = bytes;
+    this.name = name;
   }
 }
 
@@ -66,11 +75,12 @@ const started = (runId: string) => ({ runId });
 
 // Account
 
-const authState = (): AuthState => ({ setupRequired: false, authenticated: user !== null, username: user });
-on("GET", "/api/auth/state", authState);
+const authState = (): AuthState => ({ setupRequired, authenticated: user !== null, username: user });
+on("GET", "/api/auth/state", () => (Date.now() < restartingUntil ? problem(503, "The server is starting.") : authState()));
 // Any user name and password sign in.
 const signIn = ({ body }: Request) => {
   user = String(body.username || "ops");
+  setupRequired = false;
   return authState();
 };
 on("POST", "/api/auth/login", signIn);
@@ -92,6 +102,44 @@ on("DELETE", "/api/auth/operator-tokens/{id}", ({ params }) => {
   token.revokedAt = new Date().toISOString();
 });
 
+// Backups: a small fake file to download, and a canned restore. See README.md.
+
+const unsettledRuns = () =>
+  runs.filter((r) => !isFinished(r.run.status)).map(({ run }) => ({
+    id: run.id, number: run.number, status: run.status, operation: run.operation, resource: run.address,
+  }));
+on("GET", "/api/system/backup", () => ({ secretEntries: 14, systemKeys: 9, agents: 4, unsettledRuns: unsettledRuns() }));
+on("POST", "/api/system/backup", ({ body }) => {
+  if (body.password === "wrong") return problem(403, "The password is wrong.");
+  if (String(body.passphrase ?? "").length < 12) return problem(400, "Use a passphrase of at least 12 characters.");
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+  return new FileReply("application/octet-stream", "OPYB mock backup: not a real one.\n", `octopushy-${stamp}.opyb`);
+});
+const backupProblem = (status: number, kind: string, title: string) =>
+  new Reply(status, { status, title, type: `urn:octopushy:backup:${kind}` } satisfies Problem);
+// As on the server: gone once there is an account, the setup code in a header, and the passphrase before the file.
+on("POST", "/api/setup/restore", async ({ raw, contentType, type, headers }) => {
+  if (!setupRequired) return new Reply(404);
+  if (!String(headers["x-octopushy-setup-code"] ?? "").trim()) return problem(403, "The setup code is wrong.");
+  if (type !== "multipart/form-data") return problem(415, "Send the passphrase and the file as multipart/form-data.");
+  const form = await new Response(new Uint8Array(raw), { headers: { "content-type": contentType } }).formData();
+  if ([...form.keys()].join(",") !== "passphrase,file") return problem(400, "Send the passphrase field first and then the file, as multipart/form-data.");
+  const file = form.get("file");
+  const passphrase = String(form.get("passphrase") ?? "");
+  if (!(file instanceof Blob) || !(file as File).name.endsWith(".opyb")) return backupProblem(400, "not-a-backup", "The file is not an Octopushy backup.");
+  if (passphrase === "wrong") return backupProblem(400, "wrong-passphrase", "The passphrase does not open the file.");
+  setupRequired = false;
+  user = null;
+  restartingUntil = Date.now() + 4_000;
+  const taken = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  return {
+    createdAt: taken, appVersion: "0.12.1", createdBy: "ops", includesSecrets: !passphrase.includes("nosecrets"),
+    omittedKeys: passphrase.includes("nosecrets") ? ["proxmox/pve01/api-token", "apps/outline/env", "system/agent-ca/key", "system/git/credential"] : [],
+    counts: { users: 1, "store-entries": 112, "tofu-states": 9, agents: 4, resources: 21 },
+    unsettledRuns: unsettledRuns().slice(0, 2),
+  };
+});
+
 // Reads of the lab
 
 on("GET", "/api/overview", data.overview);
@@ -99,7 +147,7 @@ on("GET", "/api/inventory", data.inventory);
 on("GET", "/api/uptime", () => uptime(data.inventory()));
 // A page at a time, newest first, with the server's filters: before/after bound the ids, kind keeps those named, q looks
 // in the title and body ignoring case. nextBefore is the next page's `before`, or null.
-const notificationKinds = ["check-down", "check-up", "run-approval", "run-failed", "run-uncertain", "agent-offline", "agent-online", "agent-update-failed"];
+const notificationKinds = ["check-down", "check-up", "run-approval", "run-failed", "run-uncertain", "agent-offline", "agent-online", "agent-update-failed", "backup-created", "system-restored"];
 on("GET", "/api/notifications", ({ query }) => {
   const take = query.has("limit") ? Number(query.get("limit")) : 50;
   if (!Number.isInteger(take) || take < 1 || take > 200) return problem(400, "List between 1 and 200 notifications at a time.");
@@ -654,7 +702,9 @@ function parseBody(raw: Buffer): Record<string, unknown> {
 
 function send(response: ServerResponse, status: number, body: unknown) {
   if (body instanceof FileReply) {
-    response.writeHead(status, { "content-type": body.type }).end(body.bytes);
+    const headers: Record<string, string> = { "content-type": body.type };
+    if (body.name) headers["content-disposition"] = `attachment; filename=${body.name}`;
+    response.writeHead(status, headers).end(body.bytes);
     return;
   }
   if (body === undefined) {
@@ -678,16 +728,18 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
       send(response, 404, { status: 404, title: `The mock server has no route for ${method} ${url.pathname}.` } satisfies Problem);
       return;
     }
-    // Every route but the account ones needs a session, as on the real server.
-    if (user === null && !url.pathname.startsWith("/api/auth/")) {
+    // Every route but the account and setup ones needs a session, as on the real server.
+    if (user === null && !url.pathname.startsWith("/api/auth/") && !url.pathname.startsWith("/api/setup/")) {
       status = 401;
       send(response, 401, { status: 401, title: "Sign in to continue." } satisfies Problem);
       return;
     }
     const params = Object.fromEntries(route.r.keys.map((key, i) => [key, decodeURIComponent(route.m![i + 1])]));
     const raw = method === "GET" ? Buffer.alloc(0) : await readRaw(request);
-    const type = (request.headers["content-type"] ?? "").split(";")[0].trim();
-    const result = route.r.handler({ params, query: url.searchParams, body: type.startsWith("image/") ? {} : parseBody(raw), raw, type });
+    const contentType = request.headers["content-type"] ?? "";
+    const type = contentType.split(";")[0].trim();
+    const json = !type.startsWith("image/") && !type.startsWith("multipart/");
+    const result = await route.r.handler({ params, query: url.searchParams, body: json ? parseBody(raw) : {}, raw, type, contentType, headers: request.headers });
     const reply = result instanceof Reply ? result : result instanceof FileReply ? new Reply(200, result) : result === undefined ? new Reply(204) : new Reply(200, result);
     status = reply.status;
     send(response, reply.status, reply.body);

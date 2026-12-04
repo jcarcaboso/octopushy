@@ -24,7 +24,8 @@ The wire details are in the [executor contract](../contracts/agent/v1/executors.
 - **In logs and the API.** Octopushy never logs state. OpenTofu's source has one last resort
   that would print it, which would reach the attempt's log, when it cannot serialize a
   recovery file. The API shows a version's serial, lineage,
-  resource count, digest, size and origin, never its content; there is no way to download it.
+  resource count, digest, size and origin, never its content; there is no way to download it, except inside an
+  encrypted [backup](backups.md).
 - **On agents.** It is plaintext in the attempt's workspace while the attempt runs, and in
   the outbox until the result is acknowledged. A saved plan embeds the same state, so this
   is the exposure saved plans already had. Those plans stay encrypted artifacts in the data
