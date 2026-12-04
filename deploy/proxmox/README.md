@@ -51,6 +51,9 @@ Each setting can be preset in the environment, which also lets it run unattended
 | `OCTOPUSHY_AGENT_HOST` | the static address, else the host name | |
 | `CT_CORES` / `CT_MEMORY` / `CT_DISK` | `2` / `4096` MiB / `32` GiB | |
 | `CT_SSH_KEY` | `none` | A public key file, to SSH in as root |
+| `OCTOPUSHY_BACKUP_STORAGE` | `none` | A Proxmox storage for scheduled backups, see [Backups to a NAS](#backups-to-a-nas) |
+| `OCTOPUSHY_BACKUP_NFS` | `none` | Or an NFS export, `server:/path`, added as storage `octopushy-backups` (or `OCTOPUSHY_BACKUP_STORAGE`) |
+| `OCTOPUSHY_BACKUP_LABEL` | the share | The destination the web interface shows; not asked |
 | `OCTOPUSHY_YES` | | `1` takes the defaults without asking |
 
 ```sh
@@ -72,7 +75,10 @@ instead of downloading them.
 - The internal agent (Compose profile `agent`), waiting for its enrollment. See below.
 - `octopushy-compose` in the container: `docker compose` for the project from any
   directory, and `octopushy-agent-enroll` to enroll the internal agent.
-- `/usr/local/sbin/octopushy-update` on the Proxmox host.
+- `/opt/octopushy/backups` in the container, for scheduled backups, unless a share takes them
+  ([Backups to a NAS](#backups-to-a-nas)).
+- `/usr/local/sbin/octopushy-update` and `/usr/local/sbin/octopushy-backup-share` on the
+  Proxmox host.
 
 ## First steps
 
@@ -234,6 +240,189 @@ Agents that provision those guests then need to reach each host's sshd, port 22 
 [Host key trust](../../docs/guest-configuration.md#host-key-trust) has the rest, including who can
 read a guest's private host key.
 
+## Backups to a NAS
+
+The backend writes its scheduled backups, encrypted `.opyb` files (see
+[backups](../../docs/backups.md)), to `/opt/octopushy/backups` in the container by default.
+That is the disk the database is on, so a lost disk or host takes both. Put them on a NAS
+instead.
+
+The container is unprivileged, and the kernel refuses an NFS mount inside it. So the Proxmox
+host mounts the share, as a Proxmox storage, and passes one directory of it into the container:
+
+| Where | What |
+|---|---|
+| Proxmox host | The storage, mounted at `/mnt/pve/<storage>`, and in it the directory `octopushy-ct<ctid>`, owned by uid and gid 101654, mode 0700, holding the marker file `.octopushy-backup-destination` |
+| Container configuration | `lxc.mount.entry: /mnt/pve/<storage>/octopushy-ct<ctid> srv/octopushy-backups none bind,optional,create=dir 0 0` in `/etc/pve/lxc/<ctid>.conf` |
+| Container | The directory at `/srv/octopushy-backups`. `.env` sets `OCTOPUSHY_BACKUP_DIR` to it, `OCTOPUSHY_BACKUP_LABEL`, and `OCTOPUSHY_BACKUP_REQUIRE_MARKER=true` |
+| Backend | The directory at `/var/lib/octopushy-backups`. It writes only its own `octopushy-<installation>-<time>.opyb` files there, mode 0600, and deletes only its own old ones |
+
+Why 101654: the backend runs as uid 1654 (the image's `app` user), and uid N in an
+unprivileged container is uid 100000 + N on the host. A container with its own `lxc.idmap` gets
+the uid that maps to 1654; the script prints it.
+
+### The mount and the marker
+
+The share reaches the container through a raw LXC mount entry rather than a Proxmox mount
+point (`mpN`), for two reasons:
+
+- **Snapshots keep working.** Proxmox decides whether a container can be snapshotted, and what
+  vzdump backs up, from its root disk and `mpN` volumes alone, and a host directory as `mpN`
+  rules snapshots out. A raw entry is not one of those, so `octopushy-update` still snapshots
+  the container, and vzdump leaves the share out of its backups.
+- **The container starts without the share.** `optional` makes LXC skip the mount when it
+  fails, for example when the NAS is down at boot, instead of refusing to start the container
+  and with it all of Octopushy.
+
+LXC mounts the entry when the container starts. If the share was not there then, the container
+has an empty `/srv/octopushy-backups` of its own instead. The marker keeps backups out of it:
+with `OCTOPUSHY_BACKUP_REQUIRE_MARKER=true`, the backend counts a backup directory without
+`.octopushy-backup-destination` as missing and writes nothing. Octopushy runs normally meanwhile,
+and the web interface shows the destination as missing. Once the NAS is back, the container
+has to restart to mount it: `octopushy-backup-share <ctid> --check` finds that out and offers
+the restart.
+
+A rollback to a snapshot taken before the share was set up removes the entry too, since the
+snapshot holds the container's configuration of the time. Run the script again afterwards.
+
+### The NAS export
+
+- NFSv3 or NFSv4, with the default `sec=sys`: the host sends numeric uids, and the NAS
+  checks them against the directory's owner. An NFSv4 server that maps owners by name may
+  refuse to give the directory to a uid it has no name for; then create it on the NAS, as for
+  root squash below.
+- Read and write for the Proxmox host's address.
+- The export's top directory must let other users through (`o+x`, as `0755` or `0777` do):
+  LXC looks up the share as the container's root, uid 100000 on the host.
+- `octopushy-ct<ctid>` must end up writable by uid 101654. One of:
+  - **No root squash** for the host (`no_root_squash` in `/etc/exports`, "No mapping" on
+    Synology, maproot `root` on TrueNAS). The script then creates the directory and gives it
+    to 101654 itself.
+  - **Root squash.** The script creates the directory as uid 101654, so this works when the
+    export's top directory lets that uid create it (`0777`, for example). Otherwise create
+    `octopushy-ct<ctid>` on the NAS yourself, owned by uid 101654 and gid 101654, mode 0700,
+    then run the script.
+  - **All squash** to that uid (`all_squash,anonuid=101654,anongid=101654`), on an export
+    kept for these backups.
+
+On a Linux NAS, for example:
+
+```
+/srv/export/octopushy  10.1.0.10(rw,sync,no_subtree_check,no_root_squash)
+```
+
+The script writes and deletes a test file as uid 101654 before it changes the container. If
+that fails, it stops, leaves the container as it was, removes the directory if it made it and
+it is still empty, and prints these choices again.
+
+### Setting it up
+
+At install time, set `OCTOPUSHY_BACKUP_NFS` or `OCTOPUSHY_BACKUP_STORAGE` (see the table above).
+Later, or to change it, on the Proxmox host:
+
+```sh
+octopushy-backup-share <ctid> --nfs nas.home.arpa:/volume1/octopushy   # an export
+octopushy-backup-share <ctid> --storage nas                            # a storage added under Datacenter > Storage
+octopushy-backup-share <ctid> --check                                  # check it, and remount it if needed
+octopushy-backup-share <ctid> --remove                                 # back to /opt/octopushy/backups
+```
+
+`--nfs` reuses the NFS storage that already mounts that export, or adds one named
+`octopushy-backups` (`--storage <id>` names it). It adds it with content `backup` alone: Proxmox
+then offers it to vzdump, in its own `dump/` directory, and never puts disks, templates or ISOs
+on it. The script never changes a storage that exists. When the export needs mount options,
+such as an NFS version, add the storage under **Datacenter > Storage** with them, and use
+`--storage`. `--storage` takes an NFS, CIFS, CephFS or directory storage.
+
+`--label` sets the destination the web interface shows; by default it is the export and
+directory, such as `nfs nas.home.arpa:/volume1/octopushy/octopushy-ct105`.
+
+It shows what it will do and asks first (`--yes` does not ask), then:
+
+1. adds the storage when `--nfs` needs one, and checks it is mounted;
+2. creates `octopushy-ct<ctid>`, gives it to 101654 with mode 0700, writes a test file as
+   101654, and writes the marker (`octopushy ct<ctid>`, mode 0600);
+3. writes the `lxc.mount.entry` line, through Proxmox's own configuration code and lock. It
+   replaces or removes only the entry whose target is `srv/octopushy-backups`;
+4. when the container does not see the share yet, which is always the case the first time, it
+   asks, then stops Octopushy (the internal agent lets running applies finish), restarts the
+   container and starts Octopushy again, with `.env` as it was;
+5. checks that uid 1654 in the container sees the marker and can write the directory. If not,
+   it stops there, and `.env` still points the backend at the directory it used before;
+6. sets the three lines in `/opt/octopushy/.env`, recreates only the backend, and checks the
+   backend sees the marker and can write.
+
+`--remove` puts the backups back in `/opt/octopushy/backups` first, then deletes the entry. The
+share stays mounted, unused, until the container restarts; it asks whether to restart now. It
+leaves the storage, the directory, the marker and the backups on the NAS. On a stopped
+container it deletes only the entry, for the case below.
+
+Releases before scheduled backups have no `backup-share.sh`. `install.sh` for such a release
+installs without the script, keeps backups in the container even when a share was asked for,
+and prints the command to run after an update to a release that has it. `octopushy-update`
+installs the script from the release it updates to, and leaves it as it is when that release
+has none.
+
+`octopushy-update` keeps the share: it changes only the image lines of `.env`, and leaves the
+container's configuration alone. A host installed before the share existed has neither
+script's current version. Get both once:
+
+```sh
+for script in update backup-share; do
+  curl -fsSL "https://raw.githubusercontent.com/jcarcaboso/octopushy/v<version>/deploy/proxmox/$script.sh" \
+    -o "/usr/local/sbin/octopushy-$script" && chmod 0755 "/usr/local/sbin/octopushy-$script"
+done
+```
+
+From then on `octopushy-update` keeps `octopushy-backup-share` at the release it installs. An
+older `octopushy-update` lets Docker create `/opt/octopushy/backups` for root, and the web
+interface then reports it as not writable. Give it to the backend with
+`pct exec <ctid> -- install -d -o 1654 -g 1654 -m 0700 /opt/octopushy/backups`.
+
+### Clones and restores
+
+`pct clone`, and a restore of a vzdump backup by root, copy the container's configuration with
+the `lxc.mount.entry` in it: a clone copies every option but disks and network as it is, and a
+restore keeps raw `lxc.*` options for root (others get a warning to add them by hand). They copy
+the root disk too, with the backend's data volume, so the copy has the same database, backup
+schedule included, and the same installation id in `/var/lib/octopushy/installation-id`.
+Started as it is, the copy writes to the same directory under the same id, and each one prunes
+the other's backups.
+
+Before the copy's first start, on the Proxmox host:
+
+```sh
+octopushy-backup-share <newid> --remove    # stopped: deletes only the mount entry
+pct start <newid>
+# A new installation id: delete the file from the data volume and restart the backend.
+pct exec <newid> -- sh -c 'rm -f "$(docker volume inspect -f "{{.Mountpoint}}" octopushy_data)/installation-id" && octopushy-compose restart backend'
+octopushy-backup-share <newid> --remove    # backups to /opt/octopushy/backups, or --storage <another>
+```
+
+Between the start and the last line the copy's backend finds no marker, so it writes no
+backups. See [backups](../../docs/backups.md) for the installation id.
+
+### Checking it
+
+- `octopushy-backup-share <ctid> --check` checks the marker from this host, from uid 1654 in
+  the container and from the backend, and writes a test file from the last two. If the
+  container started without the share, it says so and offers to restart the container.
+- The web interface shows the destination by its label, and whether the backend found the
+  directory, with its marker, and can write it. The backend checks that itself, so a share
+  that went missing shows there.
+- On the NAS, `octopushy-ct<ctid>` holds the `.opyb` files after the first scheduled backup.
+
+### What to know
+
+- **Writes wait for the NAS.** Proxmox mounts NFS `hard`, the Linux default: while a mounted
+  NAS is unreachable, a backup in progress waits until it is back, and so does starting the
+  container, which looks the share up.
+- **Boot order.** Proxmox mounts an NFS storage when something uses it, such as its status
+  checks every few seconds. The entry is not a Proxmox volume, so starting the container does
+  not mount it. If the container starts at
+  boot before the host has mounted the storage, it starts without the share; `--check` shows
+  that and restarts it.
+
 ## Updating
 
 On the Proxmox host:
@@ -252,7 +441,8 @@ commit), sets the image tags in `.env`, and starts the project; `migrate` runs b
 backend. If `/api/health` does not answer within three minutes, it rolls the container
 back to the snapshot: database, data volume, and configuration together. Once it answers,
 the images the new version replaced are removed; the snapshot still holds them. It keeps the
-three newest update snapshots (`--keep N`) and the five newest dumps.
+three newest update snapshots (`--keep N`) and the five newest dumps. It changes only the image
+lines of `.env`, so settings such as the [backup share](#backups-to-a-nas) stay.
 
 Both removals take any image in the container that no container uses, not only
 Octopushy's. Docker keeps every image a container uses, stopped ones too.
@@ -288,7 +478,7 @@ publishes `backend-<version>`, `frontend-<version>`, and `agent-<version>`.
 
 `octopushy-update` replaces `compose.yaml`, so map a folder of icons for the Services page in
 `/opt/octopushy/compose.override.yaml`, which Compose reads too and updates leave alone. The folder must be in the
-container first, for example as a read-only mount point: `pct set <ctid> -mp1 /mnt/nas/icons,mp=/srv/icons,ro=1`. Then:
+container first, for example as a read-only mount point: `pct set <ctid> -mp1 /mnt/nas/icons,mp=/srv/icons,ro=1`. Proxmox does not snapshot a container with a host directory as a mount point, so `octopushy-update` then needs `--no-snapshot`. Then:
 
 ```yaml
 services:
@@ -321,5 +511,8 @@ Docker; the Compose project and `.env` move to a Debian VM unchanged, but
 
 ```sh
 pct stop <ctid> && pct destroy <ctid>    # deletes the container, its volumes, and snapshots
-rm /usr/local/sbin/octopushy-update
+rm /usr/local/sbin/octopushy-update /usr/local/sbin/octopushy-backup-share
 ```
+
+The backup share's storage and the backups on the NAS stay; remove them with `pvesm remove
+<storage>` and on the NAS.

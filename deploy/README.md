@@ -21,12 +21,24 @@ cp .env.example .env                      # set POSTGRES_PASSWORD and OCTOPUSHY_
 install -d -m 0700 secrets
 head -c 32 /dev/urandom > secrets/kek     # the variable store's key-encryption key
 chmod 0444 secrets/kek                    # readable inside the container; the directory stays private
+sudo install -d -o 1654 -g 1654 -m 0700 backups   # scheduled backups, for the backend's user
 
 just images dev                           # from the repository root: builds both images by hand
 podman compose up -d                      # or: docker compose up -d
 ```
 
 - `migrate` applies the database schema and exits; the backend starts after it.
+- Scheduled backups go to `OCTOPUSHY_BACKUP_DIR`, `./backups` by default, mounted at
+  `/var/lib/octopushy-backups` in the backend. The backend runs as uid 1654, so the directory
+  must be its own: one Docker creates because it is missing belongs to root, and the web
+  interface then reports it as not writable. With rootless Podman, uid 1654 in the container
+  is another uid on the host: run `install -d -m 0700 backups && podman unshare chown 1654:1654 backups`
+  instead. For a NAS share, mount it on the host, give a directory in it to that uid, and set
+  `OCTOPUSHY_BACKUP_DIR` to it and `OCTOPUSHY_BACKUP_LABEL` to the name the web interface
+  shows. Put an empty `.octopushy-backup-destination` file in that directory and set
+  `OCTOPUSHY_BACKUP_REQUIRE_MARKER=true`: the backend then counts a directory without it, such
+  as the mount point while the share is not mounted, as missing and writes nothing there.
+  See [backups](../docs/backups.md).
 - `COMPOSE_PROFILES=agent` in `.env` adds an internal agent (image `just images` builds
   too). Enroll it once with a token from the web interface:
   `OCTOPUSHY_ENROLLMENT_TOKEN='opy1.…' podman compose run --rm --no-deps -e OCTOPUSHY_ENROLLMENT_TOKEN agent agent enroll --server https://backend:8443 --name internal`.
@@ -51,6 +63,9 @@ podman compose up -d                      # or: docker compose up -d
 - A [backup](../docs/backups.md) from the web interface or `octopushy-server backup`: the state that cannot be rebuilt,
   encrypted with a passphrase you choose. It restores into a new installation with any KEK, so it does not need the
   key below. Keep the passphrase apart from the file. It holds no run history, logs or artifacts.
+  Scheduled backups in the default `./backups` sit on the same host and disk as the database,
+  so they do not survive losing that host: copy them off it, or point `OCTOPUSHY_BACKUP_DIR` at
+  a share on another machine.
 - `secrets/kek`: without it, the values in the variable store, including the agent CA's
   key, and the guests' OpenTofu state cannot be read. Keep a copy apart from any database backup **and** from any copy
   of the `data` volume. Anyone holding the key plus the database can decrypt every stored

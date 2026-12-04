@@ -14,6 +14,8 @@ export const marks: Record<string, string> = {
   "agent-update-failed": "failed",
   "backup-created": "succeeded",
   "system-restored": "awaiting-approval",
+  "backup-failed": "failed",
+  "backup-schedule-changed": "succeeded",
 };
 
 /** The inbox's filters, each the kinds the server is asked for. */
@@ -21,7 +23,7 @@ export const kindGroups = {
   runs: ["run-approval", "run-failed", "run-uncertain"],
   uptime: ["check-down", "check-up"],
   agents: ["agent-offline", "agent-online", "agent-update-failed"],
-  system: ["backup-created", "system-restored"],
+  system: ["backup-created", "backup-failed", "backup-schedule-changed", "system-restored"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type KindGroup = keyof typeof kindGroups;

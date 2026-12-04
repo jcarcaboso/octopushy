@@ -53,6 +53,9 @@ builder.Services.AddSingleton<Envelope>();
 builder.Services.AddScoped<VariableStore>();
 builder.Services.AddScoped<TofuStateStore>();
 builder.Services.AddScoped<Octopushy.Server.Backups.SystemBackups>();
+builder.Services.AddSingleton<Octopushy.Server.Backups.BackupGate>();
+builder.Services.AddSingleton<Octopushy.Server.Backups.InstallationId>();
+builder.Services.AddSingleton<Octopushy.Server.Backups.ScheduledBackups>();
 builder.Services.AddSingleton<GitCli>();
 builder.Services.AddSingleton<RepositoryMirror>();
 builder.Services.AddSingleton<GitNetworkGate>();
@@ -93,6 +96,7 @@ if (!generatingDocument && settings.RunBackgroundServices)
     builder.Services.AddHostedService(services => services.GetRequiredService<RunHistoryRetention>());
     builder.Services.AddHostedService<ReachabilityRefresher>();
     builder.Services.AddHostedService<Octopushy.Server.Uptime.UptimeRunner>();
+    builder.Services.AddHostedService(services => services.GetRequiredService<Octopushy.Server.Backups.ScheduledBackups>());
     // Only in the process that owns the database: ServerOwnership is acquired before any hosted service starts, and
     // neither the migrate command nor the OpenAPI build starts them.
     builder.Services.AddHostedService(services => services.GetRequiredService<Octopushy.Server.Notifications.WebhookDelivery>());

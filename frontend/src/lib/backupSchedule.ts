@@ -1,0 +1,154 @@
+import { ApiError, errorMessage } from "../api/client";
+import type { BackupLastRun, BackupSchedule } from "../api/types";
+
+export type { BackupSchedule };
+
+/** How often the schedule is asked about while a backup is being written. Tests shorten it. */
+export const schedulePoll = { everyMs: 2_000 };
+
+/** Where the NAS share is set up. */
+export const nasSetupUrl = "https://github.com/jcarcaboso/octopushy/blob/main/deploy/proxmox/README.md#backups-to-a-nas";
+
+export const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+const dayNames = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
+/** A schedule as the form shows it: a preset when the cron is one, else the cron itself. */
+export type Frequency =
+  | { kind: "daily"; time: string }
+  | { kind: "weekly"; day: number; time: string }
+  | { kind: "custom"; cron: string };
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+function day(field: string): number | null {
+  if (/^[0-7]$/.test(field)) return Number(field) % 7;
+  const index = dayNames.indexOf(field.toLowerCase());
+  return index >= 0 ? index : null;
+}
+
+/** Reads a five-field cron as daily or weekly at a time when it is one of those, else as custom. */
+export function parseSchedule(cron: string): Frequency {
+  const text = cron.trim().replace(/\s+/g, " ");
+  const match = /^(\d{1,2}) (\d{1,2}) \* \* (\S+)$/.exec(text);
+  if (match) {
+    const minute = Number(match[1]);
+    const hour = Number(match[2]);
+    if (minute < 60 && hour < 24) {
+      const time = `${pad(hour)}:${pad(minute)}`;
+      if (match[3] === "*") return { kind: "daily", time };
+      const weekday = day(match[3]);
+      if (weekday !== null) return { kind: "weekly", day: weekday, time };
+    }
+  }
+  return { kind: "custom", cron: text };
+}
+
+/** The cron for a frequency. */
+export function toCron(frequency: Frequency): string {
+  if (frequency.kind === "custom") return frequency.cron.trim().replace(/\s+/g, " ");
+  const [hour, minute] = frequency.time.split(":").map(Number);
+  return `${minute} ${hour} * * ${frequency.kind === "daily" ? "*" : frequency.day}`;
+}
+
+/** The schedule in words: "Every day at 03:00", "Every Sunday at 02:30", or the cron. */
+export function describeSchedule(cron: string, timezone: string): string {
+  const frequency = parseSchedule(cron);
+  if (frequency.kind === "daily") return `Every day at ${frequency.time} (${timezone})`;
+  if (frequency.kind === "weekly") return `Every ${weekdays[frequency.day]} at ${frequency.time} (${timezone})`;
+  return `${frequency.cron} (${timezone})`;
+}
+
+const DAY = 86_400_000;
+
+/** How long between two runs of a preset; null for a custom cron, which is not worked out here. */
+export function periodMs(cron: string): number | null {
+  const frequency = parseSchedule(cron);
+  if (frequency.kind === "daily") return DAY;
+  if (frequency.kind === "weekly") return 7 * DAY;
+  return null;
+}
+
+/**
+ * Whether the last backup that succeeded is older than about two periods of the schedule. For a schedule that has never
+ * succeeded, it counts from when the schedule was saved.
+ */
+export function successIsStale(schedule: BackupSchedule, now = Date.now()): boolean {
+  if (!schedule.enabled) return false;
+  const period = periodMs(schedule.schedule);
+  if (period === null) return false;
+  const since = schedule.lastRun.successAt ?? schedule.changedAt;
+  if (!since) return false;
+  return now - new Date(since).getTime() > 2 * period + 3_600_000;
+}
+
+/** Whether the last failure came after the last success, so it is the news. */
+export function failureIsLatest(lastRun: BackupLastRun): boolean {
+  if (!lastRun.failureAt) return false;
+  return !lastRun.successAt || new Date(lastRun.failureAt).getTime() > new Date(lastRun.successAt).getTime();
+}
+
+const failures: Record<string, string> = {
+  "directory-missing": "The backup directory does not exist. The NAS share may not be mounted.",
+  "not-mounted": "The NAS share is not mounted.",
+  "not-writable": "The server may not create a file in the backup directory.",
+  "no-passphrase": "No passphrase is stored. Save the schedule with one.",
+  "write-failed": "Writing the file failed, as on a full disk or a share that went away.",
+  "export-failed": "Reading the backup from the database failed.",
+  "not-responding": "The backup directory did not answer in time. The NAS may be unreachable.",
+  unexpected: "An unexpected error stopped the backup. The server's log has the details.",
+};
+
+export function failureMessage(code: string | null): string {
+  return (code && failures[code]) || "The backup failed.";
+}
+
+/** How the destination answered, as a badge. */
+export const destinationStates: Record<string, { label: string; tone: "success" | "warning" | "danger" }> = {
+  available: { label: "Available", tone: "success" },
+  missing: { label: "Missing", tone: "danger" },
+  "not-writable": { label: "Not writable", tone: "danger" },
+  error: { label: "Not answering", tone: "warning" },
+};
+
+/** What went wrong saving the schedule. A 400 is the server's own words: they say which setting it refused. */
+export function scheduleFailure(error: unknown): string {
+  if (!(error instanceof ApiError)) return errorMessage(error);
+  switch (error.status) {
+    case 400:
+      return errorMessage(error) || "The schedule was not accepted.";
+    case 403:
+      return "The password is wrong.";
+    case 429:
+      return "Too many password attempts. Wait a minute and try again.";
+    default:
+      return errorMessage(error);
+  }
+}
+
+/** What went wrong starting a backup now. */
+export function runFailure(error: unknown): string {
+  if (!(error instanceof ApiError)) return errorMessage(error);
+  switch (error.status) {
+    case 400:
+      return "Save the schedule with a passphrase first.";
+    case 409:
+      return "A backup is being written. Try again once it is done.";
+    default:
+      return errorMessage(error);
+  }
+}
+
+/** This browser's time zone, else UTC. */
+export function browserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+}
+
+/** The IANA time zones this browser knows, with UTC. */
+export function timeZones(): string[] {
+  const known = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+  return known.includes("UTC") ? known : ["UTC", ...known];
+}

@@ -38,6 +38,8 @@ export function backupFailure(error: unknown): string {
       return "Your session ended. Sign in again.";
     case 403:
       return "The password is wrong.";
+    case 409:
+      return "Another backup is being written. Wait for it to finish and try again.";
     case 429:
       return "Too many password attempts. Wait a minute and try again.";
     default:

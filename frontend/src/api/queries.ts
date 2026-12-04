@@ -52,6 +52,8 @@ export const keys = {
   workflows: ["workflows"] as const,
   deployTargets: ["deploy", "targets"] as const,
   draft: (id: string) => ["drafts", id] as const,
+  backupSummary: ["backup", "summary"] as const,
+  backupSchedule: ["backup", "schedule"] as const,
 };
 
 export const signedOut: AuthState = { setupRequired: false, authenticated: false, username: null };
@@ -63,6 +65,20 @@ export function isRunFinished(status: string): boolean {
 }
 
 // Reads
+
+/** What a backup without secrets would leave out, and the runs not settled. */
+export function useBackupSummary() {
+  return useQuery({ queryKey: keys.backupSummary, queryFn: () => unwrap(api.GET("/api/system/backup")) });
+}
+
+/** The backup schedule; asked again every `pollMs` while a backup is being written. */
+export function useBackupSchedule(pollMs: number) {
+  return useQuery({
+    queryKey: keys.backupSchedule,
+    queryFn: () => unwrap(api.GET("/api/system/backup/schedule")),
+    refetchInterval: (query) => (query.state.data?.running ? pollMs : false),
+  });
+}
 
 export function useAuthState() {
   return useQuery({

@@ -55,6 +55,11 @@ Backups: the [CLI access](http://127.0.0.1:5176/operator-access#backup) page's B
 Start with `MOCK_SETUP=1 just mock` to see the [setup page](http://127.0.0.1:5176/setup) of a new installation. Restoring
 needs any setup code (sent in the `X-Octopushy-Setup-Code` header) and a file named `*.opyb`, and answers 404 once setup is done; the passphrase `wrong` is refused, and one containing `nosecrets` answers
 as a backup without secrets. After a restore the server does not answer for 4 seconds, as if it started again.
+The Scheduled backups card shows a daily schedule writing to an available NAS share, six files of this installation,
+three other backup files and a failure three days ago that a later success settled. Back up now writes a new file after 5
+seconds. Saving needs any password but `wrong`; a cron whose minute field is not a single number is refused as more than
+once an hour. `MOCK_BACKUP_DESTINATION=missing just mock` starts with the share not mounted: two failures in a row, a last
+success three days ago and no files.
 
 Icons: `GET /api/icons` lists twelve predefined files, each drawn as a coloured square with its first two letters.
 traefik, jellyfin, samba, fleet and open-webui match one by name; app, technitium and proxmox-backup show their letter.

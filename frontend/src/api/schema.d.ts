@@ -151,6 +151,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/backup/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The backup schedule, how its last backup went, and its directory as it answers now. Never the passphrase. See docs/backups.md. */
+        get: operations["getBackupSchedule"];
+        /** @description Saves the backup schedule. Needs the signed-in user's password every time. A passphrase replaces the stored one; turning the schedule on needs one stored or given. The schedule is five cron fields in the time zone, at most once an hour. */
+        put: operations["updateBackupSchedule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/backup/schedule/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Starts a backup into the schedule's directory now, with its settings and passphrase, and answers at once. Answers 409 while another backup is being written. How it went shows in the schedule's last run. */
+        post: operations["runScheduledBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/overview": {
         parameters: {
             query?: never;
@@ -1617,11 +1652,70 @@ export interface components {
             authenticated: boolean;
             username: null | string;
         };
+        BackupDestinationDto: {
+            directory: string;
+            label: null | string;
+            state: string;
+            detail: null | string;
+            /** Format: int64 */
+            freeBytes: null | number;
+        };
+        BackupFileDto: {
+            name: string;
+            /** Format: int64 */
+            size: number;
+            /** Format: date-time */
+            modifiedAt: string;
+        };
+        BackupLastRunDto: {
+            /** Format: date-time */
+            attemptAt: null | string;
+            /** Format: date-time */
+            successAt: null | string;
+            successFile: null | string;
+            /** Format: date-time */
+            failureAt: null | string;
+            failureCode: null | string;
+            failureDetail: null | string;
+            /** Format: int32 */
+            consecutiveFailures: number;
+        };
         BackupRequest: {
             password: string;
             passphrase: string;
             /** @default true */
             includeSecrets: boolean;
+        };
+        BackupScheduleDto: {
+            enabled: boolean;
+            schedule: string;
+            timezone: string;
+            includeSecrets: boolean;
+            /** Format: int32 */
+            keep: number;
+            passphraseSet: boolean;
+            /** Format: date-time */
+            changedAt: null | string;
+            changedBy: null | string;
+            /** Format: date-time */
+            nextRunAt: null | string;
+            running: boolean;
+            lastRun: components["schemas"]["BackupLastRunDto"];
+            destination: components["schemas"]["BackupDestinationDto"];
+            files: components["schemas"]["BackupFileDto"][];
+            /** Format: int32 */
+            otherFiles: number;
+            installationId: string;
+        };
+        BackupScheduleUpdate: {
+            enabled: boolean;
+            schedule: string;
+            includeSecrets: boolean;
+            /** Format: int32 */
+            keep: number;
+            password: string;
+            passphrase?: null | string;
+            timezone?: null | string;
         };
         BackupSummaryDto: {
             /** Format: int32 */
@@ -3627,8 +3721,178 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getBackupSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupScheduleDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    updateBackupSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupScheduleUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupScheduleDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    runScheduledBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

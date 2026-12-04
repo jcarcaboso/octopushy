@@ -80,6 +80,21 @@ public sealed class BackupOptions
 {
     /// <summary>The largest backup file the setup page accepts for a restore. The server's <c>restore</c> command has no limit.</summary>
     public long MaxRestoreBytes { get; set; } = 512L * 1024 * 1024;
+
+    /// <summary>
+    /// Where scheduled backups are written: a directory the deployment provides, such as a NAS share the Proxmox host mounts
+    /// and binds into the container. The server never creates it or changes its mode.
+    /// </summary>
+    public string Directory { get; set; } = "/var/lib/octopushy-backups";
+
+    /// <summary>
+    /// Write only while <see cref="Directory"/> holds the marker <c>.octopushy-backup-destination</c>, which the deployment puts on
+    /// the share. A share bound with an optional mount leaves an empty local folder when it is down; this keeps backups out of it.
+    /// </summary>
+    public bool RequireMarker { get; set; }
+
+    /// <summary>What the destination is, for people, such as <c>nfs nas.home.arpa:/export/octopushy</c>. Shown as it is, never read.</summary>
+    public string? DestinationLabel { get; set; }
 }
 
 /// <summary>Agent updates from the Agents page. See docs/worker-routing.md.</summary>

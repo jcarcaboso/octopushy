@@ -94,9 +94,14 @@ OCTOPUSHY_FRONTEND_IMAGE=$images:frontend-$version
 # The internal agent: enroll it with octopushy-agent-enroll.
 COMPOSE_PROFILES=agent
 OCTOPUSHY_AGENT_IMAGE=$images:agent-$version
+# Scheduled backups go to $dir/backups in this container. octopushy-backup-share on the
+# Proxmox host puts them on a NAS share instead (OCTOPUSHY_BACKUP_DIR, OCTOPUSHY_BACKUP_LABEL).
 EOF
   )
 fi
+
+# The default backup directory, for the backend's user (1654); Docker would create it for root.
+install -d -o 1654 -g 1654 -m 0700 "$dir/backups"
 
 cd "$dir"
 docker compose pull

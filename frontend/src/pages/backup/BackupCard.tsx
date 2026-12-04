@@ -1,8 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { api, toApiError, unwrap } from "../../api/client";
+import { api, toApiError } from "../../api/client";
+import { useBackupSummary } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { Callout } from "../../components/Callout";
 import { Card } from "../../components/Card";
@@ -31,6 +31,44 @@ export function UnsettledRuns({ runs, links = true }: { runs: UnsettledRun[]; li
   );
 }
 
+export type BackupSummary = components["schemas"]["BackupSummaryDto"];
+
+/** Whether a backup holds secrets, and what leaving them out means, with the installation's counts once known. */
+export function SecretsSwitch({ id, checked, onChange, counts }: {
+  id: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  counts: BackupSummary | undefined;
+}) {
+  return (
+    <div className="field">
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          role="switch"
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked)}
+          aria-describedby={`${id}-hint`}
+        />
+        <span>Include secrets</span>
+      </label>
+      <div id={`${id}-hint`} className="field__hint">
+        {checked ? (
+          <>Secret values and <code>system/</code> keys are in the file, so a restored installation reaches its agents and guests as before.</>
+        ) : (
+          <>
+            Leaves out the values of {counts ? plural(counts.secretEntries, "secret entry", "secret entries") : "every secret entry"} and{" "}
+            {counts ? plural(counts.systemKeys, "system/ key") : "every system/ key"}. After a restore,{" "}
+            {counts ? plural(counts.agents, "agent") : "every agent"} must enroll again, the Git credential and the webhook must be
+            entered again, and the machines Octopushy created cannot be reached over SSH until their next provision run gives them
+            a new key. Plain variables and OpenTofu state are still in the file.
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function save(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -44,7 +82,7 @@ function save(blob: Blob, name: string) {
 }
 
 export function BackupCard() {
-  const summary = useQuery({ queryKey: ["backup-summary"], queryFn: () => unwrap(api.GET("/api/system/backup")) });
+  const summary = useBackupSummary();
   const [includeSecrets, setIncludeSecrets] = useState(true);
   const [passphrase, setPassphrase] = useState("");
   const [repeat, setRepeat] = useState("");
@@ -104,31 +142,7 @@ export function BackupCard() {
           </Callout>
         ) : null}
         <form className="form" onSubmit={(event) => void submit(event)} noValidate>
-          <div className="field">
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                role="switch"
-                checked={includeSecrets}
-                onChange={(event) => setIncludeSecrets(event.target.checked)}
-                aria-describedby="backup-secrets-hint"
-              />
-              <span>Include secrets</span>
-            </label>
-            <div id="backup-secrets-hint" className="field__hint">
-              {includeSecrets ? (
-                <>Secret values and <code>system/</code> keys are in the file, so a restored installation reaches its agents and guests as before.</>
-              ) : (
-                <>
-                  Leaves out the values of {counts ? plural(counts.secretEntries, "secret entry", "secret entries") : "every secret entry"} and{" "}
-                  {counts ? plural(counts.systemKeys, "system/ key") : "every system/ key"}. After a restore,{" "}
-                  {counts ? plural(counts.agents, "agent") : "every agent"} must enroll again, the Git credential and the webhook must be
-                  entered again, and the machines Octopushy created cannot be reached over SSH until their next provision run gives them
-                  a new key. Plain variables and OpenTofu state are still in the file.
-                </>
-              )}
-            </div>
-          </div>
+          <SecretsSwitch id="backup-secrets" checked={includeSecrets} onChange={setIncludeSecrets} counts={counts} />
           <div className="field">
             <label htmlFor="backup-passphrase">Passphrase</label>
             <input

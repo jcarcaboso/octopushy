@@ -2,7 +2,7 @@
 // Run it with `just mock`, or `node mock/server.ts` from frontend/ (MOCK_PORT sets the port).
 import { createServer, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from "node:http";
 import type {
-  Agent, AuthState, Change, ChangePreview, CreatedToken, DraftValidation, InstallationTrust, LogChunk, Problem, Repository, RunDetail,
+  Agent, AuthState, BackupSchedule, Change, ChangePreview, CreatedToken, DraftValidation, InstallationTrust, LogChunk, Problem, Repository, RunDetail,
   SnippetAccess,
 } from "../src/api/types.ts";
 import * as data from "./data.ts";
@@ -111,10 +111,84 @@ const unsettledRuns = () =>
 on("GET", "/api/system/backup", () => ({ secretEntries: 14, systemKeys: 9, agents: 4, unsettledRuns: unsettledRuns() }));
 on("POST", "/api/system/backup", ({ body }) => {
   if (body.password === "wrong") return problem(403, "The password is wrong.");
+  if (backupSchedule.running) return problem(409, "A backup is being written. Try again once it is done.");
   if (String(body.passphrase ?? "").length < 12) return problem(400, "Use a passphrase of at least 12 characters.");
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
   return new FileReply("application/octet-stream", "OPYB mock backup: not a real one.\n", `octopushy-${stamp}.opyb`);
 });
+// Scheduled backups to a NAS share, set and working, with a failure three days ago. MOCK_BACKUP_DESTINATION=missing
+// starts with the share not mounted: two failures in a row and no file written since.
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+const installationId = "7f3c9a2e5b1d";
+const backupFile = (hours: number, size: number) => {
+  const at = hoursAgo(hours);
+  return { name: `octopushy-${installationId}-${at.replace(/[-:]/g, "").replace("T", "-").slice(0, 15)}.opyb`, size, modifiedAt: at };
+};
+const destinationMissing = process.env.MOCK_BACKUP_DESTINATION === "missing";
+/** Today at 02:00 UTC, as many hours ago as that is; 03:00 in Madrid. */
+const sinceLastRun = (Date.now() / 3_600_000 - 2) % 24;
+const ownFiles = [0, 1, 2, 3, 4, 5].map((day) => backupFile(sinceLastRun + 24 * day + (destinationMissing ? 72 : 0), 4_812_000 - day * 21_000));
+const backupSchedule: BackupSchedule = {
+  enabled: true, schedule: "0 3 * * *", timezone: "Europe/Madrid", includeSecrets: true, keep: 14, passphraseSet: true,
+  changedAt: hoursAgo(24 * 9), changedBy: "ops", nextRunAt: hoursAgo(sinceLastRun - 24), running: false,
+  lastRun: destinationMissing
+    ? { attemptAt: hoursAgo(sinceLastRun), successAt: ownFiles[0].modifiedAt, successFile: ownFiles[0].name, failureAt: hoursAgo(sinceLastRun),
+        failureCode: "not-mounted", failureDetail: "The share is not mounted: .octopushy-backup-destination is absent.", consecutiveFailures: 2 }
+    : { attemptAt: hoursAgo(sinceLastRun), successAt: ownFiles[0].modifiedAt, successFile: ownFiles[0].name, failureAt: hoursAgo(sinceLastRun + 72),
+        failureCode: "write-failed", failureDetail: "No space left on device", consecutiveFailures: 0 },
+  destination: destinationMissing
+    ? { directory: "/var/lib/octopushy-backups", label: "nfs nas.home.arpa:/export/octopushy", state: "missing",
+        detail: "/var/lib/octopushy-backups does not exist.", freeBytes: null }
+    : { directory: "/var/lib/octopushy-backups", label: "nfs nas.home.arpa:/export/octopushy", state: "available", detail: null,
+        freeBytes: 1_288_490_188_800 },
+  files: destinationMissing ? [] : ownFiles,
+  otherFiles: destinationMissing ? 0 : 3,
+  installationId,
+};
+on("GET", "/api/system/backup/schedule", () => backupSchedule);
+on("PUT", "/api/system/backup/schedule", ({ body }) => {
+  if (body.password === "wrong" || !body.password) return problem(403, "The password is wrong.");
+  const cron = String(body.schedule ?? "").trim().split(/\s+/);
+  if (cron.length !== 5) return problem(400, "The schedule is not five cron fields.");
+  // A rough copy of the server's rule: one minute of the hour, so never more than once an hour.
+  if (!/^\d{1,2}$/.test(cron[0]) || Number(cron[0]) > 59) return problem(400, "The schedule runs more than once an hour.");
+  const timezone = String(body.timezone ?? "UTC");
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: timezone });
+  } catch {
+    return problem(400, `${timezone} is not a time zone.`);
+  }
+  const keep = Number(body.keep);
+  if (!Number.isInteger(keep) || keep < 1 || keep > 365) return problem(400, "Keep from 1 to 365 backups.");
+  const passphrase = typeof body.passphrase === "string" ? body.passphrase : null;
+  if (passphrase !== null && passphrase.length < 12) return problem(400, "Use a passphrase of at least 12 characters.");
+  if (body.enabled && !backupSchedule.passphraseSet && passphrase === null) return problem(400, "Set a passphrase to turn the schedule on.");
+  Object.assign(backupSchedule, {
+    enabled: Boolean(body.enabled), schedule: cron.join(" "), timezone, includeSecrets: Boolean(body.includeSecrets), keep,
+    passphraseSet: backupSchedule.passphraseSet || passphrase !== null, changedAt: new Date().toISOString(), changedBy: user,
+  });
+  return backupSchedule;
+});
+on("POST", "/api/system/backup/schedule/run", () => {
+  if (!backupSchedule.passphraseSet) return problem(400, "Save the schedule with a passphrase first.");
+  if (backupSchedule.running) return problem(409, "A backup is being written. Try again once it is done.");
+  backupSchedule.running = true;
+  backupSchedule.lastRun.attemptAt = new Date().toISOString();
+  setTimeout(() => {
+    backupSchedule.running = false;
+    const now = new Date().toISOString();
+    if (backupSchedule.destination.state !== "available") {
+      Object.assign(backupSchedule.lastRun, { failureAt: now, failureCode: "not-mounted", failureDetail: backupSchedule.destination.detail,
+        consecutiveFailures: backupSchedule.lastRun.consecutiveFailures + 1 });
+      return;
+    }
+    const file = backupFile(0, 4_830_000);
+    backupSchedule.files = [file, ...backupSchedule.files].slice(0, backupSchedule.keep);
+    Object.assign(backupSchedule.lastRun, { successAt: now, successFile: file.name, consecutiveFailures: 0 });
+  }, 5_000);
+  return new Reply(202);
+});
+
 const backupProblem = (status: number, kind: string, title: string) =>
   new Reply(status, { status, title, type: `urn:octopushy:backup:${kind}` } satisfies Problem);
 // As on the server: gone once there is an account, the setup code in a header, and the passphrase before the file.
@@ -147,7 +221,7 @@ on("GET", "/api/inventory", data.inventory);
 on("GET", "/api/uptime", () => uptime(data.inventory()));
 // A page at a time, newest first, with the server's filters: before/after bound the ids, kind keeps those named, q looks
 // in the title and body ignoring case. nextBefore is the next page's `before`, or null.
-const notificationKinds = ["check-down", "check-up", "run-approval", "run-failed", "run-uncertain", "agent-offline", "agent-online", "agent-update-failed", "backup-created", "system-restored"];
+const notificationKinds = ["check-down", "check-up", "run-approval", "run-failed", "run-uncertain", "agent-offline", "agent-online", "agent-update-failed", "backup-created", "system-restored", "backup-failed", "backup-schedule-changed"];
 on("GET", "/api/notifications", ({ query }) => {
   const take = query.has("limit") ? Number(query.get("limit")) : 50;
   if (!Number.isInteger(take) || take < 1 || take > 200) return problem(400, "List between 1 and 200 notifications at a time.");

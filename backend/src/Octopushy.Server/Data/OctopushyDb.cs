@@ -74,6 +74,8 @@ public sealed class OctopushyDb(DbContextOptions<OctopushyDb> options) : DbConte
 
     public DbSet<WebhookState> Webhooks => Set<WebhookState>();
 
+    public DbSet<BackupSchedule> BackupSchedules => Set<BackupSchedule>();
+
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<RepositorySettings>(e =>
@@ -327,6 +329,18 @@ public sealed class OctopushyDb(DbContextOptions<OctopushyDb> options) : DbConte
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Host).HasMaxLength(255);
             e.Property(x => x.LastResult).HasMaxLength(300);
+        });
+
+        model.Entity<BackupSchedule>(e =>
+        {
+            e.ToTable("backup_schedule");
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Cron).HasMaxLength(100);
+            e.Property(x => x.Timezone).HasMaxLength(64);
+            e.Property(x => x.ChangedBy).HasMaxLength(64);
+            e.Property(x => x.LastSuccessFile).HasMaxLength(255);
+            e.Property(x => x.LastFailureCode).HasMaxLength(32);
+            e.Property(x => x.LastFailureDetail).HasMaxLength(300);
         });
     }
 }

@@ -90,13 +90,13 @@ public static class Webhook
 
     /// <summary>
     /// What is sent unless the operator chooses: everything that waits on them or went wrong with an agent, and every backup
-    /// and restore, since a backup carries every secret.
+    /// and restore, since a backup carries every secret, with failed scheduled backups and changes of their schedule.
     /// </summary>
     public static readonly IReadOnlyList<string> DefaultKinds =
     [
         NotificationKinds.RunApproval, NotificationKinds.RunFailed, NotificationKinds.RunUncertain,
         NotificationKinds.AgentOffline, NotificationKinds.AgentOnline, NotificationKinds.AgentUpdateFailed,
-        NotificationKinds.BackupCreated, NotificationKinds.SystemRestored,
+        NotificationKinds.BackupCreated, NotificationKinds.SystemRestored, NotificationKinds.BackupFailed, NotificationKinds.BackupScheduleChanged,
     ];
 
     /// <summary>Why <paramref name="text"/> is not a webhook URL, or null with the URL. The text is never quoted back.</summary>

@@ -6,6 +6,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ErrorMessage } from "../components/States";
 import { useDocumentTitle } from "../components/useDocumentTitle";
 import { BackupCard } from "./backup/BackupCard";
+import { ScheduleCard } from "./backup/ScheduleCard";
 
 const key = ["operator-tokens"] as const;
 
@@ -95,6 +96,7 @@ export function OperatorAccessPage() {
         <p>Revoke {revoke?.name}? Its CLI requests will be refused immediately. This does not cancel already approved or running work.</p>
       </ConfirmDialog>
       <BackupCard />
+      <ScheduleCard />
     </div>
   );
 }

@@ -73,15 +73,20 @@ public sealed class SystemBackups(OctopushyDb db, Envelope envelope, TimeProvide
     /// Records that a backup is taken and writes it, from one snapshot of the database, to <paramref name="output"/>. Nothing is
     /// locked: it is a read, in one REPEATABLE READ, READ ONLY transaction.
     /// </summary>
-    public async Task<BackupManifest> ExportAsync(Stream output, string passphrase, bool includeSecrets, string createdBy, CancellationToken ct)
+    /// <param name="notify">Whether it is told as <c>backup-created</c>; a backup the schedule takes is not, see docs/backups.md.</param>
+    public async Task<BackupManifest> ExportAsync(Stream output, string passphrase, bool includeSecrets, string createdBy, CancellationToken ct,
+        bool notify = true)
     {
         if (passphrase.Length < BackupCipher.MinimumPassphraseLength)
             throw new ArgumentException($"Use a passphrase of at least {BackupCipher.MinimumPassphraseLength} characters.", nameof(passphrase));
 
         var now = clock.GetUtcNow();
-        NotificationHub.BackupCreated(db, createdBy, includeSecrets, now);
-        await db.SaveChangesAsync(ct);
-        db.ChangeTracker.Clear();
+        if (notify)
+        {
+            NotificationHub.BackupCreated(db, createdBy, includeSecrets, now);
+            await db.SaveChangesAsync(ct);
+            db.ChangeTracker.Clear();
+        }
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
         await db.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", ct);
@@ -245,7 +250,8 @@ public sealed class SystemBackups(OctopushyDb db, Envelope envelope, TimeProvide
             await db.StoreEntries.Where(e => made.Contains(e.Key)).ExecuteDeleteAsync(ct);
             await db.RepositorySettings.ExecuteDeleteAsync(ct);
 
-            var manifest = await ReadAsync(input, ct);
+            var scope = new BackupRestoreScope(clock.GetUtcNow());
+            var manifest = await ReadAsync(input, scope, ct);
 
             var restored = clock.GetUtcNow();
             await db.Database.ExecuteSqlRawAsync(
@@ -263,7 +269,7 @@ public sealed class SystemBackups(OctopushyDb db, Envelope envelope, TimeProvide
                 .SetProperty(w => w.Refusals, 0)
                 .SetProperty(w => w.NextAttemptAt, (DateTimeOffset?)null)
                 .SetProperty(w => w.Generation, w => w.Generation + 1), ct);
-            NotificationHub.SystemRestored(db, manifest.CreatedAt, restored);
+            NotificationHub.SystemRestored(db, manifest.CreatedAt, scope.ScheduleTurnedOff, restored);
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             logger.LogWarning("Restored the backup {User} took at {CreatedAt} with release {Version}.", manifest.CreatedBy, manifest.CreatedAt, manifest.AppVersion);
@@ -280,11 +286,10 @@ public sealed class SystemBackups(OctopushyDb db, Envelope envelope, TimeProvide
         }
     }
 
-    private async Task<BackupManifest> ReadAsync(BackupCipher.DecryptingStream input, CancellationToken ct)
+    private async Task<BackupManifest> ReadAsync(BackupCipher.DecryptingStream input, BackupRestoreScope scope, CancellationToken ct)
     {
         var order = BackupRegistry.Included.Select(s => s.Name).ToList();
         var read = new Dictionary<string, (int Rows, int Parts, IncrementalHash Hash)>();
-        var scope = new BackupRestoreScope(clock.GetUtcNow());
         BackupManifest? manifest = null;
         var current = -1;
         try

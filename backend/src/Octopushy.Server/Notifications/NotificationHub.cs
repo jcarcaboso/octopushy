@@ -55,10 +55,30 @@ public sealed class NotificationHub(TimeProvider clock, WebhookSignal? published
         Publish(db, NotificationKinds.BackupCreated, includesSecrets ? $"Backup taken by {by}, secrets included" : $"Backup taken by {by}, without secrets",
             null, null, null, at);
 
-    /// <summary>The installation was restored from a backup. The caller saves, in the restore's transaction.</summary>
-    public static void SystemRestored(OctopushyDb db, DateTimeOffset backupTakenAt, DateTimeOffset at) =>
+    /// <summary>
+    /// The installation was restored from a backup. The caller saves, in the restore's transaction. When the backup's schedule
+    /// was on, it says the restore turned it off.
+    /// </summary>
+    public static void SystemRestored(OctopushyDb db, DateTimeOffset backupTakenAt, bool scheduleTurnedOff, DateTimeOffset at) =>
         Publish(db, NotificationKinds.SystemRestored, $"Restored from the backup of {backupTakenAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC",
-            "OpenTofu state is as of the backup and may be older than the machines. Agents are paused: review the guests before resuming them and approving plans.",
+            "OpenTofu state is as of the backup and may be older than the machines. Agents are paused: review the guests before resuming them and approving plans."
+            + (scheduleTurnedOff ? " Scheduled backups are turned off, so this copy does not write beside the original; turn them on again if it should." : ""),
+            null, null, at);
+
+    /// <summary>
+    /// A backup into the schedule's directory failed: one the schedule took, or one a person started with Run now. The caller
+    /// saves, together with the schedule's failure.
+    /// </summary>
+    public static void BackupFailed(OctopushyDb db, string code, string detail, bool scheduled, DateTimeOffset at) =>
+        Publish(db, NotificationKinds.BackupFailed,
+            $"{(scheduled ? "Scheduled backup failed" : "Backup failed")}: {Backups.BackupScheduleFailures.Describe(code)}", detail, null, null, at);
+
+    /// <summary>Someone saved the backup schedule. The caller saves, together with the schedule.</summary>
+    public static void BackupScheduleChanged(OctopushyDb db, string by, BackupSchedule schedule, bool passphraseChanged, DateTimeOffset at) =>
+        Publish(db, NotificationKinds.BackupScheduleChanged,
+            !schedule.Enabled ? $"Scheduled backups turned off by {by}"
+            : schedule.IncludeSecrets ? $"Scheduled backups set by {by}, secrets included" : $"Scheduled backups set by {by}, without secrets",
+            $"\"{schedule.Cron}\" in {schedule.Timezone}, keeping {schedule.Keep}." + (passphraseChanged ? " The passphrase was changed." : ""),
             null, null, at);
 
     /// <summary>An uptime check that answered up now answers down, or the other way round. The caller saves.</summary>
