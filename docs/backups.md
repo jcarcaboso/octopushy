@@ -23,7 +23,7 @@ history, so a restore never replays work. Why it is built this way is in [ADR 00
 | `uptime-checks` | The last answer of each uptime check. |
 | `service-icons` | The icon chosen or uploaded for each service. |
 | `webhook` | The webhook's kinds. Its URL and signing secret are `system/` keys. |
-| `backup-schedule` | When [scheduled backups](#scheduled-backups) are taken and how many are kept. Its passphrase is a `system/` key. A restore turns it off. |
+| `backup-schedule` | When [scheduled backups](#scheduled-backups) are taken, where they go and how many are kept. Its passphrase and an S3 bucket's secret key are `system/` keys. A restore turns it off. |
 
 It leaves out:
 
@@ -52,7 +52,7 @@ with any KEK, and the KEK never leaves the server. The session key ring is not i
 ## Secrets
 
 A backup includes secrets by default, `system/` keys among them: the agent CA's key, the guests' SSH keys, the snippet
-upload keys, the Git credential and the webhook's URL and secret. Without them a restored installation cannot reach its
+upload keys, the Git credential, the webhook's URL and secret, and the schedule's passphrase and S3 secret key. Without them a restored installation cannot reach its
 guests, and every agent must enroll again. This is the one place `system/` keys leave the server. Only an operator
 signed in to the web interface can take a backup, or set the schedule that takes them, after typing their password
 again; an operator token cannot. Every backup a person takes is told as a `backup-created` notification, and every change
@@ -106,11 +106,16 @@ on while it is written. A run that is not settled is listed in the manifest's `u
 
 ## Scheduled backups
 
-Octopushy can take a backup by itself, on a schedule, and write it to a directory: a share on a NAS, so a lost disk or
-host does not take the backups with it. Set it up in the web interface. A scheduled backup is the same
-file as a download, encrypted the same way, and restores the same way.
+Octopushy can take a backup by itself, on a schedule, and write it to a directory, such as a share on a NAS, or to a
+bucket of an S3-compatible object store, so a lost disk or host does not take the backups with it. Set it up in the web
+interface. A scheduled backup is the same file as a download, encrypted the same way, and restores the same way.
 
 ### Where they go
+
+The schedule has one destination at a time, `destinationKind` in the API: `directory`, the default, or `s3`. The S3
+settings are kept while the directory is used, so switching back and forth needs no typing.
+
+### To a directory
 
 The server writes to `Octopushy:Backups:Directory`, `/var/lib/octopushy-backups` by default. In the Proxmox install that
 is a directory of a NAS share: the Proxmox host mounts the share and binds one directory of it into the container,
@@ -130,14 +135,110 @@ deleted. The server never writes or deletes the marker. A share that comes up af
 into it until the container restarts; see [deploy/proxmox/README.md](../deploy/proxmox/README.md#backups-to-a-nas).
 The option is off by default, for a directory that is always there.
 
-The schedule's page shows how the directory answers each time it opens:
+The schedule's page shows how the destination answers each time it opens:
 
-| `state` | What |
+| `state` | A directory | A bucket |
+| --- | --- | --- |
+| `available` | It exists, and the server made and deleted a file in it. | It was listed under the prefix with the credentials. |
+| `missing` | It does not exist, or `RequireMarker` is on and the marker is not in it: the share is not mounted, or not bound into the container. | The endpoint says the bucket does not exist. |
+| `not-writable` | The server may not create a file in it, or it is mounted read-only. | Never: the look does not write. |
+| `error` | It could not be read, or did not answer within five seconds, as a share that is down may not. | The credentials were refused, no secret key is stored, the endpoint cannot be reached, or it did not answer within five seconds. |
+
+### To an S3 bucket
+
+Any store that speaks the S3 API works: MinIO, Garage, Ceph, or a cloud provider. The server reaches it itself, so the
+Proxmox host has nothing to mount. Why, and what was weighed, is in
+[ADR 0013](adr/0013-scheduled-backups-to-s3-compatible-storage.md). Set it with the schedule:
+
+| Setting | What |
 | --- | --- |
-| `available` | It exists, and the server made and deleted a file in it. |
-| `missing` | It does not exist, or `RequireMarker` is on and the marker is not in it: the share is not mounted, or not bound into the container. |
-| `not-writable` | The server may not create a file in it, or it is mounted read-only. |
-| `error` | It could not be read, or did not answer within five seconds, as a share that is down may not. |
+| Endpoint | `https://s3.example.com`, or `http://nas.home.arpa:9000` on a LAN. No path: the bucket and prefix are their own settings. |
+| Region | What requests are signed for, `us-east-1` by default. MinIO takes any; Garage wants its own, often `garage`. |
+| Bucket | By S3's naming rules. The server never creates it. |
+| Prefix | What every key starts with, such as `octopushy/`. A leading `/` is dropped and a trailing one added. Empty puts backups at the top of the bucket. |
+| Path style | On by default: the bucket is in the path, `https://host/bucket/key`, as MinIO and Garage need. Off puts it in the host name, `https://bucket.host/key`. |
+| Access key ID and secret key | The bucket's credentials. Give them an account of their own, with the policy below. |
+| Certificate SHA-256 | A pin, for a store with a certificate it made itself. See below. |
+| Delete old backups | On by default. Off leaves old backups to the bucket's lifecycle. |
+
+The secret key is kept in the variable store as the secret `system/backups/s3-secret-key`, like the passphrase. No
+endpoint returns it; the page says only whether one is set. Leave it out when saving to keep the stored one. Saving any
+setting asks for your password again, and `backup-schedule-changed` says when the destination changed, never the key.
+
+An `http` endpoint is allowed, for a store on the LAN. The API says so as `insecure`, and the page should warn: a backup
+is encrypted either way, but anyone on the path sees which keys are written and listed, and can replay a request for the
+few minutes its signature is valid. The secret key itself never crosses the network.
+
+**Certificate pin.** With `https` and no pin, the endpoint's certificate is checked as a browser would, by its chain and
+name. A NAS often makes its own certificate, which that check refuses: a backup then fails as `unreachable`, and the
+detail gives the certificate's SHA-256. Check it against the NAS, and set it as the pin. With a pin, the certificate the
+endpoint shows must have that SHA-256, and nothing else about it is checked. A new certificate on the NAS needs a new pin.
+The pin is 64 hex digits; colons between pairs are fine. Without a pin, validation is never turned off.
+
+**How a backup is written.** The export is staged as for a directory, then sent from the staged file: in one request up
+to 8 MiB, and in parts of 8 MiB above that, so a request needs a little over 1 Mbit/s to finish within its 60 seconds.
+An upload in parts that fails is aborted, so its parts do not stay in the bucket. An object appears only once it is
+complete, so there is no `.partial` key. Each upload request carries a `Content-MD5` header, as a bucket with Object Lock
+requires. The newer checksum headers of AWS's SDKs are sent only where the API requires them, and payloads are signed
+whole rather than in chunks, since several S3-compatible stores refuse either. A request that fails is tried twice more.
+
+Keys are `<prefix>octopushy-<installation id>-<UTC yyyyMMdd-HHmmss>.opyb`, the names a directory gets. Only keys directly
+under the prefix count: one deeper, such as `<prefix>old/<name>`, is neither listed nor deleted.
+
+**The look.** When the page opens, the server lists the bucket under the prefix, for at most five seconds, and shows this
+installation's backups and how many others there are. It writes nothing: a test object would stay in a bucket with
+Object Lock. So credentials that may list but not write show as `available`, and the first backup fails with
+`auth-failed`.
+
+**Old backups.** With deleting on, retention follows [the same rules](#which-files-are-its-own) as in a directory: only
+this installation's keys, never the one just written, never one dated ahead. A delete the store refuses, as without
+permission to delete, is logged and shown on the page as the last run's `pruneWarning`; the backup still
+counts as taken. In a versioned bucket, Object Lock buckets included, a delete only adds a delete marker: the old version
+stays until the bucket's lifecycle removes it. With deleting off, the server never deletes, and `keep` has no effect: set
+a lifecycle rule that expires old backups.
+
+**Object Lock.** A bucket with Object Lock and a default retention keeps every backup for that time, whatever the server
+asks. Object Lock needs versioning, so a delete succeeds but only adds a delete marker: the backup leaves the page and
+its version stays in the bucket. A server that is taken over, with its keys, then cannot destroy the backups made before.
+Let the lifecycle expire old versions once their retention ends.
+
+A least-privilege policy for the account, with the bucket `octopushy-backups` and the prefix `octopushy/`. Leave
+`s3:DeleteObject` out when the server does not delete:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket"],
+      "Resource": ["arn:aws:s3:::octopushy-backups"],
+      "Condition": { "StringLike": { "s3:prefix": ["octopushy/*"] } }
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:AbortMultipartUpload", "s3:DeleteObject"],
+      "Resource": ["arn:aws:s3:::octopushy-backups/octopushy/*"]
+    }
+  ]
+}
+```
+
+A bucket on a MinIO NAS, with Object Lock for 30 days and old backups expired after 60, with the policy above saved as
+`policy.json` without `s3:DeleteObject`:
+
+```sh
+mc alias set nas https://nas.home.arpa:9000 <admin user> <admin password>
+mc mb --with-lock nas/octopushy-backups
+mc retention set --default COMPLIANCE 30d nas/octopushy-backups
+mc ilm rule add --expire-days 60 --noncurrent-expire-days 1 nas/octopushy-backups
+mc admin user add nas octopushy-backups <secret key>
+mc admin policy create nas octopushy-backups policy.json
+mc admin policy attach nas octopushy-backups --user octopushy-backups
+```
+
+Then set the endpoint `https://nas.home.arpa:9000`, the bucket `octopushy-backups`, the prefix `octopushy/`, the access
+key ID `octopushy-backups` and its secret key, and turn deleting old backups off.
 
 ### When
 
@@ -155,10 +256,10 @@ newest time it missed. It takes one, however many times it missed.
 **Run now** takes a backup at once with the schedule's settings, even while the schedule is off.
 
 One backup is read from the database at a time, whether scheduled, started with Run now or downloaded. A scheduled
-backup or Run now first looks at the directory, for at most five seconds, and fails at once when it does not answer.
+backup or Run now first looks at the destination, for at most five seconds, and fails at once when it does not answer.
 It then writes the export to a staging file in the data directory, `backup-staging/` under `/var/lib/octopushy`, and only
-then copies it to the directory. Only the export holds the lock downloads share, so a share that hangs while a backup is
-copied to it holds that backup, never the downloads. One run of the schedule or Run now goes at a time: Run now answers
+then copies it to the directory or sends it to the bucket. Only the export holds the lock downloads share, so a share
+that hangs while a backup is copied to it holds that backup, never the downloads. One run of the schedule or Run now goes at a time: Run now answers
 409 while another backup is being taken or downloaded, a scheduled time that falls due meanwhile is taken at the next look,
 half a minute later, and a download answers 409 only while another export is under way. The staging file is deleted once
 it is copied, and whatever a stopped run left there is deleted by the next one; it needs room for one backup.
@@ -166,7 +267,7 @@ it is copied, and whatever a stopped run left there is deleted by the next one; 
 ### Which files are its own
 
 Each installation makes a random id once, keeps it in its data directory, and names its scheduled backups
-`octopushy-<installation id>-<UTC yyyyMMdd-HHmmss>.opyb`. The id is not in the database, so a backup never carries it, and
+`octopushy-<installation id>-<UTC yyyyMMdd-HHmmss>.opyb`, as files in a directory and as keys under a bucket's prefix. The id is not in the database, so a backup never carries it, and
 a restored installation has its own.
 
 After each backup that succeeds, the server deletes its own oldest backups beyond the number to keep, 14 by default and
@@ -176,7 +277,7 @@ clock that ran ahead, is neither counted nor deleted, so it never pushes out a n
 log say how many there are. Nothing else in the directory is touched: another installation's backups, downloads and other
 files are only counted, as other backups when they end in `.opyb`.
 
-Two installations with different ids can write to one directory, and neither deletes the other's files. An Octopushy
+Two installations with different ids can write to one directory or prefix, and neither deletes the other's backups. An Octopushy
 restore gives the restored installation its own id, so a restore rehearsal beside the original is safe. A copy made below
 Octopushy is not: a Proxmox `pct clone`, or a vzdump backup restored as a second container, copies the data volume with
 the id file in it, and keeps the schedule on. Two such copies would write files with the same id to the same share and
@@ -201,12 +302,14 @@ is in the database, under the KEK, which never leaves the server. Someone who ca
 secret a backup would give them. Keep a copy of the passphrase apart from the server and the share: a restore into a new
 installation needs it.
 
-A backup with secrets carries the passphrase's key, as it carries every `system/` key, and one without secrets leaves it
-out. Choose with the schedule whether its backups include secrets; they do by default.
+A backup with secrets carries the passphrase's key and the S3 secret key, as it carries every `system/` key, and one
+without secrets leaves them out. Choose with the schedule whether its backups include secrets; they do by default.
 
 ### After a restore
 
-A restore turns the schedule off, whatever it was, and forgets how the original's last backups went. A restored copy that
+A restore turns the schedule off, whatever it was, and forgets how the original's last backups went. It keeps where they
+went, the S3 settings included. After restoring a backup without secrets, enter the passphrase and the S3 secret key
+again before turning it on: until then a backup fails with `no-passphrase`, then `no-credentials`. A restored copy that
 started writing to the same share by itself would be a surprise, and with a passphrase in it, it could. The
 `system-restored` notification says so. Turn it on again if this installation should take backups.
 Its files have its own id, so it never deletes the original's. That holds for an Octopushy restore only: see
@@ -225,13 +328,19 @@ have. Its code is one of:
 | `not-mounted` | The directory exists, but `RequireMarker` is on and the marker is not in it: the share is not mounted. |
 | `not-writable` | The server may not create a file in it. |
 | `no-passphrase` | No passphrase is stored, as after restoring a backup without secrets. |
-| `not-responding` | The directory did not answer within five seconds, as a share whose server is gone may not. |
+| `not-responding` | The destination did not answer within five seconds before the export, as a share whose server is gone may not, or a request to a bucket took longer than 60 seconds. |
 | `write-failed` | Staging, creating, writing, flushing or renaming the file failed, such as on a full disk or a share that went away. |
 | `export-failed` | Reading the backup from the database failed, such as a value that does not open with this server's key. |
+| `no-credentials` | The destination is a bucket and no secret key is stored, as after restoring a backup without secrets. |
+| `auth-failed` | The bucket's endpoint refused the credentials or the request: an unknown access key (`InvalidAccessKeyId`), a secret key that does not match it (`SignatureDoesNotMatch`), or a policy that does not allow it (`AccessDenied`). |
+| `bucket-missing` | The endpoint says the bucket does not exist (`NoSuchBucket`). |
+| `unreachable` | The endpoint's name does not resolve, nothing answers on its port, or TLS failed, a certificate that does not match the pin included. The detail says which. |
+| `upload-failed` | Any other error the endpoint answered with, named by its code, or a connection that broke while the backup was sent. |
 | `unexpected` | Anything else, such as a stored passphrase that does not open, or a database error. |
 
 For `export-failed` and `unexpected` the detail names the kind of error only, never its message, which could quote what
-was being read. The server's log has the rest.
+was being read. The server's log has the rest. For a bucket, the detail names the endpoint's host and the error's code,
+never the store's own message, the access key ID, the secret key or a signature.
 
 Saving the schedule is told as `backup-schedule-changed`, naming who saved it and whether its backups include secrets.
 Both kinds are sent to the webhook by default.
@@ -244,13 +353,23 @@ share answers or the server restarts. Meanwhile Run now answers 409 and schedule
 Each needs a session cookie; an operator token answers 401.
 
 - `GET /api/system/backup/schedule` (`getBackupSchedule`) returns the settings, `passphraseSet`, `nextRunAt`, whether a
-  backup is `running`, the `lastRun`, the `destination` with its `state` and free bytes, this installation's `files`
-  newest first, the number of `otherFiles`, and the `installationId`.
+  backup is `running`, the `lastRun` with its `pruneWarning`, the `destinationKind`, the `s3` settings, the
+  `destination` as it answered, this installation's `files` newest first, the number of `otherFiles`, and the
+  `installationId`. `s3` is `{ "endpoint", "region", "bucket", "prefix", "pathStyle", "accessKeyId", "secretKeySet",
+  "certificateSha256", "deleteOld", "insecure" }`, shown whichever destination is used. `destination` is
+  `{ "kind", "location", "directory", "endpoint", "label", "state", "detail", "freeBytes" }`: `location` is the
+  directory or `s3://<bucket>/<prefix>`, `directory` and `label` are set only for a directory, `endpoint` only for a
+  bucket, and `freeBytes` is null for a bucket.
 - `PUT /api/system/backup/schedule` (`updateBackupSchedule`) takes
-  `{ "enabled", "schedule", "timezone", "includeSecrets", "keep", "passphrase", "password" }`. `timezone` and
-  `passphrase` may be left out: UTC, and the stored passphrase. A wrong password answers 403; a schedule that does not
-  parse or is longer than 100 characters, a time zone that does not exist, `keep` out of range, a short passphrase, or
-  turning it on with no passphrase stored or given answers 400. `changedAt` and `changedBy` say when and by whom its
+  `{ "enabled", "schedule", "timezone", "includeSecrets", "keep", "passphrase", "password", "destinationKind", "s3" }`.
+  `timezone`, `passphrase`, `destinationKind` and `s3` may be left out: UTC, the stored passphrase, the saved
+  destination, and the saved S3 settings. `s3` is `{ "endpoint", "region", "bucket", "prefix", "pathStyle",
+  "accessKeyId", "secretKey", "certificateSha256", "deleteOld" }` and replaces every S3 setting; `region`, `prefix`,
+  `pathStyle` and `deleteOld` default to `us-east-1`, none, true and true, and a `secretKey` left out or null keeps the
+  stored one. A wrong password answers 403; a schedule that does not parse or is longer than 100 characters, a time zone
+  that does not exist, `keep` out of range, a short passphrase, turning it on with no passphrase stored or given, an S3
+  setting that breaks the rules above, or `s3` as the destination without an endpoint, bucket, access key ID and a secret
+  key stored or given answers 400, with a title that says which. `changedAt` and `changedBy` say when and by whom its
   times or on and off last changed.
 - `POST /api/system/backup/schedule/run` (`runScheduledBackup`) starts a backup and answers 202, or 409 while another is
   being taken or downloaded. Before the schedule is saved with a passphrase it answers 400.

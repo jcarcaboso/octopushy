@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Pencil, Play, Save } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { api, unwrap } from "../../api/client";
 import { keys, useBackupSchedule, useBackupSummary } from "../../api/queries";
 import { Badge } from "../../components/Badge";
@@ -14,11 +14,16 @@ import { minPassphrase } from "../../lib/backup";
 import {
   browserTimeZone,
   describeSchedule,
+  destinationKinds,
   destinationStates,
+  endpointHost,
+  endpointProblem,
   failureIsLatest,
   failureMessage,
+  isPlainHttp,
   nasSetupUrl,
   parseSchedule,
+  pinProblem,
   runFailure,
   scheduleFailure,
   schedulePoll,
@@ -27,6 +32,7 @@ import {
   toCron,
   weekdays,
   type BackupSchedule,
+  type DestinationKind,
   type Frequency,
 } from "../../lib/backupSchedule";
 import { formatBytes, plural } from "../../lib/format";
@@ -42,15 +48,29 @@ function When({ value }: { value: string | null }) {
   );
 }
 
+const isS3 = (schedule: BackupSchedule) => schedule.destination.kind === "s3";
+
 function Destination({ schedule }: { schedule: BackupSchedule }) {
   const { destination } = schedule;
   const state = destinationStates[destination.state] ?? { label: destination.state, tone: "warning" as const };
+  const path = destination.directory ?? destination.location;
   return (
     <span className="stack stack--tiny">
       <span>
-        <span className="mono">{destination.label ?? destination.directory}</span> <Badge tone={state.tone}>{state.label}</Badge>
+        <span className="mono">{isS3(schedule) ? destination.location : (destination.label ?? path)}</span>{" "}
+        <Badge tone={state.tone}>{state.label}</Badge>
       </span>
-      {destination.label ? <span className="muted small mono">{destination.directory}</span> : null}
+      {isS3(schedule) ? (
+        <span className="muted small">
+          {destinationKinds.s3} at <span className="mono">{endpointHost(destination.endpoint ?? "")}</span>
+        </span>
+      ) : (
+        <span className="muted small">
+          {destinationKinds.directory}
+          {destination.label ? <> <span className="mono">{path}</span></> : null}
+        </span>
+      )}
+      {destination.state === "available" && destination.detail ? <span className="muted small">{destination.detail}</span> : null}
     </span>
   );
 }
@@ -60,18 +80,51 @@ function DestinationProblem({ schedule }: { schedule: BackupSchedule }) {
   const { destination } = schedule;
   if (destination.state === "available") return null;
   const setup = <a href={nasSetupUrl} target="_blank" rel="noreferrer">the NAS backups setup</a>;
-  const what =
-    destination.state === "missing" ? (
-      <>The NAS share is not mounted, or not bound into the container. See {setup}.</>
-    ) : destination.state === "not-writable" ? (
-      <>The server may not create a file in this directory, or it is mounted read-only. See {setup}.</>
-    ) : (
-      <>The directory could not be read, or did not answer within five seconds, as a share that is down may not.</>
-    );
+  let what: ReactNode;
+  if (isS3(schedule))
+    what =
+      destination.state === "missing" ? (
+        <>The endpoint says the bucket does not exist. Octopushy never creates it: create it, or check its name.</>
+      ) : (
+        <>
+          The bucket could not be listed. The credentials were refused, no secret key is stored, the endpoint cannot be reached, or
+          it did not answer within five seconds.
+        </>
+      );
+  else if (destination.state === "missing") what = <>The NAS share is not mounted, or not bound into the container. See {setup}.</>;
+  else if (destination.state === "not-writable")
+    what = <>The server may not create a file in this directory, or it is mounted read-only. See {setup}.</>;
+  else what = <>The directory could not be read, or did not answer within five seconds, as a share that is down may not.</>;
   return (
     <Callout kind="danger" title="Backups cannot be written to the destination">
       <p>{what}</p>
       {destination.detail ? <p className="mono small">{destination.detail}</p> : null}
+    </Callout>
+  );
+}
+
+/** A bucket reached over plain http: the backups are encrypted, the requests are not. */
+function InsecureWarning({ schedule }: { schedule: BackupSchedule }) {
+  if (schedule.destinationKind !== "s3" || !schedule.s3.insecure) return null;
+  return (
+    <Callout kind="warning" title="The S3 endpoint uses plain http">
+      <p>
+        Requests to the bucket are not encrypted on the network. The backups are still encrypted and the secret key is never sent,
+        but anyone on the path sees the file names and can replay a request for a few minutes. Use https unless the store is on a
+        network you trust.
+      </p>
+    </Callout>
+  );
+}
+
+/** Old backups the last run could not delete. The backup itself was taken. */
+function PruneWarning({ schedule }: { schedule: BackupSchedule }) {
+  const warning = schedule.lastRun.pruneWarning;
+  if (!warning) return null;
+  return (
+    <Callout kind="warning" title="Some old backups were not deleted">
+      <p>The last backup was taken, but the destination refused to delete older ones, as one does without permission to delete.</p>
+      <p className="small">{warning}</p>
     </Callout>
   );
 }
@@ -104,6 +157,7 @@ export function ScheduleCard() {
   const schedule = useBackupSchedule(schedulePoll.everyMs);
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [checkWrites, setCheckWrites] = useState(false);
   const [starting, setStarting] = useState(false);
   const [started, setStarted] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
@@ -145,11 +199,14 @@ export function ScheduleCard() {
       ) : (
         <div className="stack">
           <p>
-            Octopushy takes a backup by itself and writes it to a directory the host mounts, such as a NAS share. The file is the
-            same as a download and restores the same way. Only this installation's own oldest files are deleted.
+            Octopushy takes a backup by itself and writes it to a directory the host mounts, such as a NAS share, or to an
+            S3-compatible bucket. The file is the same as a download and restores the same way. Only this installation's own oldest
+            files are deleted.
           </p>
           <DestinationProblem schedule={data} />
           <Health schedule={data} />
+          <InsecureWarning schedule={data} />
+          <PruneWarning schedule={data} />
           {running ? (
             <p className="muted" role="status">
               <Spinner label="Writing" /> A backup is being written.
@@ -189,9 +246,26 @@ export function ScheduleCard() {
                     },
                   ]
                 : []),
-              { term: "Keeps", value: `The newest ${data.keep}` },
+              {
+                term: "Keeps",
+                value:
+                  isS3(data) && !data.s3.deleteOld ? "All. The bucket's lifecycle rules delete old backups." : `The newest ${data.keep}`,
+              },
               { term: "Secrets", value: data.includeSecrets ? "Included" : "Left out" },
               { term: "Passphrase", value: data.passphraseSet ? "Set" : <Badge tone="warning">Not set</Badge> },
+              ...(isS3(data)
+                ? [
+                    { term: "Secret key", value: data.s3.secretKeySet ? "Set" : <Badge tone="warning">Not set</Badge> },
+                    {
+                      term: "Certificate",
+                      value: data.s3.certificateSha256 ? (
+                        <span className="mono small">{data.s3.certificateSha256}</span>
+                      ) : (
+                        "Checked by its chain"
+                      ),
+                    },
+                  ]
+                : []),
               {
                 term: "Changed",
                 value: data.changedAt ? (
@@ -205,12 +279,19 @@ export function ScheduleCard() {
             ]}
           />
           <Files schedule={data} />
-          {saved && !editing ? <Callout kind="success" title="The schedule was saved." /> : null}
+          {saved && !editing ? (
+            <Callout kind="success" title="The schedule was saved.">
+              {checkWrites ? (
+                <p>Looking at the bucket only lists it, so a key that may not write shows on the first backup. Use Back up now to check.</p>
+              ) : null}
+            </Callout>
+          ) : null}
           {editing ? (
             <ScheduleForm
               schedule={data}
-              onSaved={(next) => {
+              onSaved={(next, destinationChanged) => {
                 client.setQueryData(keys.backupSchedule, next);
+                setCheckWrites(destinationChanged && next.destinationKind === "s3");
                 setEditing(false);
                 setSaved(true);
               }}
@@ -252,7 +333,11 @@ function Files({ schedule }: { schedule: BackupSchedule }) {
         <tbody>
           {schedule.files.length === 0 ? (
             <EmptyRow colSpan={3}>
-              {schedule.destination.state === "available" ? "No backups from this installation yet." : "The directory cannot be read."}
+              {schedule.destination.state === "available"
+                ? "No backups from this installation yet."
+                : isS3(schedule)
+                  ? "The bucket cannot be listed."
+                  : "The directory cannot be read."}
             </EmptyRow>
           ) : null}
           {schedule.files.map((file) => (
@@ -268,7 +353,7 @@ function Files({ schedule }: { schedule: BackupSchedule }) {
       </Table>
       {schedule.otherFiles > 0 ? (
         <p className="muted small">
-          {plural(schedule.otherFiles, "other backup file")} in this folder {schedule.otherFiles === 1 ? "belongs" : "belong"} to other
+          {plural(schedule.otherFiles, "other backup file")} {isS3(schedule) ? "under this prefix" : "in this folder"} {schedule.otherFiles === 1 ? "belongs" : "belong"} to other
           installations, or {schedule.otherFiles === 1 ? "was" : "were"} put there by hand. Octopushy never deletes them.
         </p>
       ) : null}
@@ -278,9 +363,35 @@ function Files({ schedule }: { schedule: BackupSchedule }) {
 
 type Kind = Frequency["kind"];
 
+/** The S3 settings as the form holds them: text where the API has null. */
+interface S3Form {
+  endpoint: string;
+  region: string;
+  bucket: string;
+  prefix: string;
+  pathStyle: boolean;
+  accessKeyId: string;
+  certificateSha256: string;
+  deleteOld: boolean;
+}
+
+function s3Form(s3: BackupSchedule["s3"]): S3Form {
+  return {
+    endpoint: s3.endpoint ?? "",
+    region: s3.region,
+    bucket: s3.bucket ?? "",
+    prefix: s3.prefix,
+    pathStyle: s3.pathStyle,
+    accessKeyId: s3.accessKeyId ?? "",
+    certificateSha256: s3.certificateSha256 ?? "",
+    deleteOld: s3.deleteOld,
+  };
+}
+
 function ScheduleForm({ schedule, onSaved, onCancel }: {
   schedule: BackupSchedule;
-  onSaved: (schedule: BackupSchedule) => void;
+  /** The schedule as saved, and whether where backups go changed. */
+  onSaved: (schedule: BackupSchedule, destinationChanged: boolean) => void;
   onCancel: () => void;
 }) {
   const summary = useBackupSummary();
@@ -298,6 +409,11 @@ function ScheduleForm({ schedule, onSaved, onCancel }: {
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [zones] = useState(timeZones);
+  const [destination, setDestination] = useState<DestinationKind>(schedule.destinationKind === "s3" ? "s3" : "directory");
+  const [savedS3] = useState(() => s3Form(schedule.s3));
+  const [s3, setS3] = useState(savedS3);
+  const [secretKey, setSecretKey] = useState("");
+  const setField = <K extends keyof S3Form>(key: K, value: S3Form[K]) => setS3((current) => ({ ...current, [key]: value }));
 
   // An empty passphrase keeps the stored one; a schedule that is on needs one stored or given.
   const changing = passphrase.length > 0 || repeat.length > 0;
@@ -307,6 +423,17 @@ function ScheduleForm({ schedule, onSaved, onCancel }: {
   const keepNumber = Number(keep);
   const keepInvalid = !Number.isInteger(keepNumber) || keepNumber < 1 || keepNumber > 365;
   const cron = toCron(frequency);
+
+  // The S3 settings are sent only when changed: given, they replace all of them, and an empty secret key keeps the stored one.
+  const toS3 = destination === "s3";
+  const s3Changed = secretKey !== "" || (Object.keys(savedS3) as (keyof S3Form)[]).some((key) => s3[key] !== savedS3[key]);
+  const endpointError = toS3 ? endpointProblem(s3.endpoint) : null;
+  const bucketMissing = toS3 && !s3.bucket.trim();
+  const accessKeyMissing = toS3 && !s3.accessKeyId.trim();
+  const secretMissing = toS3 && !schedule.s3.secretKeySet && !secretKey;
+  const pinError = toS3 ? pinProblem(s3.certificateSha256, s3.endpoint) : null;
+  const s3Invalid = Boolean(endpointError || bucketMissing || accessKeyMissing || secretMissing || pinError);
+  const keepIgnored = toS3 && !s3.deleteOld;
 
   function choose(kind: Kind) {
     const time = frequency.kind === "custom" ? "03:00" : frequency.time;
@@ -319,7 +446,8 @@ function ScheduleForm({ schedule, onSaved, onCancel }: {
     event.preventDefault();
     setTouched(true);
     const passphraseOk = !changing || (passphrase.length >= minPassphrase && passphrase === repeat);
-    if (!password || keepInvalid || !cron || !passphraseOk || passphraseMissing) return;
+    if (!password || keepInvalid || !cron || !passphraseOk || passphraseMissing || s3Invalid) return;
+    const sendS3 = toS3 && s3Changed;
     setPending(true);
     setFailure(null);
     try {
@@ -334,10 +462,26 @@ function ScheduleForm({ schedule, onSaved, onCancel }: {
             password,
             // Left out, the stored passphrase stays.
             ...(passphrase ? { passphrase } : {}),
+            destinationKind: destination,
+            ...(sendS3
+              ? {
+                  s3: {
+                    endpoint: s3.endpoint.trim(),
+                    region: s3.region.trim() || null,
+                    bucket: s3.bucket.trim(),
+                    prefix: s3.prefix.trim(),
+                    pathStyle: s3.pathStyle,
+                    accessKeyId: s3.accessKeyId.trim(),
+                    secretKey: secretKey || null,
+                    certificateSha256: s3.certificateSha256.trim() || null,
+                    deleteOld: s3.deleteOld,
+                  },
+                }
+              : {}),
           },
         }),
       );
-      onSaved(next);
+      onSaved(next, destination !== schedule.destinationKind || sendS3);
     } catch (error) {
       setFailure(scheduleFailure(error));
       setPassword("");
@@ -434,6 +578,46 @@ function ScheduleForm({ schedule, onSaved, onCancel }: {
           )}
         </div>
       </div>
+      <fieldset className="field">
+        <legend>Destination</legend>
+        <div className="radio-row radio-row--inline">
+          {(["directory", "s3"] as const).map((kind) => (
+            <label className="radio" key={kind}>
+              <input type="radio" name="schedule-destination" value={kind} checked={destination === kind} onChange={() => setDestination(kind)} />
+              <span>{destinationKinds[kind]}</span>
+            </label>
+          ))}
+        </div>
+        {destination === "directory" ? (
+          <div className="field__hint">
+            Backups are written to{" "}
+            {schedule.destination.directory ? <span className="mono">{schedule.destination.directory}</span> : "the directory the host mounts"}.
+            It is set when Octopushy is deployed. See{" "}
+            <a href={nasSetupUrl} target="_blank" rel="noreferrer">
+              the NAS backups setup
+            </a>
+            .
+          </div>
+        ) : (
+          <div className="field__hint">Any store that speaks the S3 API, such as MinIO, Garage, Ceph or a cloud provider.</div>
+        )}
+      </fieldset>
+      {toS3 ? (
+        <S3Fields
+          s3={s3}
+          setField={setField}
+          secretKey={secretKey}
+          setSecretKey={setSecretKey}
+          secretKeySet={schedule.s3.secretKeySet}
+          errors={{
+            endpoint: touched ? endpointError : null,
+            bucket: touched && bucketMissing,
+            accessKey: touched && accessKeyMissing,
+            secret: touched && secretMissing,
+            pin: touched ? pinError : null,
+          }}
+        />
+      ) : null}
       <SecretsSwitch id="schedule-secrets" checked={includeSecrets} onChange={setIncludeSecrets} counts={summary.data} />
       <div className="field">
         <label htmlFor="schedule-keep">Keep</label>
@@ -443,12 +627,15 @@ function ScheduleForm({ schedule, onSaved, onCancel }: {
           min={1}
           max={365}
           value={keep}
+          disabled={keepIgnored}
           onChange={(event) => setKeep(event.target.value)}
           aria-invalid={keepInvalid ? true : undefined}
           aria-describedby="schedule-keep-hint"
         />
         <div id="schedule-keep-hint" className={keepInvalid ? "field__error" : "field__hint"}>
-          From 1 to 365. After each backup, this installation's oldest backups beyond this number are deleted.
+          {keepIgnored
+            ? "Old backups are not deleted, so this has no effect. The bucket's lifecycle rules delete them."
+            : "From 1 to 365. After each backup, this installation's oldest backups beyond this number are deleted."}
         </div>
       </div>
       <div className="field">
@@ -512,5 +699,186 @@ function ScheduleForm({ schedule, onSaved, onCancel }: {
         </button>
       </div>
     </form>
+  );
+}
+
+function S3Fields({ s3, setField, secretKey, setSecretKey, secretKeySet, errors }: {
+  s3: S3Form;
+  setField: <K extends keyof S3Form>(key: K, value: S3Form[K]) => void;
+  secretKey: string;
+  setSecretKey: (value: string) => void;
+  secretKeySet: boolean;
+  errors: { endpoint: string | null; bucket: boolean; accessKey: boolean; secret: boolean; pin: string | null };
+}) {
+  const insecure = isPlainHttp(s3.endpoint);
+  return (
+    <>
+      <div className="form__row">
+        <div className="field">
+          <label htmlFor="schedule-s3-endpoint">Endpoint URL</label>
+          <input
+            id="schedule-s3-endpoint"
+            className="mono"
+            value={s3.endpoint}
+            placeholder="https://s3.example.com"
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(event) => setField("endpoint", event.target.value)}
+            aria-invalid={errors.endpoint ? true : undefined}
+            aria-describedby="schedule-s3-endpoint-hint"
+          />
+          <div id="schedule-s3-endpoint-hint" className={errors.endpoint ? "field__error" : "field__hint"}>
+            {errors.endpoint ?? "No path: the bucket and prefix are set on their own."}
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="schedule-s3-region">Region</label>
+          <input
+            id="schedule-s3-region"
+            className="mono"
+            value={s3.region}
+            placeholder="us-east-1"
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(event) => setField("region", event.target.value)}
+            aria-describedby="schedule-s3-region-hint"
+          />
+          <div id="schedule-s3-region-hint" className="field__hint">
+            What requests are signed for. MinIO takes any; Garage wants its own, often <code>garage</code>.
+          </div>
+        </div>
+      </div>
+      {insecure ? (
+        <Callout kind="warning" title="Plain http is not encrypted on the network">
+          <p>The backups are still encrypted and the secret key is never sent. Use https unless the store is on a network you trust.</p>
+        </Callout>
+      ) : null}
+      <div className="form__row">
+        <div className="field">
+          <label htmlFor="schedule-s3-bucket">Bucket</label>
+          <input
+            id="schedule-s3-bucket"
+            className="mono"
+            value={s3.bucket}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(event) => setField("bucket", event.target.value)}
+            aria-invalid={errors.bucket ? true : undefined}
+            aria-describedby="schedule-s3-bucket-hint"
+          />
+          <div id="schedule-s3-bucket-hint" className={errors.bucket ? "field__error" : "field__hint"}>
+            {errors.bucket ? "Give the bucket's name." : "Octopushy never creates it."}
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="schedule-s3-prefix">
+            Prefix <span className="muted">(optional)</span>
+          </label>
+          <input
+            id="schedule-s3-prefix"
+            className="mono"
+            value={s3.prefix}
+            placeholder="octopushy/"
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(event) => setField("prefix", event.target.value)}
+            aria-describedby="schedule-s3-prefix-hint"
+          />
+          <div id="schedule-s3-prefix-hint" className="field__hint">
+            What every file name starts with. Empty puts backups at the top of the bucket.
+          </div>
+        </div>
+      </div>
+      <div className="field">
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={s3.pathStyle}
+            onChange={(event) => setField("pathStyle", event.target.checked)}
+            aria-describedby="schedule-s3-path-style-hint"
+          />
+          <span>Bucket in the path (path style)</span>
+        </label>
+        <div id="schedule-s3-path-style-hint" className="field__hint">
+          MinIO and Garage need it. Off puts the bucket in the host name, as some cloud providers want.
+        </div>
+      </div>
+      <div className="form__row">
+        <div className="field">
+          <label htmlFor="schedule-s3-access-key">Access key ID</label>
+          <input
+            id="schedule-s3-access-key"
+            className="mono"
+            value={s3.accessKeyId}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(event) => setField("accessKeyId", event.target.value)}
+            aria-invalid={errors.accessKey ? true : undefined}
+            aria-describedby={errors.accessKey ? "schedule-s3-access-key-error" : undefined}
+          />
+          {errors.accessKey ? (
+            <div id="schedule-s3-access-key-error" className="field__error">
+              Give the access key ID.
+            </div>
+          ) : null}
+        </div>
+        <div className="field">
+          <label htmlFor="schedule-s3-secret-key">Secret access key</label>
+          <input
+            id="schedule-s3-secret-key"
+            type="password"
+            value={secretKey}
+            onChange={(event) => setSecretKey(event.target.value)}
+            autoComplete="new-password"
+            aria-invalid={errors.secret ? true : undefined}
+            aria-describedby="schedule-s3-secret-key-hint"
+          />
+          <div id="schedule-s3-secret-key-hint" className={errors.secret ? "field__error" : "field__hint"}>
+            {errors.secret
+              ? "Give the secret key: none is stored yet."
+              : secretKeySet
+                ? "A secret key is stored. Leave this empty to keep it."
+                : "It cannot be read back once saved."}
+          </div>
+        </div>
+      </div>
+      <div className="field">
+        <label htmlFor="schedule-s3-pin">
+          Certificate SHA-256 <span className="muted">(optional)</span>
+        </label>
+        <input
+          id="schedule-s3-pin"
+          className="mono"
+          value={s3.certificateSha256}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(event) => setField("certificateSha256", event.target.value)}
+          aria-invalid={errors.pin ? true : undefined}
+          aria-describedby="schedule-s3-pin-hint"
+        />
+        <div id="schedule-s3-pin-hint" className={errors.pin ? "field__error" : "field__hint"}>
+          {errors.pin ??
+            "For a store with a certificate it made itself, as a NAS often has. Leave empty to check the certificate's chain. A failed backup shows the SHA-256 to check and paste here; colons are fine."}
+        </div>
+      </div>
+      <div className="field">
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={s3.deleteOld}
+            onChange={(event) => setField("deleteOld", event.target.checked)}
+            aria-describedby="schedule-s3-delete-old-hint"
+          />
+          <span>Delete old backups</span>
+        </label>
+        <div id="schedule-s3-delete-old-hint" className="field__hint">
+          {s3.deleteOld
+            ? "Deletes this installation's oldest backups beyond the number to keep. A bucket with Object Lock keeps their versions."
+            : "Old backups are left to the bucket's lifecycle rules. Set a rule that expires them."}
+        </div>
+      </div>
+    </>
   );
 }

@@ -4,9 +4,12 @@ import type { BackupSchedule } from "../api/types";
 import { backupFailure } from "./backup";
 import {
   describeSchedule,
+  endpointHost,
+  endpointProblem,
   failureIsLatest,
   failureMessage,
   parseSchedule,
+  pinProblem,
   runFailure,
   scheduleFailure,
   successIsStale,
@@ -49,7 +52,16 @@ const schedule = (over: Partial<BackupSchedule>, successAt: string | null): Back
     enabled: true,
     schedule: "0 3 * * *",
     changedAt: hoursAgo(24 * 30),
-    lastRun: { attemptAt: null, successAt, successFile: null, failureAt: null, failureCode: null, failureDetail: null, consecutiveFailures: 0 },
+    lastRun: {
+      attemptAt: null,
+      successAt,
+      successFile: null,
+      failureAt: null,
+      failureCode: null,
+      failureDetail: null,
+      consecutiveFailures: 0,
+      pruneWarning: null,
+    },
     ...over,
   }) as BackupSchedule;
 
@@ -81,6 +93,12 @@ it("maps failure codes, and an unknown one generically", () => {
   expect(failureMessage("no-passphrase")).toMatch(/No passphrase is stored/);
   expect(failureMessage("not-mounted")).toMatch(/not mounted/);
   expect(failureMessage("not-responding")).toMatch(/did not answer/);
+  expect(failureMessage("not-responding")).toMatch(/^The destination did not answer/);
+  expect(failureMessage("no-credentials")).toMatch(/No S3 secret key is stored/);
+  expect(failureMessage("auth-failed")).toMatch(/refused the credentials/);
+  expect(failureMessage("bucket-missing")).toMatch(/bucket does not exist/);
+  expect(failureMessage("unreachable")).toMatch(/could not be reached, or TLS failed/);
+  expect(failureMessage("upload-failed")).toMatch(/Sending the backup to the bucket failed/);
   expect(failureMessage("unexpected")).toMatch(/server's log/);
   expect(failureMessage("something-new")).toBe("The backup failed.");
 });
@@ -93,4 +111,28 @@ it("maps errors by status", () => {
   expect(runFailure(refused(409))).toMatch(/A backup is being written/);
   expect(runFailure(refused(400))).toMatch(/Save the schedule with a passphrase first/);
   expect(backupFailure(refused(409))).toMatch(/Another backup is being written/);
+});
+
+describe("S3 settings as typed", () => {
+  it("needs an http or https endpoint", () => {
+    expect(endpointProblem("")).toMatch(/Give the S3 endpoint/);
+    expect(endpointProblem("nas.home.arpa:9000")).toMatch(/http or https URL/);
+    expect(endpointProblem("ftp://nas.home.arpa")).toMatch(/http or https URL/);
+    expect(endpointProblem("https://s3.example.com")).toBeNull();
+    expect(endpointProblem(" http://nas.home.arpa:9000 ")).toBeNull();
+  });
+
+  it("takes a pin of 64 hex digits, with colons, on https only", () => {
+    const pin = "AB:".repeat(31) + "AB";
+    expect(pinProblem("", "http://nas")).toBeNull();
+    expect(pinProblem(pin, "https://nas")).toBeNull();
+    expect(pinProblem("ab".repeat(32), "https://nas")).toBeNull();
+    expect(pinProblem("abc", "https://nas")).toMatch(/64 hex digits/);
+    expect(pinProblem(pin, "http://nas")).toBe("A certificate pin needs an https endpoint.");
+  });
+
+  it("names the endpoint by its host", () => {
+    expect(endpointHost("https://minio.home.arpa:9000")).toBe("minio.home.arpa:9000");
+    expect(endpointHost("not a url")).toBe("not a url");
+  });
 });

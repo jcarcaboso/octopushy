@@ -59,7 +59,11 @@ The Scheduled backups card shows a daily schedule writing to an available NAS sh
 three other backup files and a failure three days ago that a later success settled. Back up now writes a new file after 5
 seconds. Saving needs any password but `wrong`; a cron whose minute field is not a single number is refused as more than
 once an hour. `MOCK_BACKUP_DESTINATION=missing just mock` starts with the share not mounted: two failures in a row, a last
-success three days ago and no files.
+success three days ago and no files. `MOCK_BACKUP_DESTINATION=s3` starts on an S3 bucket that answers, `s3-auth-failed` on
+one that refuses its access key, with two failures in a row, and `s3-http` on a bucket over plain http whose last run could
+not delete old backups. The S3 settings saved decide how the bucket answers: no secret key stored, an endpoint host with
+`down` in it, an access key ID starting with `wrong`, or a bucket with `missing` in it look and fail as the server would, and
+a bucket with `lock` in it refuses deletes. The secret key is never returned.
 
 Icons: `GET /api/icons` lists twelve predefined files, each drawn as a coloured square with its first two letters.
 traefik, jellyfin, samba, fleet and open-webui match one by name; app, technitium and proxmox-backup show their letter.

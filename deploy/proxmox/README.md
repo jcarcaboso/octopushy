@@ -245,7 +245,8 @@ read a guest's private host key.
 The backend writes its scheduled backups, encrypted `.opyb` files (see
 [backups](../../docs/backups.md)), to `/opt/octopushy/backups` in the container by default.
 That is the disk the database is on, so a lost disk or host takes both. Put them on a NAS
-instead.
+instead. A NAS or cloud store with an S3 API needs none of the steps below: set the bucket
+in the web interface, as [backups](../../docs/backups.md#to-an-s3-bucket) says.
 
 The container is unprivileged, and the kernel refuses an NFS mount inside it. So the Proxmox
 host mounts the share, as a Proxmox storage, and passes one directory of it into the container:

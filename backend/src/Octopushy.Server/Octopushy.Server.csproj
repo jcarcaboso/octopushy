@@ -9,6 +9,7 @@
     <OpenApiGenerateDocumentsOptions>--file-name octopushy</OpenApiGenerateDocumentsOptions>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="AWSSDK.S3" />
     <PackageReference Include="EFCore.NamingConventions" />
     <PackageReference Include="BouncyCastle.Cryptography" />
     <PackageReference Include="Grpc.AspNetCore" />

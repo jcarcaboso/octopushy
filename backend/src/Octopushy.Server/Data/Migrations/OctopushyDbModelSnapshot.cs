@@ -377,6 +377,12 @@ namespace Octopushy.Server.Data.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("cron");
 
+                    b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("destination");
+
                     b.Property<bool>("Enabled")
                         .HasColumnType("boolean")
                         .HasColumnName("enabled");
@@ -407,6 +413,11 @@ namespace Octopushy.Server.Data.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("last_failure_detail");
 
+                    b.Property<string>("LastPruneWarning")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("last_prune_warning");
+
                     b.Property<DateTimeOffset?>("LastSuccessAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_success_at");
@@ -415,6 +426,46 @@ namespace Octopushy.Server.Data.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
                         .HasColumnName("last_success_file");
+
+                    b.Property<string>("S3AccessKeyId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("s3_access_key_id");
+
+                    b.Property<string>("S3Bucket")
+                        .HasMaxLength(63)
+                        .HasColumnType("character varying(63)")
+                        .HasColumnName("s3_bucket");
+
+                    b.Property<string>("S3CertificateSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("s3_certificate_sha256");
+
+                    b.Property<bool>("S3DeleteOld")
+                        .HasColumnType("boolean")
+                        .HasColumnName("s3_delete_old");
+
+                    b.Property<string>("S3Endpoint")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("s3_endpoint");
+
+                    b.Property<bool>("S3PathStyle")
+                        .HasColumnType("boolean")
+                        .HasColumnName("s3_path_style");
+
+                    b.Property<string>("S3Prefix")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("s3_prefix");
+
+                    b.Property<string>("S3Region")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("s3_region");
 
                     b.Property<string>("Timezone")
                         .IsRequired()

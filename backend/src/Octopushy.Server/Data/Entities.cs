@@ -1771,8 +1771,34 @@ public sealed class BackupSchedule
 
     public bool IncludeSecrets { get; set; } = true;
 
-    /// <summary>How many of this installation's scheduled backups the directory keeps.</summary>
+    /// <summary>How many of this installation's scheduled backups the destination keeps.</summary>
     public int Keep { get; set; } = Backups.ScheduledBackups.DefaultKeep;
+
+    /// <summary>Where backups go, one of <see cref="Backups.BackupDestinationKinds"/>: the mounted directory, or an S3 bucket.</summary>
+    public string Destination { get; set; } = Backups.BackupDestinationKinds.Directory;
+
+    /// <summary>The S3 endpoint's URL, <c>scheme://host[:port]</c>. The S3 settings are kept while the directory is used.</summary>
+    public string? S3Endpoint { get; set; }
+
+    /// <summary>The region requests are signed for.</summary>
+    public string S3Region { get; set; } = Backups.BackupS3Rules.DefaultRegion;
+
+    public string? S3Bucket { get; set; }
+
+    /// <summary>What every key starts with: empty, or ending in <c>/</c>.</summary>
+    public string S3Prefix { get; set; } = "";
+
+    /// <summary>Whether the bucket is in the path, as MinIO and Garage need, or in the host name.</summary>
+    public bool S3PathStyle { get; set; } = true;
+
+    /// <summary>The access key's ID. Its secret key is the store's <c>system/backups/s3-secret-key</c>.</summary>
+    public string? S3AccessKeyId { get; set; }
+
+    /// <summary>The SHA-256 of the endpoint's certificate, lowercase hex, checked in place of its chain; null to check the chain.</summary>
+    public string? S3CertificateSha256 { get; set; }
+
+    /// <summary>Whether the server deletes its own backups beyond <see cref="Keep"/> from the bucket, or leaves that to the bucket's lifecycle.</summary>
+    public bool S3DeleteOld { get; set; } = true;
 
     /// <summary>
     /// When its times last changed: the schedule, its time zone, or turning it on or off. A time the schedule fell due before
@@ -1787,8 +1813,11 @@ public sealed class BackupSchedule
 
     public DateTimeOffset? LastSuccessAt { get; set; }
 
-    /// <summary>The file name the last backup that succeeded was written to, in the directory.</summary>
+    /// <summary>The file name the last backup that succeeded was written to, in the directory or under the bucket's prefix.</summary>
     public string? LastSuccessFile { get; set; }
+
+    /// <summary>What the last backup that succeeded could not delete of the old ones, such as deletes Object Lock refused; null when nothing.</summary>
+    public string? LastPruneWarning { get; set; }
 
     public DateTimeOffset? LastFailureAt { get; set; }
 

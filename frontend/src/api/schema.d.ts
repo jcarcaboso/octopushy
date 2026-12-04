@@ -158,9 +158,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The backup schedule, how its last backup went, and its directory as it answers now. Never the passphrase. See docs/backups.md. */
+        /** @description The backup schedule, how its last backup went, its S3 settings, and its destination as it answers now: the mounted directory, or an S3 bucket listed under its prefix (never written to by this look). Never the passphrase or the S3 secret key, only whether each is stored. See docs/backups.md. */
         get: operations["getBackupSchedule"];
-        /** @description Saves the backup schedule. Needs the signed-in user's password every time. A passphrase replaces the stored one; turning the schedule on needs one stored or given. The schedule is five cron fields in the time zone, at most once an hour. */
+        /** @description Saves the backup schedule. Needs the signed-in user's password every time. A passphrase replaces the stored one; turning the schedule on needs one stored or given. The schedule is five cron fields in the time zone, at most once an hour. destinationKind chooses the mounted directory or an S3 bucket; s3, when given, replaces every S3 setting, and its secretKey replaces the stored one (null keeps it). Choosing s3 needs an endpoint, bucket, access key ID and a secret key stored or given. Answers 400 with a problem whose title says what is wrong. */
         put: operations["updateBackupSchedule"];
         post?: never;
         delete?: never;
@@ -178,7 +178,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Starts a backup into the schedule's directory now, with its settings and passphrase, and answers at once. Answers 409 while another backup is being written. How it went shows in the schedule's last run. */
+        /** @description Starts a backup to the schedule's destination now, with its settings and passphrase, and answers at once. Answers 409 while another backup is being written. How it went shows in the schedule's last run. */
         post: operations["runScheduledBackup"];
         delete?: never;
         options?: never;
@@ -1653,7 +1653,10 @@ export interface components {
             username: null | string;
         };
         BackupDestinationDto: {
-            directory: string;
+            kind: string;
+            location: string;
+            directory: null | string;
+            endpoint: null | string;
             label: null | string;
             state: string;
             detail: null | string;
@@ -1679,12 +1682,36 @@ export interface components {
             failureDetail: null | string;
             /** Format: int32 */
             consecutiveFailures: number;
+            pruneWarning: null | string;
         };
         BackupRequest: {
             password: string;
             passphrase: string;
             /** @default true */
             includeSecrets: boolean;
+        };
+        BackupS3SettingsDto: {
+            endpoint: null | string;
+            region: string;
+            bucket: null | string;
+            prefix: string;
+            pathStyle: boolean;
+            accessKeyId: null | string;
+            secretKeySet: boolean;
+            certificateSha256: null | string;
+            deleteOld: boolean;
+            insecure: boolean;
+        };
+        BackupS3Update: {
+            endpoint?: null | string;
+            region?: null | string;
+            bucket?: null | string;
+            prefix?: null | string;
+            pathStyle?: null | boolean;
+            accessKeyId?: null | string;
+            secretKey?: null | string;
+            certificateSha256?: null | string;
+            deleteOld?: null | boolean;
         };
         BackupScheduleDto: {
             enabled: boolean;
@@ -1701,6 +1728,8 @@ export interface components {
             nextRunAt: null | string;
             running: boolean;
             lastRun: components["schemas"]["BackupLastRunDto"];
+            destinationKind: string;
+            s3: components["schemas"]["BackupS3SettingsDto"];
             destination: components["schemas"]["BackupDestinationDto"];
             files: components["schemas"]["BackupFileDto"][];
             /** Format: int32 */
@@ -1716,6 +1745,8 @@ export interface components {
             password: string;
             passphrase?: null | string;
             timezone?: null | string;
+            destinationKind?: null | string;
+            s3?: null | components["schemas"]["BackupS3Update"];
         };
         BackupSummaryDto: {
             /** Format: int32 */

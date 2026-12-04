@@ -194,7 +194,7 @@ public class BackupFormatTests
         uptime-checks: Agent String?, CheckedAt DateTimeOffset, Detail String?, ElapsedMs Int32?, Key String, Since DateTimeOffset, Up Boolean
         service-icons: ContentType String?, Name String?, Picture Byte[]?, ResourceId Guid, SetAt DateTimeOffset
         webhook: Attempts Int32, Dropped Int64, Enabled Boolean, Generation Int32, Host String?, Id Int32, Kinds String[], LastAttemptAt DateTimeOffset?, LastDelivered Boolean, LastDeliveredAt DateTimeOffset?, LastEventId Int64?, LastResult String?, LastStatus Int32?, NextAttemptAt DateTimeOffset?, Position Int64, Refusals Int32, StoppedAt DateTimeOffset?, UpdatedAt DateTimeOffset
-        backup-schedule: ChangedAt DateTimeOffset, ChangedBy String?, ConsecutiveFailures Int32, Cron String, Enabled Boolean, Id Int32, IncludeSecrets Boolean, Keep Int32, LastAttemptAt DateTimeOffset?, LastFailureAt DateTimeOffset?, LastFailureCode String?, LastFailureDetail String?, LastSuccessAt DateTimeOffset?, LastSuccessFile String?, Timezone String
+        backup-schedule: ChangedAt DateTimeOffset, ChangedBy String?, ConsecutiveFailures Int32, Cron String, Destination String, Enabled Boolean, Id Int32, IncludeSecrets Boolean, Keep Int32, LastAttemptAt DateTimeOffset?, LastFailureAt DateTimeOffset?, LastFailureCode String?, LastFailureDetail String?, LastPruneWarning String?, LastSuccessAt DateTimeOffset?, LastSuccessFile String?, S3AccessKeyId String?, S3Bucket String?, S3CertificateSha256 String?, S3DeleteOld Boolean, S3Endpoint String?, S3PathStyle Boolean, S3Prefix String, S3Region String, Timezone String
         """;
 
     [Fact]

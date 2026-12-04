@@ -341,6 +341,16 @@ public sealed class OctopushyDb(DbContextOptions<OctopushyDb> options) : DbConte
             e.Property(x => x.LastSuccessFile).HasMaxLength(255);
             e.Property(x => x.LastFailureCode).HasMaxLength(32);
             e.Property(x => x.LastFailureDetail).HasMaxLength(300);
+            e.Property(x => x.LastPruneWarning).HasMaxLength(300);
+            e.Property(x => x.Destination).HasMaxLength(16);
+            e.Property(x => x.S3Endpoint).HasColumnName("s3_endpoint").HasMaxLength(Backups.BackupS3Rules.MaxEndpointLength);
+            e.Property(x => x.S3Region).HasColumnName("s3_region").HasMaxLength(Backups.BackupS3Rules.MaxRegionLength);
+            e.Property(x => x.S3Bucket).HasColumnName("s3_bucket").HasMaxLength(Backups.BackupS3Rules.MaxBucketLength);
+            e.Property(x => x.S3Prefix).HasColumnName("s3_prefix").HasMaxLength(Backups.BackupS3Rules.MaxPrefixLength);
+            e.Property(x => x.S3PathStyle).HasColumnName("s3_path_style");
+            e.Property(x => x.S3AccessKeyId).HasColumnName("s3_access_key_id").HasMaxLength(Backups.BackupS3Rules.MaxAccessKeyIdLength);
+            e.Property(x => x.S3CertificateSha256).HasColumnName("s3_certificate_sha256").HasMaxLength(64);
+            e.Property(x => x.S3DeleteOld).HasColumnName("s3_delete_old");
         });
     }
 }
