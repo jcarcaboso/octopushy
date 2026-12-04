@@ -7,7 +7,7 @@ The vocabulary is in [CONTEXT.md](CONTEXT.md).
 
 ## Status
 
-Milestone 1 has shipped, up to release 0.12.1:
+Milestone 1 has shipped, up to release 0.13.0:
 
 - Definitions as [versioned workflows](docs/workflows.md): a guest or service names `<workflow>@<major>`
   or `@<major>.<minor>`, resolved from the release tags of a
@@ -34,6 +34,28 @@ Milestone 1 has shipped, up to release 0.12.1:
 - Proxmox installations observed through their API, next to what Git declares. An
   installation can be [observed only](docs/safety-boundary.md), and no plan may change,
   remove or import a machine that is not its run's own.
+
+New in 0.13.0:
+
+- **Back up and restore the system**, from #233: **Download backup** on the CLI access page writes an encrypted
+  `.opyb` file of everything that cannot be rebuilt: the variable store, OpenTofu state, guest and installation keys,
+  agents and their CA, operators and settings. Secrets are included unless turned off, and the file is always encrypted
+  with a passphrase chosen at download. A backup restores only into a new installation, from the setup page with the
+  setup code or with the server's `restore` command; agents come back paused ([backups](docs/backups.md)).
+- **Scheduled backups to a NAS share**, from #234: the server takes backups on a cron schedule into a directory the
+  Proxmox host mounts from an NFS share, and keeps the newest of its own. `octopushy-backup-share <ctid>` sets the share
+  up on the host, and `install.sh` takes `OCTOPUSHY_BACKUP_STORAGE` or `OCTOPUSHY_BACKUP_NFS`
+  ([backups to a NAS](deploy/proxmox/README.md#backups-to-a-nas)).
+- **Scheduled backups to an S3-compatible bucket**, from #235: the Scheduled backups card can send them to MinIO,
+  Garage, Ceph or a cloud store instead, with nothing set up on the host. A bucket with Object Lock keeps them even from
+  a server that was taken over, and a store with its own certificate is trusted by its SHA-256
+  ([to an S3 bucket](docs/backups.md#to-an-s3-bucket)).
+- **Updates keep the target images**, from #232: `octopushy-update` no longer prunes images an earlier attempt pulled,
+  so running it again does not download them twice.
+
+Upgrading from 0.12.1: three migrations add the backup schedule and its webhook kinds; scheduled backups start off.
+`octopushy-update` installs `octopushy-backup-share` from this release. No agent contract or Ansible image change:
+agents at 0.12.1 keep working.
 
 New in 0.12.1:
 
