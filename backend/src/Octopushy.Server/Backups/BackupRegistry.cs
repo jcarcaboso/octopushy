@@ -101,8 +101,8 @@ public static class BackupRegistry
         new BackupSection<ServiceIcon>("service-icons", "The icon chosen or uploaded for each service."),
         // Delivery state is reset after the restore, from the manifest: notifications are not restored.
         new BackupSection<WebhookState>("webhook", "The webhook's kinds and state; its URL and secret are system/ keys.") { SecretsOnly = true },
-        // Its passphrase is a system/ key, kept or left out as the others are.
-        new BackupSection<BackupSchedule>("backup-schedule", "When backups are taken by themselves, and how many are kept.")
+        // Its passphrase and an S3 bucket's secret key are system/ keys, kept or left out as the others are.
+        new BackupSection<BackupSchedule>("backup-schedule", "When backups are taken by themselves, where they go, and how many are kept.")
         {
             OnRestore = (s, scope) =>
             {
@@ -111,7 +111,7 @@ public static class BackupRegistry
                 s.Enabled = false;
                 (s.ChangedAt, s.ChangedBy) = (scope.Now, "restore");
                 // How the original's last backups went, and the files it wrote, are not this installation's.
-                (s.LastAttemptAt, s.LastSuccessAt, s.LastSuccessFile) = (null, null, null);
+                (s.LastAttemptAt, s.LastSuccessAt, s.LastSuccessFile, s.LastPruneWarning) = (null, null, null, null);
                 (s.LastFailureAt, s.LastFailureCode, s.LastFailureDetail, s.ConsecutiveFailures) = (null, null, null, 0);
             },
         },

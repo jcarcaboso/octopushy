@@ -584,7 +584,7 @@
         "tags": [
           "System"
         ],
-        "description": "The backup schedule, how its last backup went, and its directory as it answers now. Never the passphrase. See docs/backups.md.",
+        "description": "The backup schedule, how its last backup went, its S3 settings, and its destination as it answers now: the mounted directory, or an S3 bucket listed under its prefix (never written to by this look). Never the passphrase or the S3 secret key, only whether each is stored. See docs/backups.md.",
         "operationId": "getBackupSchedule",
         "responses": {
           "400": {
@@ -633,7 +633,7 @@
         "tags": [
           "System"
         ],
-        "description": "Saves the backup schedule. Needs the signed-in user's password every time. A passphrase replaces the stored one; turning the schedule on needs one stored or given. The schedule is five cron fields in the time zone, at most once an hour.",
+        "description": "Saves the backup schedule. Needs the signed-in user's password every time. A passphrase replaces the stored one; turning the schedule on needs one stored or given. The schedule is five cron fields in the time zone, at most once an hour. destinationKind chooses the mounted directory or an S3 bucket; s3, when given, replaces every S3 setting, and its secretKey replaces the stored one (null keeps it). Choosing s3 needs an endpoint, bucket, access key ID and a secret key stored or given. Answers 400 with a problem whose title says what is wrong.",
         "operationId": "updateBackupSchedule",
         "requestBody": {
           "content": {
@@ -704,7 +704,7 @@
         "tags": [
           "System"
         ],
-        "description": "Starts a backup into the schedule's directory now, with its settings and passphrase, and answers at once. Answers 409 while another backup is being written. How it went shows in the schedule's last run.",
+        "description": "Starts a backup to the schedule's destination now, with its settings and passphrase, and answers at once. Answers 409 while another backup is being written. How it went shows in the schedule's last run.",
         "operationId": "runScheduledBackup",
         "responses": {
           "400": {
@@ -7189,7 +7189,10 @@
       },
       "BackupDestinationDto": {
         "required": [
+          "kind",
+          "location",
           "directory",
+          "endpoint",
           "label",
           "state",
           "detail",
@@ -7197,8 +7200,23 @@
         ],
         "type": "object",
         "properties": {
-          "directory": {
+          "kind": {
             "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "directory": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "endpoint": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "label": {
             "type": [
@@ -7253,7 +7271,8 @@
           "failureAt",
           "failureCode",
           "failureDetail",
-          "consecutiveFailures"
+          "consecutiveFailures",
+          "pruneWarning"
         ],
         "type": "object",
         "properties": {
@@ -7299,6 +7318,12 @@
           "consecutiveFailures": {
             "type": "integer",
             "format": "int32"
+          },
+          "pruneWarning": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -7322,6 +7347,125 @@
         },
         "additionalProperties": false
       },
+      "BackupS3SettingsDto": {
+        "required": [
+          "endpoint",
+          "region",
+          "bucket",
+          "prefix",
+          "pathStyle",
+          "accessKeyId",
+          "secretKeySet",
+          "certificateSha256",
+          "deleteOld",
+          "insecure"
+        ],
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "region": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "pathStyle": {
+            "type": "boolean"
+          },
+          "accessKeyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "secretKeySet": {
+            "type": "boolean"
+          },
+          "certificateSha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deleteOld": {
+            "type": "boolean"
+          },
+          "insecure": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BackupS3Update": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "region": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "bucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "prefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pathStyle": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "accessKeyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "secretKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "certificateSha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deleteOld": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "BackupScheduleDto": {
         "required": [
           "enabled",
@@ -7335,6 +7479,8 @@
           "nextRunAt",
           "running",
           "lastRun",
+          "destinationKind",
+          "s3",
           "destination",
           "files",
           "otherFiles",
@@ -7386,6 +7532,12 @@
           },
           "lastRun": {
             "$ref": "#/components/schemas/BackupLastRunDto"
+          },
+          "destinationKind": {
+            "type": "string"
+          },
+          "s3": {
+            "$ref": "#/components/schemas/BackupS3SettingsDto"
           },
           "destination": {
             "$ref": "#/components/schemas/BackupDestinationDto"
@@ -7441,6 +7593,22 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "destinationKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "s3": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BackupS3Update"
+              }
             ]
           }
         },

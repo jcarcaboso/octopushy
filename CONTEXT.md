@@ -416,6 +416,11 @@ infrastructure, restored only into a new installation. It holds neither run hist
 nor the guests' own data.
 _Avoid_: Dump, which is a copy of the database bound to one version and its key
 
+**Backup destination**:
+Where scheduled backups are written: a directory the host mounts, or a bucket of an
+S3-compatible store. One is used at a time.
+_Avoid_: Target, which is what a change acts on
+
 **Verification**:
 Evidence that specified requirements were checked against a target at a stated
 time, distinct from the exit status of the preceding mutation.

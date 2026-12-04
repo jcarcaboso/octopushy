@@ -116,36 +116,103 @@ on("POST", "/api/system/backup", ({ body }) => {
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
   return new FileReply("application/octet-stream", "OPYB mock backup: not a real one.\n", `octopushy-${stamp}.opyb`);
 });
-// Scheduled backups to a NAS share, set and working, with a failure three days ago. MOCK_BACKUP_DESTINATION=missing
-// starts with the share not mounted: two failures in a row and no file written since.
+// Scheduled backups to a NAS share, set and working, with a failure three days ago. MOCK_BACKUP_DESTINATION picks another
+// start: `missing`, the share not mounted, with two failures in a row and no file written since; `s3`, a bucket that
+// answers; `s3-auth-failed`, a bucket that refuses the access key, with two failures in a row; `s3-http`, a bucket on plain
+// http whose last run could not delete old backups. Saved S3 settings decide how the bucket answers: no secret key, a host
+// with `down` in it, an access key ID starting with `wrong` or a bucket with `missing` in it fail as the server would.
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 const installationId = "7f3c9a2e5b1d";
 const backupFile = (hours: number, size: number) => {
   const at = hoursAgo(hours);
   return { name: `octopushy-${installationId}-${at.replace(/[-:]/g, "").replace("T", "-").slice(0, 15)}.opyb`, size, modifiedAt: at };
 };
-const destinationMissing = process.env.MOCK_BACKUP_DESTINATION === "missing";
+const mockDestination = process.env.MOCK_BACKUP_DESTINATION ?? "";
+const destinationMissing = mockDestination === "missing";
+const failing = destinationMissing || mockDestination === "s3-auth-failed";
 /** Today at 02:00 UTC, as many hours ago as that is; 03:00 in Madrid. */
 const sinceLastRun = (Date.now() / 3_600_000 - 2) % 24;
-const ownFiles = [0, 1, 2, 3, 4, 5].map((day) => backupFile(sinceLastRun + 24 * day + (destinationMissing ? 72 : 0), 4_812_000 - day * 21_000));
+const ownFiles = [0, 1, 2, 3, 4, 5].map((day) => backupFile(sinceLastRun + 24 * day + (failing ? 72 : 0), 4_812_000 - day * 21_000));
+const backupDirectory = "/var/lib/octopushy-backups";
+const s3Start: BackupSchedule["s3"] =
+  mockDestination === "s3-http"
+    ? { endpoint: "http://nas.home.arpa:9000", region: "us-east-1", bucket: "octopushy-lock", prefix: "octopushy/", pathStyle: true,
+        accessKeyId: "octopushy-backups", secretKeySet: true, certificateSha256: null, deleteOld: true, insecure: true }
+    : mockDestination.startsWith("s3")
+      ? { endpoint: "https://minio.home.arpa:9000", region: "us-east-1", bucket: "octopushy-backups", prefix: "octopushy/", pathStyle: true,
+          accessKeyId: mockDestination === "s3-auth-failed" ? "wrong-key" : "octopushy-backups", secretKeySet: true,
+          certificateSha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", deleteOld: true, insecure: false }
+      : { endpoint: null, region: "us-east-1", bucket: null, prefix: "", pathStyle: true, accessKeyId: null, secretKeySet: false,
+          certificateSha256: null, deleteOld: true, insecure: false };
+/** This installation's files at each destination: switching back and forth shows what each holds. */
+const backupFiles: Record<string, BackupSchedule["files"]> = {
+  directory: destinationMissing ? [] : mockDestination.startsWith("s3") ? ownFiles.slice(3) : ownFiles,
+  s3: mockDestination.startsWith("s3") ? ownFiles : [],
+};
 const backupSchedule: BackupSchedule = {
   enabled: true, schedule: "0 3 * * *", timezone: "Europe/Madrid", includeSecrets: true, keep: 14, passphraseSet: true,
   changedAt: hoursAgo(24 * 9), changedBy: "ops", nextRunAt: hoursAgo(sinceLastRun - 24), running: false,
   lastRun: destinationMissing
     ? { attemptAt: hoursAgo(sinceLastRun), successAt: ownFiles[0].modifiedAt, successFile: ownFiles[0].name, failureAt: hoursAgo(sinceLastRun),
-        failureCode: "not-mounted", failureDetail: "The share is not mounted: .octopushy-backup-destination is absent.", consecutiveFailures: 2 }
-    : { attemptAt: hoursAgo(sinceLastRun), successAt: ownFiles[0].modifiedAt, successFile: ownFiles[0].name, failureAt: hoursAgo(sinceLastRun + 72),
-        failureCode: "write-failed", failureDetail: "No space left on device", consecutiveFailures: 0 },
-  destination: destinationMissing
-    ? { directory: "/var/lib/octopushy-backups", label: "nfs nas.home.arpa:/export/octopushy", state: "missing",
-        detail: "/var/lib/octopushy-backups does not exist.", freeBytes: null }
-    : { directory: "/var/lib/octopushy-backups", label: "nfs nas.home.arpa:/export/octopushy", state: "available", detail: null,
-        freeBytes: 1_288_490_188_800 },
-  files: destinationMissing ? [] : ownFiles,
-  otherFiles: destinationMissing ? 0 : 3,
+        failureCode: "not-mounted", failureDetail: "The share is not mounted: .octopushy-backup-destination is absent.", consecutiveFailures: 2,
+        pruneWarning: null }
+    : mockDestination === "s3-auth-failed"
+      ? { attemptAt: hoursAgo(sinceLastRun), successAt: ownFiles[0].modifiedAt, successFile: ownFiles[0].name, failureAt: hoursAgo(sinceLastRun),
+          failureCode: "auth-failed", failureDetail: "minio.home.arpa:9000 does not know the access key (InvalidAccessKeyId).", consecutiveFailures: 2,
+          pruneWarning: null }
+      : { attemptAt: hoursAgo(sinceLastRun), successAt: ownFiles[0].modifiedAt, successFile: ownFiles[0].name, failureAt: hoursAgo(sinceLastRun + 72),
+          failureCode: "write-failed", failureDetail: "No space left on device", consecutiveFailures: 0,
+          pruneWarning: mockDestination === "s3-http" ? lockedPrune([ownFiles[4].name, ownFiles[5].name]) : null },
+  destinationKind: mockDestination.startsWith("s3") ? "s3" : "directory",
+  s3: s3Start,
+  // Looked at for each answer: see scheduleNow.
+  destination: { kind: "directory", location: backupDirectory, directory: backupDirectory, endpoint: null, label: null, state: "available",
+    detail: null, freeBytes: null },
+  files: [],
+  otherFiles: 0,
   installationId,
 };
-on("GET", "/api/system/backup/schedule", () => backupSchedule);
+function lockedPrune(names: string[]) {
+  return `${names.length} old backups could not be deleted (AccessDenied), as without permission to delete: ${names.join(", ")}. `
+    + "Let the bucket's lifecycle delete them, or turn off deleting old backups.";
+}
+/** How the destination answers now, and why a backup would fail there; null when it would not. */
+function lookAtDestination(): { destination: BackupSchedule["destination"]; failure: { code: string; detail: string } | null } {
+  if (backupSchedule.destinationKind !== "s3") {
+    return destinationMissing
+      ? { destination: { kind: "directory", location: backupDirectory, directory: backupDirectory, endpoint: null,
+          label: "nfs nas.home.arpa:/export/octopushy", state: "missing", detail: `${backupDirectory} does not exist.`, freeBytes: null },
+        failure: { code: "not-mounted", detail: `${backupDirectory} does not exist.` } }
+      : { destination: { kind: "directory", location: backupDirectory, directory: backupDirectory, endpoint: null,
+          label: "nfs nas.home.arpa:/export/octopushy", state: "available", detail: null, freeBytes: 1_288_490_188_800 }, failure: null };
+  }
+  const s3 = backupSchedule.s3;
+  const host = (() => {
+    try {
+      return new URL(s3.endpoint ?? "").host;
+    } catch {
+      return s3.endpoint ?? "";
+    }
+  })();
+  const location = `s3://${s3.bucket}/${s3.prefix}`;
+  const answer = (state: string, failure: { code: string; detail: string } | null) =>
+    ({ destination: { kind: "s3", location, directory: null, endpoint: s3.endpoint, label: null, state, detail: failure?.detail ?? null, freeBytes: null },
+      failure });
+  if (!s3.secretKeySet)
+    return answer("error", { code: "no-credentials", detail: "No S3 secret key is stored, as after restoring a backup without secrets. Enter it with the schedule." });
+  if (host.includes("down")) return answer("error", { code: "unreachable", detail: `Nothing answers at ${host}: the connection was refused.` });
+  if (s3.accessKeyId?.startsWith("wrong")) return answer("error", { code: "auth-failed", detail: `${host} does not know the access key (InvalidAccessKeyId).` });
+  if (s3.bucket?.includes("missing")) return answer("missing", { code: "bucket-missing", detail: `The bucket ${s3.bucket} does not exist at ${host}.` });
+  return answer("available", null);
+}
+/** The schedule with its destination as it answers now, as the server returns it after a GET or a save. */
+function scheduleNow(): BackupSchedule {
+  const { destination } = lookAtDestination();
+  const available = destination.state === "available";
+  const kind = backupSchedule.destinationKind;
+  return { ...backupSchedule, destination, files: available ? backupFiles[kind] : [], otherFiles: available ? 3 : 0 };
+}
+on("GET", "/api/system/backup/schedule", scheduleNow);
 on("PUT", "/api/system/backup/schedule", ({ body }) => {
   if (body.password === "wrong" || !body.password) return problem(403, "The password is wrong.");
   const cron = String(body.schedule ?? "").trim().split(/\s+/);
@@ -163,11 +230,43 @@ on("PUT", "/api/system/backup/schedule", ({ body }) => {
   const passphrase = typeof body.passphrase === "string" ? body.passphrase : null;
   if (passphrase !== null && passphrase.length < 12) return problem(400, "Use a passphrase of at least 12 characters.");
   if (body.enabled && !backupSchedule.passphraseSet && passphrase === null) return problem(400, "Set a passphrase to turn the schedule on.");
+  const kind = body.destinationKind == null ? backupSchedule.destinationKind : String(body.destinationKind);
+  if (kind !== "directory" && kind !== "s3") return problem(400, "The destination is directory or s3.");
+  // As on the server: given, the S3 settings replace all of them, and a secret key left out keeps the stored one.
+  let s3 = backupSchedule.s3;
+  if (body.s3 && typeof body.s3 === "object") {
+    const given = body.s3 as Record<string, unknown>;
+    const text = (key: string) => (typeof given[key] === "string" ? (given[key] as string).trim() : "");
+    const endpoint = text("endpoint").replace(/\/+$/, "");
+    if (!endpoint) return problem(400, "Give the S3 endpoint, such as https://s3.example.com or http://nas.home.arpa:9000.");
+    if (!/^https?:\/\/[^/@?#]+$/.test(endpoint)) return problem(400, "The endpoint must be an http or https URL, such as https://s3.example.com.");
+    const bucket = text("bucket");
+    if (!bucket) return problem(400, "Give the bucket's name.");
+    if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket))
+      return problem(400, "That is not a bucket name: use 3 to 63 lowercase letters, digits, dots and hyphens, starting and ending with a letter or digit.");
+    const accessKeyId = text("accessKeyId");
+    if (!accessKeyId) return problem(400, "Give the access key ID.");
+    const pin = text("certificateSha256").replace(/:/g, "").toLowerCase();
+    if (pin && !/^[0-9a-f]{64}$/.test(pin)) return problem(400, "The certificate's SHA-256 is 64 hex digits, with or without colons between pairs.");
+    if (pin && !endpoint.startsWith("https:")) return problem(400, "A certificate pin needs an https endpoint.");
+    const prefix = text("prefix").replace(/^\/+/, "");
+    const secretKeyGiven = typeof given.secretKey === "string" && given.secretKey !== "";
+    s3 = {
+      endpoint, region: text("region") || "us-east-1", bucket, prefix: prefix && !prefix.endsWith("/") ? `${prefix}/` : prefix,
+      pathStyle: given.pathStyle !== false, accessKeyId, secretKeySet: backupSchedule.s3.secretKeySet || secretKeyGiven,
+      certificateSha256: pin || null, deleteOld: given.deleteOld !== false, insecure: endpoint.startsWith("http:"),
+    };
+  }
+  if (kind === "s3") {
+    if (!s3.endpoint || !s3.bucket || !s3.accessKeyId) return problem(400, "Give the S3 endpoint, bucket and access key ID to write backups to a bucket.");
+    if (!s3.secretKeySet) return problem(400, "Give the S3 secret key: none is stored yet.");
+  }
   Object.assign(backupSchedule, {
     enabled: Boolean(body.enabled), schedule: cron.join(" "), timezone, includeSecrets: Boolean(body.includeSecrets), keep,
     passphraseSet: backupSchedule.passphraseSet || passphrase !== null, changedAt: new Date().toISOString(), changedBy: user,
+    destinationKind: kind, s3,
   });
-  return backupSchedule;
+  return scheduleNow();
 });
 on("POST", "/api/system/backup/schedule/run", () => {
   if (!backupSchedule.passphraseSet) return problem(400, "Save the schedule with a passphrase first.");
@@ -177,14 +276,22 @@ on("POST", "/api/system/backup/schedule/run", () => {
   setTimeout(() => {
     backupSchedule.running = false;
     const now = new Date().toISOString();
-    if (backupSchedule.destination.state !== "available") {
-      Object.assign(backupSchedule.lastRun, { failureAt: now, failureCode: "not-mounted", failureDetail: backupSchedule.destination.detail,
+    const { failure } = lookAtDestination();
+    if (failure) {
+      Object.assign(backupSchedule.lastRun, { failureAt: now, failureCode: failure.code, failureDetail: failure.detail,
         consecutiveFailures: backupSchedule.lastRun.consecutiveFailures + 1 });
       return;
     }
+    const kind = backupSchedule.destinationKind;
     const file = backupFile(0, 4_830_000);
-    backupSchedule.files = [file, ...backupSchedule.files].slice(0, backupSchedule.keep);
-    Object.assign(backupSchedule.lastRun, { successAt: now, successFile: file.name, consecutiveFailures: 0 });
+    const all = [file, ...backupFiles[kind]];
+    const deleting = kind === "directory" || backupSchedule.s3.deleteOld;
+    // A bucket with lock in its name refuses deletes, as one does to a key without permission to delete.
+    const locked = kind === "s3" && backupSchedule.s3.bucket?.includes("lock");
+    const old = deleting ? all.slice(backupSchedule.keep) : [];
+    backupFiles[kind] = locked || !deleting ? all : all.slice(0, backupSchedule.keep);
+    Object.assign(backupSchedule.lastRun, { successAt: now, successFile: file.name, consecutiveFailures: 0,
+      pruneWarning: locked && old.length > 0 ? lockedPrune(old.map((f) => f.name)) : null });
   }, 5_000);
   return new Reply(202);
 });

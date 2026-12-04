@@ -3,6 +3,13 @@ import type { BackupLastRun, BackupSchedule } from "../api/types";
 
 export type { BackupSchedule };
 
+/** Where scheduled backups go: the mounted directory, or an S3-compatible bucket. */
+export type DestinationKind = "directory" | "s3";
+export const destinationKinds: Record<DestinationKind, string> = {
+  directory: "NAS directory",
+  s3: "S3-compatible storage",
+};
+
 /** How often the schedule is asked about while a backup is being written. Tests shorten it. */
 export const schedulePoll = { everyMs: 2_000 };
 
@@ -94,7 +101,12 @@ const failures: Record<string, string> = {
   "no-passphrase": "No passphrase is stored. Save the schedule with one.",
   "write-failed": "Writing the file failed, as on a full disk or a share that went away.",
   "export-failed": "Reading the backup from the database failed.",
-  "not-responding": "The backup directory did not answer in time. The NAS may be unreachable.",
+  "not-responding": "The destination did not answer in time. The NAS or the S3 endpoint may be down.",
+  "no-credentials": "No S3 secret key is stored. Save the schedule with one.",
+  "auth-failed": "The bucket refused the credentials. Check the access key, the secret key and the key's policy.",
+  "bucket-missing": "The bucket does not exist. Octopushy never creates it.",
+  unreachable: "The S3 endpoint could not be reached, or TLS failed. The detail says which.",
+  "upload-failed": "Sending the backup to the bucket failed.",
   unexpected: "An unexpected error stopped the backup. The server's log has the details.",
 };
 
@@ -109,6 +121,43 @@ export const destinationStates: Record<string, { label: string; tone: "success" 
   "not-writable": { label: "Not writable", tone: "danger" },
   error: { label: "Not answering", tone: "warning" },
 };
+
+/** The host and port of an endpoint URL, or the text itself when it is not one. */
+export function endpointHost(endpoint: string): string {
+  try {
+    return new URL(endpoint).host || endpoint;
+  } catch {
+    return endpoint;
+  }
+}
+
+/** What is wrong with an S3 endpoint as typed, before asking the server; null when it looks right. */
+export function endpointProblem(endpoint: string): string | null {
+  const text = endpoint.trim();
+  if (!text) return "Give the S3 endpoint, such as https://s3.example.com.";
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return "The endpoint must be an http or https URL, such as https://s3.example.com.";
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return "The endpoint must be an http or https URL, such as https://s3.example.com.";
+  return null;
+}
+
+/** Whether an endpoint as typed is plain http. */
+export function isPlainHttp(endpoint: string): boolean {
+  return /^http:\/\//i.test(endpoint.trim());
+}
+
+/** What is wrong with a certificate pin as typed; null when it is empty or 64 hex digits, colons allowed. */
+export function pinProblem(pin: string, endpoint: string): string | null {
+  const text = pin.trim();
+  if (!text) return null;
+  if (!/^[0-9a-f]{64}$/i.test(text.replace(/:/g, ""))) return "The certificate's SHA-256 is 64 hex digits, with or without colons between pairs.";
+  if (isPlainHttp(endpoint)) return "A certificate pin needs an https endpoint.";
+  return null;
+}
 
 /** What went wrong saving the schedule. A 400 is the server's own words: they say which setting it refused. */
 export function scheduleFailure(error: unknown): string {

@@ -73,13 +73,25 @@ public sealed class NotificationHub(TimeProvider clock, WebhookSignal? published
         Publish(db, NotificationKinds.BackupFailed,
             $"{(scheduled ? "Scheduled backup failed" : "Backup failed")}: {Backups.BackupScheduleFailures.Describe(code)}", detail, null, null, at);
 
-    /// <summary>Someone saved the backup schedule. The caller saves, together with the schedule.</summary>
-    public static void BackupScheduleChanged(OctopushyDb db, string by, BackupSchedule schedule, bool passphraseChanged, DateTimeOffset at) =>
+    /// <summary>
+    /// Someone saved the backup schedule. Says where its backups go when that changed, and that the passphrase or the bucket's secret
+    /// key changed, never what they are. The caller saves, together with the schedule.
+    /// </summary>
+    public static void BackupScheduleChanged(OctopushyDb db, string by, BackupSchedule schedule, bool passphraseChanged, DateTimeOffset at,
+        bool destinationChanged = false, bool secretKeyChanged = false)
+    {
+        var s3 = schedule.Destination == Backups.BackupDestinationKinds.S3 ? Backups.BackupS3Settings.From(schedule) : null;
+        var keeping = s3 is { DeleteOld: false } ? "leaving old backups to the bucket" : $"keeping {schedule.Keep}";
+        var destination = !destinationChanged ? ""
+            : s3 is not null ? $" The destination changed to {s3.Location} at {s3.Host}."
+            : " The destination changed to the mounted directory.";
         Publish(db, NotificationKinds.BackupScheduleChanged,
             !schedule.Enabled ? $"Scheduled backups turned off by {by}"
             : schedule.IncludeSecrets ? $"Scheduled backups set by {by}, secrets included" : $"Scheduled backups set by {by}, without secrets",
-            $"\"{schedule.Cron}\" in {schedule.Timezone}, keeping {schedule.Keep}." + (passphraseChanged ? " The passphrase was changed." : ""),
+            $"\"{schedule.Cron}\" in {schedule.Timezone}, {keeping}." + destination + (passphraseChanged ? " The passphrase was changed." : "")
+                + (secretKeyChanged ? " The S3 secret key was changed." : ""),
             null, null, at);
+    }
 
     /// <summary>An uptime check that answered up now answers down, or the other way round. The caller saves.</summary>
     public static async Task CheckTurnedAsync(OctopushyDb db, UptimeTarget target, bool up, string? detail, DateTimeOffset at, CancellationToken ct)
