@@ -52,6 +52,7 @@ builder.Services.AddSingleton<KeyEncryptionKey>();
 builder.Services.AddSingleton<Envelope>();
 builder.Services.AddScoped<VariableStore>();
 builder.Services.AddScoped<TofuStateStore>();
+builder.Services.AddScoped<Octopushy.Server.Backups.SystemBackups>();
 builder.Services.AddSingleton<GitCli>();
 builder.Services.AddSingleton<RepositoryMirror>();
 builder.Services.AddSingleton<GitNetworkGate>();
@@ -153,6 +154,10 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy(AccountEndpoints.LoginRateLimit, context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+    // Its own policy, so failed restores never use up an address's sign-in attempts. Each wrong passphrase costs a key derivation.
+    options.AddPolicy(Octopushy.Server.Backups.BackupEndpoints.RestoreRateLimit, context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(15) }));
     // One operator, so one partition: six test events a minute.
     options.AddPolicy(Octopushy.Server.Notifications.WebhookEndpoints.TestRateLimit, _ => RateLimitPartition.GetFixedWindowLimiter(
         "webhook-test", _ => new FixedWindowRateLimiterOptions { PermitLimit = 6, Window = TimeSpan.FromMinutes(1) }));
@@ -230,6 +235,12 @@ if (args is ["migrate", ..])
     }
 
     await StopAsync(refused);
+    return;
+}
+
+if (args is ["backup" or "restore", ..])
+{
+    await StopAsync(!await Octopushy.Server.Backups.BackupCommands.RunAsync(app, args, settings));
     return;
 }
 
@@ -331,6 +342,7 @@ app.MapGet("/api/health", async (OctopushyDb db, EngineHealth health, Cancellati
 }).ExcludeFromDescription();
 app.MapAccount();
 app.MapOperatorTokens();
+Octopushy.Server.Backups.BackupEndpoints.MapBackups(app);
 app.MapApi();
 
 app.MapGrpcService<EnrollmentService>();

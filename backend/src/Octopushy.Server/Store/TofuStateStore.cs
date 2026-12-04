@@ -297,7 +297,8 @@ public sealed class TofuStateStore(OctopushyDb db, Envelope envelope, TimeProvid
         }
     }
 
-    private static string Context(TofuStateVersion version) => $"tofu-state\0{version.ResourceId}\0{version.Id}";
+    /// <summary>What a version is sealed to; a backup seals a restored state to the same.</summary>
+    internal static string Context(TofuStateVersion version) => $"tofu-state\0{version.ResourceId}\0{version.Id}";
 
     private async Task<TofuStateVersion?> HeadAsync(TofuState? state, CancellationToken cancellationToken) =>
         state is null || state.HeadVersion == 0 ? null

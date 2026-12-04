@@ -71,6 +71,15 @@ public sealed class OctopushyOptions
     public NotificationOptions Notifications { get; set; } = new();
 
     public AgentUpdateOptions AgentUpdates { get; set; } = new();
+
+    public BackupOptions Backups { get; set; } = new();
+}
+
+/// <summary>Backups and restores of the installation. See docs/backups.md.</summary>
+public sealed class BackupOptions
+{
+    /// <summary>The largest backup file the setup page accepts for a restore. The server's <c>restore</c> command has no limit.</summary>
+    public long MaxRestoreBytes { get; set; } = 512L * 1024 * 1024;
 }
 
 /// <summary>Agent updates from the Agents page. See docs/worker-routing.md.</summary>

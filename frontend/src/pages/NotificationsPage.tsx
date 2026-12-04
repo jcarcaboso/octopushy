@@ -15,6 +15,7 @@ const groups: { value: KindGroup | null; label: string }[] = [
   { value: "runs", label: "Runs" },
   { value: "uptime", label: "Uptime" },
   { value: "agents", label: "Agents" },
+  { value: "system", label: "System" },
 ];
 
 const noKinds: readonly string[] = [];

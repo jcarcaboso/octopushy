@@ -18,6 +18,8 @@ The bell needs no setup.
 | `agent-offline` | an enabled agent has been away for five minutes | the Agents page |
 | `agent-online` | an agent told offline is connected again | the Agents page |
 | `agent-update-failed` | an agent's [update](worker-routing.md) failed | the Agents page |
+| `backup-created` | someone took a [backup](backups.md), or the `backup` command wrote one; the title says who, and whether secrets are in it | nothing |
+| `system-restored` | the installation was restored from a backup; the first notification after a restore | nothing |
 
 A run that succeeds is not told, and neither is one whose plan its policy approves by itself. A run is told each time
 it starts waiting, so one that is blocked while it waits, say because its installation must be trusted again, is told
@@ -35,6 +37,10 @@ the notification.
 
 A run's notification names its operation and its resource, such as "Provision run failed" for `home/pve01/media`. It
 never carries what the tool printed. That is on the run's page.
+
+A backup's notification names who took it, `cli` for the server's `backup` command, and whether secrets are in it, such
+as "Backup taken by ops, secrets included". The restore's names when the backup was taken and says what to check next:
+OpenTofu state is as of the backup, and the agents are paused.
 
 ## In the app
 
@@ -59,7 +65,8 @@ The page asks for notifications every ten seconds.
 exists exactly when the uptime answer, the run's status, or the agent's state was stored. The hub sees a run turn through a
 save interceptor, so it covers every place that fails a run and writes no run itself. An agent's notifications are added
 by the code that saves its state: the presence check, which writes only the agent's `offline_notified_at`, and the
-update that fails.
+update that fails. A backup's is saved before the backup is written, so one that fails half way is told too, and a
+restore's in the restore's own transaction.
 
 `GET /api/notifications` returns a page of notifications, newest first: with no parameters, the latest fifty. `limit`
 sets how many, from 1 to 200. `before` and `after` keep ids below or above one. `kind`, repeated for more than one, keeps
@@ -73,7 +80,8 @@ never make a run's save fail. Its link is dropped once the resource is gone.
 ## The webhook
 
 Set it at `/notifications/webhook`, which the Notifications page links to: a URL, and the kinds to send. By default those are `run-approval`,
-`run-failed`, `run-uncertain`, `agent-offline`, `agent-online` and `agent-update-failed`. The uptime kinds are left
+`run-failed`, `run-uncertain`, `agent-offline`, `agent-online`, `agent-update-failed`, `backup-created` and
+`system-restored`: a backup carries every secret, so taking one is worth hearing about. The uptime kinds are left
 out, because a check that flaps would post every minute; tick them to have them too. **Send a test event** posts a
 `test` event to the URL at once, past the queue, and says what the receiver answered. It may be pressed six times a
 minute.

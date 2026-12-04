@@ -5,6 +5,109 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/setup/restore": {
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "description": "Restores a backup into an installation without an account. The setup code goes in the X-Octopushy-Setup-Code header. The body is multipart/form-data with the field passphrase first and then the part file, in that order. Answers 404 once an account exists. The server stops once it answered; see docs/backups.md.",
+        "operationId": "restoreBackup",
+        "parameters": [
+          {
+            "name": "X-Octopushy-Setup-Code",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreSummaryDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/state": {
       "get": {
         "tags": [
@@ -343,6 +446,125 @@
         "responses": {
           "204": {
             "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/system/backup": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "operationId": "getBackupSummary",
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSummaryDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "description": "Downloads an encrypted backup. Needs the signed-in user's password; operator tokens cannot take one. See docs/backups.md.",
+        "operationId": "createBackup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stream"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -6781,6 +7003,55 @@
           }
         }
       },
+      "BackupRequest": {
+        "required": [
+          "password",
+          "passphrase"
+        ],
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string"
+          },
+          "passphrase": {
+            "type": "string"
+          },
+          "includeSecrets": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "BackupSummaryDto": {
+        "required": [
+          "secretEntries",
+          "systemKeys",
+          "agents",
+          "unsettledRuns"
+        ],
+        "type": "object",
+        "properties": {
+          "secretEntries": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "systemKeys": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "agents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unsettledRuns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnsettledRun"
+            }
+          }
+        }
+      },
       "BindingDto": {
         "required": [
           "installation",
@@ -8897,6 +9168,10 @@
           }
         }
       },
+      "IFormFile": {
+        "type": "string",
+        "format": "binary"
+      },
       "IconNamesDto": {
         "required": [
           "names"
@@ -10576,6 +10851,67 @@
           }
         }
       },
+      "RestoreSummaryDto": {
+        "required": [
+          "createdAt",
+          "appVersion",
+          "createdBy",
+          "includesSecrets",
+          "omittedKeys",
+          "counts",
+          "unsettledRuns"
+        ],
+        "type": "object",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "appVersion": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "includesSecrets": {
+            "type": "boolean"
+          },
+          "omittedKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "unsettledRuns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnsettledRun"
+            }
+          }
+        }
+      },
+      "RestoreUpload": {
+        "required": [
+          "passphrase",
+          "file"
+        ],
+        "type": "object",
+        "properties": {
+          "passphrase": {
+            "type": "string"
+          },
+          "file": {
+            "$ref": "#/components/schemas/IFormFile"
+          }
+        }
+      },
       "RevealedVariableDto": {
         "required": [
           "key",
@@ -12170,6 +12506,38 @@
           }
         }
       },
+      "UnsettledRun": {
+        "required": [
+          "id",
+          "number",
+          "status",
+          "operation",
+          "resource"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "resource": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "UptimeCheckDto": {
         "required": [
           "key",
@@ -13388,6 +13756,9 @@
     }
   },
   "tags": [
+    {
+      "name": "System"
+    },
     {
       "name": "Account"
     },

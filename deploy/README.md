@@ -48,6 +48,9 @@ podman compose up -d                      # or: docker compose up -d
 
 ## What to keep safe
 
+- A [backup](../docs/backups.md) from the web interface or `octopushy-server backup`: the state that cannot be rebuilt,
+  encrypted with a passphrase you choose. It restores into a new installation with any KEK, so it does not need the
+  key below. Keep the passphrase apart from the file. It holds no run history, logs or artifacts.
 - `secrets/kek`: without it, the values in the variable store, including the agent CA's
   key, and the guests' OpenTofu state cannot be read. Keep a copy apart from any database backup **and** from any copy
   of the `data` volume. Anyone holding the key plus the database can decrypt every stored

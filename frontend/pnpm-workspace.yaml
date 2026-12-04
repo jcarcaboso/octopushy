@@ -1,6 +1,6 @@
 overrides:
-  # monaco-editor 0.57.0 pins dompurify 3.4.15, which has known advisories.
-  monaco-editor>dompurify: 3.4.17
+  # monaco-editor 0.57.0 pins dompurify 3.4.15, which has known advisories. GHSA-hrxw-jjj6-2g2j is fixed only in 3.5.0.
+  monaco-editor>dompurify: 3.5.0
   # GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4 and GHSA-hqmv-qgp3-jx75:
   # all fixed by 11.0.8.
   minimatch@<11.0.8: ^11.0.8

@@ -50,6 +50,17 @@ public sealed class NotificationHub(TimeProvider clock, WebhookSignal? published
     public static void AgentUpdateFailed(OctopushyDb db, AgentRecord agent, DateTimeOffset at) =>
         Publish(db, NotificationKinds.AgentUpdateFailed, $"Update of agent {agent.Name} failed", null, null, null, at, agent.Id);
 
+    /// <summary>A backup was taken. The caller saves, before the backup is written: a backup that fails half way is still told.</summary>
+    public static void BackupCreated(OctopushyDb db, string by, bool includesSecrets, DateTimeOffset at) =>
+        Publish(db, NotificationKinds.BackupCreated, includesSecrets ? $"Backup taken by {by}, secrets included" : $"Backup taken by {by}, without secrets",
+            null, null, null, at);
+
+    /// <summary>The installation was restored from a backup. The caller saves, in the restore's transaction.</summary>
+    public static void SystemRestored(OctopushyDb db, DateTimeOffset backupTakenAt, DateTimeOffset at) =>
+        Publish(db, NotificationKinds.SystemRestored, $"Restored from the backup of {backupTakenAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC",
+            "OpenTofu state is as of the backup and may be older than the machines. Agents are paused: review the guests before resuming them and approving plans.",
+            null, null, at);
+
     /// <summary>An uptime check that answered up now answers down, or the other way round. The caller saves.</summary>
     public static async Task CheckTurnedAsync(OctopushyDb db, UptimeTarget target, bool up, string? detail, DateTimeOffset at, CancellationToken ct)
     {
