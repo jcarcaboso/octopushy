@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockApi, renderAt } from "../test/utils";
@@ -18,6 +18,11 @@ describe("shell", () => {
 
     expect(await screen.findByRole("link", { name: "Repository Last fetch failed" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Services" })).toHaveAttribute("href", "/services");
+    // Tokens and backups live under Settings, last in the Access group where CLI access was.
+    const access = screen.getByRole("group", { name: "Access" });
+    expect(within(access).getAllByRole("link").map((link) => link.textContent?.trim())).toEqual(["Agents", "Settings"]);
+    expect(within(access).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+    expect(screen.queryByRole("link", { name: "CLI access" })).not.toBeInTheDocument();
     expect(screen.queryByRole("banner")).not.toBeInTheDocument();
     const account = await screen.findByRole("button", { name: "ops" });
     expect(screen.getByText("Sign out")).not.toBeVisible();

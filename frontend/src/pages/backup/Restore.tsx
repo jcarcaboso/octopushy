@@ -9,7 +9,7 @@ import { KeyValue } from "../../components/KeyValue";
 import { Spinner } from "../../components/States";
 import { restartPoll, restoreFailure } from "../../lib/backup";
 import { formatAbsolute } from "../../lib/time";
-import { UnsettledRuns } from "./BackupCard";
+import { UnsettledRuns } from "./UnsettledRuns";
 
 export type RestoreSummary = components["schemas"]["RestoreSummaryDto"];
 

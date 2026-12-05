@@ -1,15 +1,22 @@
 # Operator CLI access
 
-The `octopushy operator` commands use a named operator grant. They do not use a
+The `octopushy operator` commands use a named operator token. They do not use a
 agent certificate, enrollment token or Proxmox token.
-The controller keeps only a SHA-256 hash of the grant secret.
+The controller keeps only a SHA-256 hash of the token secret.
 
 ## Authorize once
 
-Sign into the normal console, open **CLI access**, choose a name and expiry, and
-explicitly authorize the grant. Its secret is displayed once. A grant has the
-account's API authority, including explicit plan approvals. Keep it as private
-as the account password.
+Sign into the normal console and open **Settings**, which shows the **Tokens**
+tab (`/settings`; the old `/operator-access` address leads there too). Choose
+**New token**, give it a name and an expiry of 30, 90 or 365 days, and
+explicitly authorize it. Its secret is displayed once, with a copy button and the
+login command, until you choose **I saved it**. A token has the account's API
+authority, including explicit plan approvals. Keep it as private as the account
+password.
+
+The tab lists every token with its state: **Active**, **Expires soon** when under
+seven days are left, **Expired** or **Revoked**, and a bar for the share of its
+life still ahead. **Revoke** asks for confirmation first.
 
 Provide the secret through protected stdin, not an argument, shell history,
 chat message or environment variable:
@@ -18,7 +25,7 @@ chat message or environment variable:
 octopushy operator login \
   --server https://your-controller \
   --ca-file /path/to/controller-public-ca.pem \
-  --token-stdin < /path/to/private-one-time-grant-file
+  --token-stdin < /path/to/private-one-time-token-file
 octopushy operator whoami
 ```
 
@@ -28,7 +35,7 @@ out `--ca-file`:
 ```sh
 octopushy operator login \
   --server http://10.1.0.50:8081 \
-  --token-stdin < /path/to/private-one-time-grant-file
+  --token-stdin < /path/to/private-one-time-token-file
 ```
 
 Remove the one-time handoff file after successful login. For an assistant,
@@ -50,9 +57,9 @@ This is accepted for a homelab on a network you control, where the web interface
 already has no TLS proxy in front of it. Use HTTPS on any network you do not
 trust, and choose the shortest expiry that works over HTTP.
 
-No server setting is needed: the controller accepts operator grants on either
-scheme, and a grant works on both. The checks are the same: format, hash,
-revocation, expiry, and only a console session can create or manage grants. The
+No server setting is needed: the controller accepts operator tokens on either
+scheme, and a token works on both. The checks are the same: format, hash,
+revocation, expiry, and only a console session can create or manage tokens. The
 CLI prints one warning on stderr per command when the origin is `http://`, and
 never prints the token. Its JSON output on stdout is unaffected.
 
@@ -77,7 +84,7 @@ falls back to plain HTTP.
 A console session expires after 12 hours unused, and ends 7 days after signing in
 however often it is used (`Octopushy:Sessions:AbsoluteLifetimeDays`). Signing out
 ends the account's session in every browser, not only the current one. Operator
-grants are separate credentials: signing out and the session lifetime do not
+tokens are separate credentials: signing out and the session lifetime do not
 affect them.
 
 ## Use the existing API
@@ -95,20 +102,20 @@ printf '%s\n' '{"draining":true}' |
   octopushy operator request /api/agents/AGENT_UUID --method PATCH --json-stdin
 ```
 
-Creating a grant does not trust an installation or approve any run.
+Creating a token does not trust an installation or approve any run.
 Mutations still pass through the existing authenticated APIs, trust checks and
-saved-plan approval. Requests record the account and named grant as the actor.
+saved-plan approval. Requests record the account and named token as the actor.
 Do not automate approvals without reviewing their exact target and fingerprints.
 
-Only a console session can create, list or revoke other grants. A CLI grant
-cannot mint replacement grants. Expiry and revocation are checked on each
+Only a console session can create, list or revoke other tokens. A CLI token
+cannot mint replacement tokens. Expiry and revocation are checked on each
 authenticated request. Revocation does not cancel work already dispatched.
 
 ```sh
 octopushy operator logout
 ```
 
-Logout revokes the server grant before deleting its local copy. If the grant
+Logout revokes the server token before deleting its local copy. If the token
 has already expired or been revoked, logout removes the unusable local copy.
 Use the console to revoke lost credentials. `login --replace` explicitly
-replaces the local file but does not revoke a displaced server grant.
+replaces the local file but does not revoke a displaced server token.

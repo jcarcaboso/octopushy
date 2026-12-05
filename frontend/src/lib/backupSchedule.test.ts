@@ -3,7 +3,12 @@ import { ApiError } from "../api/client";
 import type { BackupSchedule } from "../api/types";
 import { backupFailure } from "./backup";
 import {
+  browserTimeZone,
   describeSchedule,
+  placeInUse,
+  s3Form,
+  s3Update,
+  scheduleBody,
   endpointHost,
   endpointProblem,
   failureIsLatest,
@@ -134,5 +139,46 @@ describe("S3 settings as typed", () => {
   it("names the endpoint by its host", () => {
     expect(endpointHost("https://minio.home.arpa:9000")).toBe("minio.home.arpa:9000");
     expect(endpointHost("not a url")).toBe("not a url");
+  });
+});
+
+describe("the body of a save", () => {
+  const saved = {
+    ...schedule({ timezone: "Europe/Madrid", includeSecrets: false, keep: 9, destinationKind: "s3" }, null),
+    s3: { endpoint: "https://minio:9000", region: "us-east-1", bucket: "b", prefix: "p/", pathStyle: true, accessKeyId: "k", secretKeySet: true, certificateSha256: null, deleteOld: false, insecure: false },
+  } as BackupSchedule;
+
+  it("sends every field as the server last reported it, with the password, and only the part that changed", () => {
+    expect(scheduleBody(saved, "pw", { destinationKind: "directory" })).toEqual({
+      enabled: true,
+      schedule: "0 3 * * *",
+      timezone: "Europe/Madrid",
+      includeSecrets: false,
+      keep: 9,
+      destinationKind: "directory",
+      password: "pw",
+    });
+    expect(scheduleBody(saved, "pw", { keep: 30, enabled: false })).toMatchObject({ keep: 30, enabled: false, destinationKind: "s3" });
+  });
+
+  it("sends a passphrase only when one was typed, and the bucket only when it is being saved", () => {
+    expect(scheduleBody(saved, "pw", { passphrase: "" })).not.toHaveProperty("passphrase");
+    expect(scheduleBody(saved, "pw", { passphrase: "a long passphrase" })).toMatchObject({ passphrase: "a long passphrase" });
+    expect(scheduleBody(saved, "pw", {})).not.toHaveProperty("s3");
+    const s3 = s3Update(s3Form(saved.s3), "");
+    expect(s3).toEqual({ endpoint: "https://minio:9000", region: "us-east-1", bucket: "b", prefix: "p/", pathStyle: true, accessKeyId: "k", secretKey: null, certificateSha256: null, deleteOld: false });
+    expect(scheduleBody(saved, "pw", { s3 })).toMatchObject({ s3, destinationKind: "s3" });
+  });
+
+  it("sends this browser's zone, not UTC, while the schedule was never saved", () => {
+    const fresh = { ...saved, timezone: "UTC", changedAt: null } as BackupSchedule;
+    expect(scheduleBody(fresh, "pw", {}).timezone).toBe(browserTimeZone());
+    expect(scheduleBody(fresh, "pw", { timezone: "Asia/Tokyo" }).timezone).toBe("Asia/Tokyo");
+  });
+
+  it("names a place in use only once the schedule was saved", () => {
+    expect(placeInUse(saved)).toBe("s3");
+    expect(placeInUse({ ...saved, destinationKind: "directory" })).toBe("directory");
+    expect(placeInUse({ ...saved, changedAt: null })).toBeNull();
   });
 });
