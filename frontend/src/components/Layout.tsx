@@ -1,4 +1,4 @@
-import { Bell, Bot, ChevronsUpDown, CirclePlay, FilePen, GitBranch, Globe, KeyRound, LayoutDashboard, LogOut, Rocket, Server, User } from "lucide-react";
+import { Bell, Bot, ChevronsUpDown, CirclePlay, FilePen, GitBranch, Globe, KeyRound, LayoutDashboard, LogOut, Rocket, Server, Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router";
 import { useAuthState, useLogout, useRepository } from "../api/queries";
@@ -32,7 +32,7 @@ const groups = [
     label: "Access",
     items: [
       { to: "/agents", label: "Agents", icon: Bot },
-      { to: "/operator-access", label: "CLI access", icon: User },
+      { to: "/settings", label: "Settings", icon: Settings },
     ],
   },
 ];

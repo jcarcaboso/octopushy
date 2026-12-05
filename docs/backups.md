@@ -79,7 +79,9 @@ A backup is encrypted either way. OpenTofu state, password hashes and plain vari
 
 ## Taking a backup
 
-**From the web interface**, choose a passphrase of at least 12 characters and type your password. The download is
+**From the web interface**, open **Settings**, the Backup tab (`/settings?tab=backup`), and pick **This computer** under
+Where backups go. Choose a passphrase of at least 12 characters, choose **Download backup** and type your password when
+asked. The download is
 `octopushy-<UTC date and time>.opyb`. Keep the passphrase apart from the file: nobody can open the file without it,
 Octopushy included.
 
@@ -107,13 +109,17 @@ on while it is written. A run that is not settled is listed in the manifest's `u
 ## Scheduled backups
 
 Octopushy can take a backup by itself, on a schedule, and write it to a directory, such as a share on a NAS, or to a
-bucket of an S3-compatible object store, so a lost disk or host does not take the backups with it. Set it up in the web
-interface. A scheduled backup is the same file as a download, encrypted the same way, and restores the same way.
+bucket of an S3-compatible object store, so a lost disk or host does not take the backups with it. Set it up on the
+Backup tab of **Settings** (`/settings?tab=backup`): **The plan** at the top holds what is the same wherever backups go
+(when, how many are kept, the passphrase, secrets), and **Where backups go** below lists the S3 bucket, the NAS directory
+and this computer. A scheduled backup is the same file as a download, encrypted the same way, and restores the same way.
 
 ### Where they go
 
 The schedule has one destination at a time, `destinationKind` in the API: `directory`, the default, or `s3`. The S3
-settings are kept while the directory is used, so switching back and forth needs no typing.
+settings are kept while the directory is used, so switching back and forth needs no typing. In the web interface the
+place in use is marked **In use**, and the other one has **Send scheduled backups here**. A bucket can be saved with
+**Save only**, without sending backups there yet.
 
 ### To a directory
 
@@ -148,7 +154,7 @@ The schedule's page shows how the destination answers each time it opens:
 
 Any store that speaks the S3 API works: MinIO, Garage, Ceph, or a cloud provider. The server reaches it itself, so the
 Proxmox host has nothing to mount. Why, and what was weighed, is in
-[ADR 0013](adr/0013-scheduled-backups-to-s3-compatible-storage.md). Set it with the schedule:
+[ADR 0013](adr/0013-scheduled-backups-to-s3-compatible-storage.md). Set it under **S3 bucket** on the Backup tab:
 
 | Setting | What |
 | --- | --- |
@@ -165,7 +171,7 @@ The secret key is kept in the variable store as the secret `system/backups/s3-se
 endpoint returns it; the page says only whether one is set. Leave it out when saving to keep the stored one. Saving any
 setting asks for your password again, and `backup-schedule-changed` says when the destination changed, never the key.
 
-An `http` endpoint is allowed, for a store on the LAN. The API says so as `insecure`, and the page should warn: a backup
+An `http` endpoint is allowed, for a store on the LAN. The API says so as `insecure`, and the page warns: a backup
 is encrypted either way, but anyone on the path sees which keys are written and listed, and can replay a request for the
 few minutes its signature is valid. The secret key itself never crosses the network.
 

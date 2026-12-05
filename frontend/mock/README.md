@@ -50,14 +50,15 @@ The [webhook](http://127.0.0.1:5176/notifications/webhook) page shows a webhook 
 try failed with a 503. Saving a URL shows a made-up signing secret once. A test event is delivered, unless the URL's host
 has `down` in it.
 
-Backups: the [CLI access](http://127.0.0.1:5176/operator-access#backup) page's Backup card counts 14 secret entries, 9
-`system/` keys and 4 agents, and lists the runs not settled. Any password but `wrong` downloads a small fake `.opyb` file.
+Backups: the [Backup tab of Settings](http://127.0.0.1:5176/settings?tab=backup). Its **This computer** place counts 14
+secret entries, 9 `system/` keys and 4 agents, and lists the runs not settled. Any password but `wrong` downloads a small
+fake `.opyb` file.
 Start with `MOCK_SETUP=1 just mock` to see the [setup page](http://127.0.0.1:5176/setup) of a new installation. Restoring
 needs any setup code (sent in the `X-Octopushy-Setup-Code` header) and a file named `*.opyb`, and answers 404 once setup is done; the passphrase `wrong` is refused, and one containing `nosecrets` answers
 as a backup without secrets. After a restore the server does not answer for 4 seconds, as if it started again.
-The Scheduled backups card shows a daily schedule writing to an available NAS share, six files of this installation,
+The plan is a daily schedule writing to an available NAS directory (in use), with six files of this installation,
 three other backup files and a failure three days ago that a later success settled. Back up now writes a new file after 5
-seconds. Saving needs any password but `wrong`; a cron whose minute field is not a single number is refused as more than
+seconds. Every save asks for a password: any but `wrong` is taken, `wrong` shows the 403 in the prompt; a cron whose minute field is not a single number is refused as more than
 once an hour. `MOCK_BACKUP_DESTINATION=missing just mock` starts with the share not mounted: two failures in a row, a last
 success three days ago and no files. `MOCK_BACKUP_DESTINATION=s3` starts on an S3 bucket that answers, `s3-auth-failed` on
 one that refuses its access key, with two failures in a row, and `s3-http` on a bucket over plain http whose last run could

@@ -45,7 +45,7 @@ Upgrading from 0.13.0: no migration. No agent contract or Ansible image change: 
 
 New in 0.13.0:
 
-- **Back up and restore the system**, from #233: **Download backup** on the CLI access page writes an encrypted
+- **Back up and restore the system**, from #233: **Download backup** on the Backup tab of Settings writes an encrypted
   `.opyb` file of everything that cannot be rebuilt: the variable store, OpenTofu state, guest and installation keys,
   agents and their CA, operators and settings. Secrets are included unless turned off, and the file is always encrypted
   with a passphrase chosen at download. A backup restores only into a new installation, from the setup page with the

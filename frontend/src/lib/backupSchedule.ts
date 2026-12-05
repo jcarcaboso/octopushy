@@ -1,7 +1,10 @@
 import { ApiError, errorMessage } from "../api/client";
+import type { components } from "../api/schema";
 import type { BackupLastRun, BackupSchedule } from "../api/types";
 
 export type { BackupSchedule };
+export type ScheduleUpdate = components["schemas"]["BackupScheduleUpdate"];
+export type S3Update = components["schemas"]["BackupS3Update"];
 
 /** Where scheduled backups go: the mounted directory, or an S3-compatible bucket. */
 export type DestinationKind = "directory" | "s3";
@@ -122,6 +125,12 @@ export const destinationStates: Record<string, { label: string; tone: "success" 
   error: { label: "Not answering", tone: "warning" },
 };
 
+/** How the destination answered, with a tone; an unknown state as a warning. */
+export function destinationState(schedule: BackupSchedule): { label: string; tone: "success" | "warning" | "danger" } {
+  const state = schedule.destination.state;
+  return destinationStates[state] ?? { label: state, tone: "warning" };
+}
+
 /** The host and port of an endpoint URL, or the text itself when it is not one. */
 export function endpointHost(endpoint: string): string {
   try {
@@ -200,4 +209,107 @@ export function browserTimeZone(): string {
 export function timeZones(): string[] {
   const known = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
   return known.includes("UTC") ? known : ["UTC", ...known];
+}
+
+/** Whether old backups are left to the bucket's lifecycle rules, so the number to keep has no effect. */
+export function keepIgnored(schedule: BackupSchedule): boolean {
+  return schedule.destinationKind === "s3" && !schedule.s3.deleteOld;
+}
+
+/** Whether a bucket is saved: the server keeps none until one is given. */
+export function bucketSaved(schedule: BackupSchedule): boolean {
+  return Boolean(schedule.s3.bucket);
+}
+
+/**
+ * The place scheduled backups go, once the schedule was saved at least once; null before that, when neither place has been
+ * chosen yet.
+ */
+export function placeInUse(schedule: BackupSchedule): DestinationKind | null {
+  if (!schedule.changedAt) return null;
+  return schedule.destinationKind === "s3" ? "s3" : "directory";
+}
+
+/** The time zone to save: the one stored, or this browser's before anything was saved, so a first save does not pin UTC. */
+export function zoneToSave(schedule: BackupSchedule): string {
+  return schedule.changedAt ? schedule.timezone : browserTimeZone();
+}
+
+/** What one saver changes. Everything it leaves out is sent as the server last reported it. */
+export interface ScheduleChange {
+  enabled?: boolean;
+  schedule?: string;
+  timezone?: string;
+  includeSecrets?: boolean;
+  keep?: number;
+  /** A new passphrase; empty or left out keeps the stored one. */
+  passphrase?: string;
+  destinationKind?: DestinationKind;
+  /** The bucket's settings, given only when they are being saved. */
+  s3?: S3Update;
+}
+
+/**
+ * The body of the one PUT that saves the schedule. The server needs every field, so each saver (the plan, the bucket,
+ * "Send scheduled backups here") changes its own part and sends the rest unchanged.
+ */
+export function scheduleBody(current: BackupSchedule, password: string, change: ScheduleChange): ScheduleUpdate {
+  const { passphrase, s3, ...rest } = change;
+  return {
+    enabled: current.enabled,
+    schedule: current.schedule,
+    timezone: zoneToSave(current),
+    includeSecrets: current.includeSecrets,
+    keep: current.keep,
+    destinationKind: current.destinationKind === "s3" ? "s3" : "directory",
+    ...rest,
+    password,
+    ...(passphrase ? { passphrase } : {}),
+    ...(s3 ? { s3 } : {}),
+  };
+}
+
+/** The S3 settings as the form holds them: text where the API has null. */
+export interface S3Form {
+  endpoint: string;
+  region: string;
+  bucket: string;
+  prefix: string;
+  pathStyle: boolean;
+  accessKeyId: string;
+  certificateSha256: string;
+  deleteOld: boolean;
+}
+
+export function s3Form(s3: BackupSchedule["s3"]): S3Form {
+  return {
+    endpoint: s3.endpoint ?? "",
+    region: s3.region,
+    bucket: s3.bucket ?? "",
+    prefix: s3.prefix,
+    pathStyle: s3.pathStyle,
+    accessKeyId: s3.accessKeyId ?? "",
+    certificateSha256: s3.certificateSha256 ?? "",
+    deleteOld: s3.deleteOld,
+  };
+}
+
+/** The S3 settings to send. Given, they replace all of them; an empty secret key keeps the stored one. */
+export function s3Update(form: S3Form, secretKey: string): S3Update {
+  return {
+    endpoint: form.endpoint.trim(),
+    region: form.region.trim() || null,
+    bucket: form.bucket.trim(),
+    prefix: form.prefix.trim(),
+    pathStyle: form.pathStyle,
+    accessKeyId: form.accessKeyId.trim(),
+    secretKey: secretKey || null,
+    certificateSha256: form.certificateSha256.trim() || null,
+    deleteOld: form.deleteOld,
+  };
+}
+
+/** Whether a password prompt should stay open on this error: a wrong password, or too many attempts. */
+export function passwordRefused(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 403 || error.status === 429);
 }

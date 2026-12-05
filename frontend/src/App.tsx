@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { BrowserRouter, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { setUnauthorizedHandler } from "./api/client";
 import { createQueryClient } from "./api/queryClient";
 import { keys, signedOut } from "./api/queries";
@@ -20,7 +20,7 @@ import { RunPage } from "./pages/RunPage";
 import { RunsPage } from "./pages/RunsPage";
 import { SetupPage } from "./pages/SetupPage";
 import { VariablesPage } from "./pages/VariablesPage";
-import { OperatorAccessPage } from "./pages/OperatorAccessPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { WebhookPage } from "./pages/WebhookPage";
 import { EditorPage } from "./pages/EditorPage";
@@ -57,7 +57,9 @@ export function AppRoutes() {
         <Route path="runs" element={<RunsPage />} />
         <Route path="runs/:id" element={<RunPage />} />
         <Route path="agents" element={<AgentsPage />} />
-        <Route path="operator-access" element={<OperatorAccessPage />} />
+        <Route path="settings" element={<SettingsPage />} />
+        {/* The page tokens lived on before Settings; old bookmarks and links still land. */}
+        <Route path="operator-access" element={<Navigate to="/settings" replace />} />
         <Route path="variables" element={<VariablesPage />} />
         <Route path="repository" element={<RepositoryPage />} />
         <Route path="editor" element={<EditorPage />} />
