@@ -7,7 +7,7 @@ The vocabulary is in [CONTEXT.md](CONTEXT.md).
 
 ## Status
 
-Milestone 1 has shipped, up to release 0.13.0:
+Milestone 1 has shipped, up to release 0.13.1:
 
 - Definitions as [versioned workflows](docs/workflows.md): a guest or service names `<workflow>@<major>`
   or `@<major>.<minor>`, resolved from the release tags of a
@@ -34,6 +34,14 @@ Milestone 1 has shipped, up to release 0.13.0:
 - Proxmox installations observed through their API, next to what Git declares. An
   installation can be [observed only](docs/safety-boundary.md), and no plan may change,
   remove or import a machine that is not its run's own.
+
+New in 0.13.1:
+
+- **Faster test suite**, from #237: tests covered exactly by the approval characterization pins are gone, and tests that
+  never touch the database run without PostgreSQL. The engine's dispatch window (still 200) and the OpenTofu executor's
+  timeout unit can now be lowered by tests. Nothing changes for operators.
+
+Upgrading from 0.13.0: no migration. No agent contract or Ansible image change: agents at 0.13.0 keep working.
 
 New in 0.13.0:
 
