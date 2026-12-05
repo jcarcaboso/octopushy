@@ -161,6 +161,20 @@ describe("the plan", () => {
     expect(screen.getByText(/Last good backup/)).toBeVisible();
   });
 
+  it("still says a backup failed when the schedule is off, as one started with Back up now can", async () => {
+    mockApi({
+      "GET /api/system/backup/schedule": () =>
+        fixture({
+          enabled: false,
+          lastRun: { ...fixture().lastRun, failureAt: hoursAgo(1), failureCode: "write-failed", failureDetail: "ENOSPC", consecutiveFailures: 1 },
+        }),
+    });
+    render();
+    expect(await screen.findByText("The last 1 backup has failed.")).toBeVisible();
+    expect(screen.getByText("ENOSPC")).toBeVisible();
+    expect(screen.queryByText(/Scheduled backups are off/)).not.toBeInTheDocument();
+  });
+
   it("warns when the last success is older than two periods", async () => {
     mockApi({
       "GET /api/system/backup/schedule": () =>

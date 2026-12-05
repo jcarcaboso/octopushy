@@ -136,19 +136,9 @@ export function Plan({ schedule, counts, ask, onSaved }: {
   );
 }
 
-/** One line: off and what to do next; or the last and next backups and where they go; or what went wrong. */
+/** One line: what went wrong, on or off; else off and what to do next; else the last and next backups and where they go. */
 function Status({ schedule }: { schedule: BackupSchedule }) {
   const { lastRun } = schedule;
-  if (!schedule.enabled)
-    return (
-      <div className="backup-plan__status">
-        <Info size={15} aria-hidden="true" />
-        <span>
-          Scheduled backups are off.{" "}
-          {schedule.passphraseSet ? "Edit the plan to turn them on." : "Choose a place below, then set a passphrase here to turn them on."}
-        </span>
-      </div>
-    );
   const where = schedule.destinationKind === "s3" ? "the S3 bucket" : "the NAS directory";
   const lastGood = lastRun.successAt ? (
     <span>
@@ -177,6 +167,16 @@ function Status({ schedule }: { schedule: BackupSchedule }) {
             Failed <RelativeTime value={lastRun.failureAt} />
           </span>
           {lastGood}
+        </span>
+      </div>
+    );
+  if (!schedule.enabled)
+    return (
+      <div className="backup-plan__status">
+        <Info size={15} aria-hidden="true" />
+        <span>
+          Scheduled backups are off.{" "}
+          {schedule.passphraseSet ? "Edit the plan to turn them on." : "Choose a place below, then set a passphrase here to turn them on."}
         </span>
       </div>
     );
