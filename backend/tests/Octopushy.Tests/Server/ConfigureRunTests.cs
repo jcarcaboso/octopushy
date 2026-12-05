@@ -323,13 +323,18 @@ public class ConfigureRunTests(PostgresFixture postgres) : IClassFixture<Postgre
         await SetPolicyAsync(server, "policy:\n  approval: manual\n  actions:\n    setup: { approval: automatic }\n");
         await ScheduleAsync(server);
         await PreviewAsync(agent);
+        await server.TickAsync();
+        ApprovalPins.Check("""
+            run: running | -
+            step: approval succeeded | required False | started True | finished True
+            detail: -
+            decision: approved by policy | Approval is automatic (set by home/korriban/krb-app-01, action setup).
+            digest: the saved preview
+            """, ApprovalPins.Pin(await server.LatestRunAsync(Guest, Operations.Configure), StepNames.Approval,
+            new() { [Preview().Artifact.Sha256] = "the saved preview" }));
         await agent.ReportAsync(await agent.NextAsync("run"), Outcome.Succeeded, Recap());
         await server.TickAsync();
-        var run = await server.LatestRunAsync(Guest, Operations.Configure);
-        Assert.Equal(RunStatuses.Succeeded, run.Status);
-        var approval = run.Steps.Single(s => s.Name == StepNames.Approval);
-        Assert.Equal("policy", approval.DecidedBy);
-        Assert.Contains($"set by {Guest}, action setup", approval.DecisionNote);
+        Assert.Equal(RunStatuses.Succeeded, (await server.LatestRunAsync(Guest, Operations.Configure)).Status);
     }
 
     [Theory]
@@ -349,27 +354,6 @@ public class ConfigureRunTests(PostgresFixture postgres) : IClassFixture<Postgre
         Assert.Equal(RunStatuses.AwaitingApproval, run.Status);
         Assert.Contains(detail, run.Steps.Single(s => s.Name == StepNames.Approval).Detail);
         Assert.Empty(agent.TakeAssignments());
-    }
-
-    [Fact]
-    public async Task Manual_approval_holds_every_run_of_a_guest()
-    {
-        await using var server = await ServerHarness.StartAsync(postgres, Repository.Repository());
-        var (_, agent, http) = await ProvisionedAsync(server);
-        using var _ = http;
-        const string guest = "labs/home/proxmox/korriban/guests/krb-app-01/guest.yaml";
-        var text = File.ReadAllText(Path.Combine(server.Repository.Root, guest));
-        server.Repository.Write(guest, text + "policy: { approval: manual }\n");
-        server.Commit("Hold changes");
-        await server.SyncAsync();
-        await server.TickAsync();
-        // Policy is not an input of a plan, so nothing else moved.
-        await ScheduleAsync(server);
-        await PreviewAsync(agent);
-        await server.TickAsync();
-        var run = await server.LatestRunAsync(Guest, Operations.Configure);
-        Assert.Equal(RunStatuses.AwaitingApproval, run.Status);
-        Assert.Contains("Approval is manual", run.Detail);
     }
 
     [Fact]

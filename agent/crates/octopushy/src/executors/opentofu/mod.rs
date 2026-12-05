@@ -26,7 +26,6 @@ pub mod state;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::time::Duration;
 use tokio::time::Instant;
 
 use octopushy_proto::v1::Artifact;
@@ -184,8 +183,8 @@ fn prepare(cfg: &ExecutorConfig, ctx: &ExecContext) -> Result<Prepared, Failure>
     if !(1..=1440).contains(&minutes) {
         return Err(Failure::msg("timeoutMinutes must be between 1 and 1440"));
     }
-    let deadline = Instant::now() + Duration::from_secs(minutes * 60);
     let rt = &cfg.runtime;
+    let deadline = Instant::now() + rt.timeout_minute.saturating_mul(minutes as u32);
     let ws = &ctx.workspace;
 
     if rt.is_container() && input.image.trim().is_empty() {

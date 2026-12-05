@@ -1107,32 +1107,42 @@ public class DeployTests(PostgresFixture postgres) : IClassFixture<PostgresFixtu
         Assert.Equal(setup.RemoteHead, (await setup.TargetsAsync()).BaseCommit);
     }
 
-    [Theory]
-    [InlineData("""{ "cluster": null, "hosts": [{ "name": "korriban", "online": true }], "guests": [] }""", "it does not say whether its token sees every VM")]
-    // What an agent before this release reported: VM.Audit listed on /vms, which proves nothing about the VMs below it.
-    [InlineData("""{ "cluster": null, "hosts": [{ "name": "korriban", "online": true }], "guests": [], "vmAudit": true }""", "it does not say whether its token sees every VM")]
-    [InlineData("""{ "cluster": null, "hosts": [{ "name": "korriban", "online": true }], "guests": [], "vmVisibility": { "complete": false, "reason": "the token's VM.Audit on /vms does not propagate to the VMs below it" } }""",
-        "does not propagate to the VMs below it")]
-    [InlineData("""{ "cluster": null, "hosts": [{ "name": "korriban", "online": true }], "guests": [], "vmVisibility": { "complete": false, "reason": "ACLs on /vms/150 may narrow what the token sees below /vms" } }""",
-        "ACLs on /vms/150 may narrow")]
-    [InlineData("""{ "cluster": null, "hosts": [{ "name": "korriban" }], "guests": [], "vmVisibility": { "complete": true } }""", "korriban without an online state")]
-    [InlineData("""{ "cluster": null, "hosts": [], "guests": [], "vmVisibility": { "complete": true } }""", "lists no host")]
-    [InlineData("""{ "hosts": [{ "name": "korriban", "online": true }], "guests": [], "vmVisibility": { "complete": true } }""", "does not say whether it is a cluster")]
-    [InlineData("""{ "cluster": { "name": "c" }, "hosts": [{ "name": "korriban", "online": true }], "guests": [], "vmVisibility": { "complete": true } }""",
-        "does not say whether its cluster is quorate")]
-    [InlineData("""{ "cluster": { "name": "c", "quorate": false }, "hosts": [{ "name": "korriban", "online": true }], "guests": [], "vmVisibility": { "complete": true } }""",
-        "cluster was not quorate")]
-    public async Task An_observation_that_cannot_show_it_saw_every_vm_offers_no_vmid(string data, string problem)
+    /// <summary>Each row an observation recorded after the last on one server: only the latest is read.</summary>
+    private static readonly (string Data, string Problem)[] IncompleteObservations =
+    [
+        ("""{ "cluster": null, "hosts": [{ "name": "korriban", "online": true }], "guests": [] }""", "it does not say whether its token sees every VM"),
+        // What an agent before this release reported: VM.Audit listed on /vms, which proves nothing about the VMs below it.
+        ("""{ "cluster": null, "hosts": [{ "name": "korriban", "online": true }], "guests": [], "vmAudit": true }""", "it does not say whether its token sees every VM"),
+        ("""{ "cluster": null, "hosts": [{ "name": "korriban", "online": true }], "guests": [], "vmVisibility": { "complete": false, "reason": "the token's VM.Audit on /vms does not propagate to the VMs below it" } }""",
+            "does not propagate to the VMs below it"),
+        ("""{ "cluster": null, "hosts": [{ "name": "korriban", "online": true }], "guests": [], "vmVisibility": { "complete": false, "reason": "ACLs on /vms/150 may narrow what the token sees below /vms" } }""",
+            "ACLs on /vms/150 may narrow"),
+        ("""{ "cluster": null, "hosts": [{ "name": "korriban" }], "guests": [], "vmVisibility": { "complete": true } }""", "korriban without an online state"),
+        ("""{ "cluster": null, "hosts": [], "guests": [], "vmVisibility": { "complete": true } }""", "lists no host"),
+        ("""{ "hosts": [{ "name": "korriban", "online": true }], "guests": [], "vmVisibility": { "complete": true } }""", "does not say whether it is a cluster"),
+        ("""{ "cluster": { "name": "c" }, "hosts": [{ "name": "korriban", "online": true }], "guests": [], "vmVisibility": { "complete": true } }""",
+            "does not say whether its cluster is quorate"),
+        ("""{ "cluster": { "name": "c", "quorate": false }, "hosts": [{ "name": "korriban", "online": true }], "guests": [], "vmVisibility": { "complete": true } }""",
+            "cluster was not quorate"),
+    ];
+
+    [Fact]
+    public async Task An_observation_that_cannot_show_it_saw_every_vm_offers_no_vmid()
     {
         await using var setup = await StartAsync(observe: false);
-        // The observation lists no VM, as Proxmox lists none a token may not audit: VMID 100 may well be taken.
-        await setup.ObserveRawAsync(JsonNode.Parse(data)!.AsObject());
-        var next = (await setup.Client.GetFromJsonAsync<NextVmidDto>($"/api/deploy/vmid?installation={Installation}"))!;
-        Assert.Null(next.Vmid);
-        Assert.Contains(problem, next.Problem);
-        var refused = await RefusedAsync(setup, Guest(setup.RemoteHead, 100));
-        Assert.Equal(ChangeRefusal.Reasons.VmidsUnknown, refused.Reason);
-        Assert.Contains(problem, refused.Message);
+        var at = DateTimeOffset.UtcNow.AddMinutes(-1);
+        foreach (var (data, problem) in IncompleteObservations)
+        {
+            // The observation lists no VM, as Proxmox lists none a token may not audit: VMID 100 may well be taken.
+            at = at.AddSeconds(1);
+            await setup.ObserveRawAsync(JsonNode.Parse(data)!.AsObject(), at);
+            var next = (await setup.Client.GetFromJsonAsync<NextVmidDto>($"/api/deploy/vmid?installation={Installation}"))!;
+            Assert.Null(next.Vmid);
+            Assert.Contains(problem, next.Problem);
+            var refused = await RefusedAsync(setup, Guest(setup.RemoteHead, 100));
+            Assert.Equal(ChangeRefusal.Reasons.VmidsUnknown, refused.Reason);
+            Assert.Contains(problem, refused.Message);
+        }
     }
 
     [Fact]
@@ -1438,6 +1448,8 @@ public class DeployTests(PostgresFixture postgres) : IClassFixture<PostgresFixtu
     }
 
     /// <summary>Deploys a new guest to a lab with manual approval, asking to approve in the same click, and reports its plan.</summary>
+    private static ApprovalPins.Digests SavedPlan => new() { [FakeAgent.PlanArtifact().Sha256] = "the saved plan" };
+
     private async Task<(Setup Setup, ChangeDto Change, Run Run)> DeployAndPlanAsync(JsonObject plan, bool approve = true)
     {
         var setup = await StartAsync(Lab("policy: { approval: manual }", guests: false), agent: true);
@@ -1453,11 +1465,13 @@ public class DeployTests(PostgresFixture postgres) : IClassFixture<PostgresFixtu
     {
         var (setup, change, run) = await DeployAndPlanAsync(FakeAgent.Plan(create: 1));
         await using var _ = setup;
-        var approval = run.Steps.Single(s => s.Name == StepNames.Approval);
-        Assert.Equal("approved", approval.Decision);
-        Assert.Equal("ops", approval.DecidedBy);
-        Assert.True(approval.ApprovalRequired);
-        Assert.StartsWith("Approved at deploy (change ", approval.DecisionNote);
+        ApprovalPins.Check("""
+            run: running | -
+            step: approval succeeded | required True | started True | finished True
+            detail: -
+            decision: approved by ops | Approved at deploy (change <id>): the plan only creates.
+            digest: the saved plan
+            """, ApprovalPins.Pin(run, StepNames.Approval, SavedPlan));
 
         var apply = await setup.Agent!.NextAsync("apply");
         await setup.Agent.ReportAsync(apply, Outcome.Succeeded, new JsonObject { ["outputs"] = new JsonObject() });
@@ -1481,23 +1495,26 @@ public class DeployTests(PostgresFixture postgres) : IClassFixture<PostgresFixtu
     }
 
     [Theory]
-    [InlineData(0, 1, 0, "1 to update")]
-    [InlineData(0, 0, 1, "1 to delete")]
-    [InlineData(1, 0, 0, "replace")]
+    [InlineData(0, 1, 0, "It has 1 to update.")]
+    [InlineData(0, 0, 1, "It has 1 to delete.")]
+    [InlineData(1, 0, 0, "It has 1 to replace.")]
     public async Task A_first_plan_that_does_more_than_create_waits_for_approval_and_says_why(int replace, int update, int delete, string why)
     {
         var plan = FakeAgent.Plan(create: replace == 0 ? 1 : 0, update: update, delete: delete, replace: replace);
         var (setup, change, run) = await DeployAndPlanAsync(plan);
         await using var _ = setup;
-        Assert.Equal(RunStatuses.AwaitingApproval, run.Status);
-        var approval = run.Steps.Single(s => s.Name == StepNames.Approval);
-        Assert.Null(approval.Decision);
-        Assert.Contains("Not approved at deploy: Plan does more than create; approve it yourself.", approval.Detail);
-        Assert.Contains(why, approval.Detail);
+        var detail = $"Approval is manual (set by home). Not approved at deploy: Plan does more than create; approve it yourself. {why}";
+        ApprovalPins.Check($"""
+            run: awaiting-approval | {detail}
+            step: approval awaiting-approval | required True | started True | finished False
+            detail: {detail}
+            decision: - by - | -
+            digest: the saved plan
+            """, ApprovalPins.Pin(run, StepNames.Approval, SavedPlan));
         change = (await setup.Client.GetFromJsonAsync<ChangeDto>($"/api/changes/{change.Id}"))!;
         Assert.Equal(ChangeStatuses.WaitingForApproval, change.Status);
         Assert.Equal(PreApprovals.Declined, change.PreApproval);
-        Assert.StartsWith("Plan does more than create; approve it yourself.", change.PreApprovalDetail);
+        Assert.Equal($"Plan does more than create; approve it yourself. {why}", change.PreApprovalDetail);
     }
 
     [Fact]

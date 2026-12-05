@@ -110,6 +110,9 @@ pub struct ToolRuntime {
     pub network: Option<String>,
     /// How long a cancelled tool gets to exit after SIGTERM.
     pub kill_grace: Duration,
+    /// How long one minute of an executor's `timeoutMinutes` lasts: always 60 seconds, except in
+    /// tests that cannot wait a real minute for a timeout.
+    pub timeout_minute: Duration,
     /// This agent's ID, set on every container as [`AGENT_LABEL`]. Without it containers carry
     /// no owner and [`ToolRuntime::remove_leftovers`] removes nothing.
     pub owner: Option<String>,
@@ -230,6 +233,7 @@ impl ToolRuntime {
             nix_binary: PathBuf::from("nix"),
             network,
             kill_grace: Duration::from_secs(10),
+            timeout_minute: Duration::from_secs(60),
             owner: None,
             pids_limit: Some(DEFAULT_PIDS_LIMIT),
             memory_limit: None,

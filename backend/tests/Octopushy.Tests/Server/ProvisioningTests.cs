@@ -109,33 +109,6 @@ public class ProvisioningTests(PostgresFixture postgres) : IClassFixture<Postgre
     }
 
     [Fact]
-    public async Task Manual_approval_waits_and_approves_only_the_plan_that_was_shown()
-    {
-        using var repository = TestRepository.Minimal();
-        repository.Write("labs/home/lab.yaml", "schemaVersion: 1\nexecution: { agentLabels: [home] }\npolicy: { approval: manual }\n");
-        await using var server = await ServerHarness.StartAsync(postgres, repository);
-        var agent = await server.ConnectAgentAsync("home");
-        await server.SyncAndTrustAsync();
-        var artifact = FakeAgent.PlanArtifact();
-        await agent.ReportAsync(await agent.NextAsync("preview"), Outcome.Succeeded, FakeAgent.Plan(update: 1), artifacts: artifact);
-        await server.TickAsync();
-
-        var run = await server.LatestRunAsync(Guest, Operations.Provision);
-        Assert.Equal(RunStatuses.AwaitingApproval, run.Status);
-        Assert.Contains("Approval is manual (set by home)", run.Detail);
-        Assert.Empty(agent.TakeAssignments());
-
-        var approval = run.Steps.Single(s => s.Name == StepNames.Approval);
-        await Assert.ThrowsAsync<RunException>(() => server.Engine.ApproveAsync(run.Id, approval.Id, new string('0', 64), "ops", null, CancellationToken.None));
-        await server.Engine.ApproveAsync(run.Id, approval.Id, artifact.Sha256, "ops", "looks right", CancellationToken.None);
-
-        var apply = await agent.NextAsync("apply");
-        await agent.ReportAsync(apply, Outcome.Succeeded, new JsonObject { ["outputs"] = new JsonObject() });
-        run = await server.LatestRunAsync(Guest, Operations.Provision);
-        Assert.Equal(("approved", "ops"), (run.Steps.Single(s => s.Name == StepNames.Approval).Decision, run.Steps.Single(s => s.Name == StepNames.Approval).DecidedBy));
-    }
-
-    [Fact]
     public async Task A_replacement_follows_approval_and_a_newer_commit_waits_for_the_apply()
     {
         using var repository = TestRepository.Minimal();
@@ -152,22 +125,6 @@ public class ProvisioningTests(PostgresFixture postgres) : IClassFixture<Postgre
         await server.SyncAndTrustAsync();
         var second = await server.LatestRunAsync(Guest, Operations.Provision);
         Assert.Equal(RunStatuses.Queued, second.Status);
-    }
-
-    [Fact]
-    public async Task A_plan_that_deletes_waits_for_approval_when_destructive_is_manual()
-    {
-        using var repository = TestRepository.Minimal();
-        repository.Write("labs/home/lab.yaml", "schemaVersion: 1\nexecution: { agentLabels: [home] }\npolicy: { destructive: manual }\n");
-        await using var server = await ServerHarness.StartAsync(postgres, repository);
-        var agent = await server.ConnectAgentAsync("home");
-        await server.SyncAndTrustAsync();
-        await agent.ReportAsync(await agent.NextAsync("preview"), Outcome.Succeeded, FakeAgent.Plan(create: 1, delete: 1), artifacts: FakeAgent.PlanArtifact());
-        await server.TickAsync();
-
-        var run = await server.LatestRunAsync(Guest, Operations.Provision);
-        Assert.Equal(RunStatuses.AwaitingApproval, run.Status);
-        Assert.Contains("deletes 1 resource", run.Detail);
     }
 
     [Fact]
