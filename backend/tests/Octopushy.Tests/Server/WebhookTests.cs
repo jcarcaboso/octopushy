@@ -586,14 +586,11 @@ public class WebhookTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
         Assert.Equal([NotificationKinds.RunFailed], (await setup.StateAsync()).Kinds);
     }
 
-    [Theory]
-    [InlineData("http://hooks.example.test/x")]
-    [InlineData("https://user:pass@hooks.example.test/x")]
-    [InlineData("hooks.example.test/x")]
-    [InlineData("https://hooks.example.test/x#frag")]
-    [InlineData("ftp://hooks.example.test/x")]
-    public async Task A_url_that_is_not_https_or_carries_credentials_is_refused_without_being_quoted(string url)
+    /// <summary>The endpoint refuses what <see cref="Webhook.Rejection"/> refuses; <see cref="WebhookUrlTests"/> has each kind.</summary>
+    [Fact]
+    public async Task A_url_that_carries_credentials_is_refused_without_being_quoted()
     {
+        const string url = "https://user:pass@hooks.example.test/x";
         await using var setup = await StartAsync();
         var http = await setup.Server.SignedInClientAsync();
         var response = await http.PutAsJsonAsync("/api/notifications/webhook", new { url });
@@ -807,5 +804,30 @@ public class WebhookTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
         Assert.NotEqual(first, current.Value);
         Assert.Equal(1, await setup.Server.QueryAsync(db => db.Webhooks.CountAsync()));
         Assert.Equal(2, (await setup.StateAsync()).Generation);
+    }
+}
+
+/// <summary>What is not a webhook URL, with no server: the text is refused and never quoted back.</summary>
+public class WebhookUrlTests
+{
+    [Theory]
+    [InlineData("http://hooks.example.test/x")]
+    [InlineData("https://user:pass@hooks.example.test/x")]
+    [InlineData("hooks.example.test/x")]
+    [InlineData("https://hooks.example.test/x#frag")]
+    [InlineData("ftp://hooks.example.test/x")]
+    public void A_url_that_is_not_https_or_carries_credentials_is_refused_without_being_quoted(string text)
+    {
+        var rejection = Webhook.Rejection(text, allowHttp: false, out var url);
+        Assert.NotNull(rejection);
+        Assert.Null(url);
+        Assert.DoesNotContain("hooks.example.test", rejection);
+    }
+
+    [Fact]
+    public void An_https_url_with_a_path_and_query_is_taken()
+    {
+        Assert.Null(Webhook.Rejection("https://hooks.example.test/T0KEN-path/abc?key=q5ecret", allowHttp: false, out var url));
+        Assert.Equal("hooks.example.test", url!.Host);
     }
 }

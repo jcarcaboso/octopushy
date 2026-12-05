@@ -20,6 +20,8 @@ public class GuestVmProtectionTests(PostgresFixture postgres) : IClassFixture<Po
     private const string StoppedByPolicy = "policy: { destructive: manual }";
     private static readonly string[] Replace = ["delete", "create"];
 
+    private static ApprovalPins.Digests Named(Artifact artifact) => new() { [artifact.Sha256] = "the saved plan" };
+
     private static JsonObject Lifted => new() { ["absent"] = false, ["previous"] = true, ["protection"] = false };
 
     private static JsonObject Restored => new() { ["absent"] = false, ["previous"] = false, ["protection"] = true };
@@ -360,13 +362,19 @@ public class GuestVmProtectionTests(PostgresFixture postgres) : IClassFixture<Po
         await EstablishAsync(server, agent);
 
         await PlanAgainAsync(server);
-        await agent.ReportAsync(await agent.NextAsync("preview"), Outcome.Succeeded, VmPlan(Replace, CannotUpdate), artifacts: FakeAgent.PlanArtifact("replace"));
+        var artifact = FakeAgent.PlanArtifact("replace");
+        await agent.ReportAsync(await agent.NextAsync("preview"), Outcome.Succeeded, VmPlan(Replace, CannotUpdate), artifacts: artifact);
         await server.TickAsync();
 
         var run = await server.LatestRunAsync(Guest, Operations.Provision);
-        Assert.Equal(RunStatuses.AwaitingApproval, run.Status);
-        Assert.Contains("destroys a VM and its disks", run.Detail);
-        Assert.Contains(reason, run.Detail);
+        var detail = $"The plan destroys a VM and its disks. That waits for approval unless destructive is set to automatic explicitly ({reason}).";
+        ApprovalPins.Check($"""
+            run: awaiting-approval | {detail}
+            step: approval awaiting-approval | required True | started True | finished False
+            detail: {detail}
+            decision: - by - | -
+            digest: the saved plan
+            """, ApprovalPins.Pin(run, StepNames.Approval, Named(artifact)));
         Assert.Equal(0, await SetProtectionAttemptsAsync(server));
 
         var approval = run.Steps.Single(s => s.Name == StepNames.Approval);
@@ -416,13 +424,18 @@ public class GuestVmProtectionTests(PostgresFixture postgres) : IClassFixture<Po
         await EstablishAsync(server, agent);
 
         await PlanAgainAsync(server);
-        await agent.ReportAsync(await agent.NextAsync("preview"), Outcome.Succeeded, VmPlan(Replace, CannotUpdate), artifacts: FakeAgent.PlanArtifact());
+        var artifact = FakeAgent.PlanArtifact("replace");
+        await agent.ReportAsync(await agent.NextAsync("preview"), Outcome.Succeeded, VmPlan(Replace, CannotUpdate), artifacts: artifact);
+        // The protection is lifted at once: no person was asked.
         await agent.ReportAsync(await agent.NextAsync("set-protection"), Outcome.Succeeded, Lifted);
 
-        var approval = (await server.LatestRunAsync(Guest, Operations.Provision)).Steps.Single(s => s.Name == StepNames.Approval);
-        Assert.Equal("policy", approval.DecidedBy);
-        Assert.Contains("Approval and destructive are automatic", approval.DecisionNote);
-        Assert.Contains("destroys a VM and its disks", approval.DecisionNote);
+        ApprovalPins.Check("""
+            run: running | -
+            step: approval succeeded | required False | started True | finished True
+            detail: -
+            decision: approved by policy | Approval and destructive are automatic (approval set by default, destructive home). The plan destroys a VM and its disks.
+            digest: the saved plan
+            """, ApprovalPins.Pin(await server.LatestRunAsync(Guest, Operations.Provision), StepNames.Approval, Named(artifact)));
     }
 
     [Theory]
@@ -439,15 +452,19 @@ public class GuestVmProtectionTests(PostgresFixture postgres) : IClassFixture<Po
         await PlanAgainAsync(server);
         var create = VmPlan(["create"]);
         create["counts"]!["create"] = 1;
-        await agent.ReportAsync(await agent.NextAsync("preview"), Outcome.Succeeded, create, artifacts: FakeAgent.PlanArtifact("recreate"));
+        var artifact = FakeAgent.PlanArtifact("recreate");
+        await agent.ReportAsync(await agent.NextAsync("preview"), Outcome.Succeeded, create, artifacts: artifact);
         await server.TickAsync();
 
         var run = await server.LatestRunAsync(Guest, Operations.Provision);
-        Assert.Equal(RunStatuses.AwaitingApproval, run.Status);
-        Assert.Contains("is gone from korriban", run.Detail);
-        Assert.Contains("restore it from a backup at VMID 310", run.Detail);
+        ApprovalPins.Check("""
+            run: awaiting-approval | The VM 310 that was created and verified for this guest is gone from korriban: the plan creates a new, empty one. If it was deleted by mistake, restore it from a backup at VMID 310 and plan again. Approve only to start over with an empty machine; this waits for a person whatever the policy says.
+            step: approval awaiting-approval | required True | started True | finished False
+            detail: The VM 310 that was created and verified for this guest is gone from korriban: the plan creates a new, empty one. If it was deleted by mistake, restore it from a backup at VMID 310 and plan again. Approve only to start over with an empty machine; this waits for a person whatever the policy says.
+            decision: - by - | -
+            digest: the saved plan
+            """, ApprovalPins.Pin(run, StepNames.Approval, Named(artifact)));
         var approval = run.Steps.Single(s => s.Name == StepNames.Approval);
-        Assert.True(approval.ApprovalRequired);
         Assert.Empty(agent.TakeAssignments());
 
         await server.Engine.ApproveAsync(run.Id, approval.Id, approval.PlanSha256!, "ops", "start over", CancellationToken.None);
@@ -463,11 +480,18 @@ public class GuestVmProtectionTests(PostgresFixture postgres) : IClassFixture<Po
         await EstablishAsync(server, agent);
 
         await PlanAgainAsync(server);
-        await agent.ReportAsync(await agent.NextAsync("preview"), Outcome.Succeeded, VmPlan(["delete"]), artifacts: FakeAgent.PlanArtifact());
+        var artifact = FakeAgent.PlanArtifact("delete");
+        await agent.ReportAsync(await agent.NextAsync("preview"), Outcome.Succeeded, VmPlan(["delete"]), artifacts: artifact);
         await server.TickAsync();
 
         var run = await server.LatestRunAsync(Guest, Operations.Provision);
-        Assert.Equal(RunStatuses.AwaitingApproval, run.Status);
+        ApprovalPins.Check("""
+            run: awaiting-approval | The plan destroys a VM and its disks. That waits for approval unless destructive is set to automatic explicitly (it is automatic, set by default, following approval).
+            step: approval awaiting-approval | required True | started True | finished False
+            detail: The plan destroys a VM and its disks. That waits for approval unless destructive is set to automatic explicitly (it is automatic, set by default, following approval).
+            decision: - by - | -
+            digest: the saved plan
+            """, ApprovalPins.Pin(run, StepNames.Approval, Named(artifact)));
         var approval = run.Steps.Single(s => s.Name == StepNames.Approval);
         await server.Engine.ApproveAsync(run.Id, approval.Id, approval.PlanSha256!, "ops", null, CancellationToken.None);
         Assert.False(JsonNode.Parse((await agent.NextAsync("set-protection")).InputJson)!["protection"]!.GetValue<bool>());

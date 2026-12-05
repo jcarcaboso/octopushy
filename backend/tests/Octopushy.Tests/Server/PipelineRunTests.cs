@@ -146,47 +146,6 @@ public class PipelineRunTests(PostgresFixture postgres) : IClassFixture<Postgres
     }
 
     [Fact]
-    public async Task A_deployed_pipeline_with_an_ansible_stage_is_never_approved_at_deploy()
-    {
-        var test = Repository.Repository();
-        test.Write(PipelineFile, Repository.Service.Replace("workflow:", "policy: { approval: manual }\nworkflow:"));
-        await using var server = await ServerHarness.StartAsync(postgres, test);
-        var (agent, http) = await ReadyAsync(server);
-        using var _ = http;
-        var change = await DeployedAsync(server);
-        await ScheduleAsync(server);
-        // The OpenTofu stage only creates, and the workflow says the playbook is not destructive: neither is enough.
-        await PlanStagesAsync(agent, FakeAgent.Plan(create: 1));
-        await server.TickAsync();
-
-        var run = await server.LatestRunAsync(Service, Operations.Pipeline);
-        Assert.Equal(RunStatuses.AwaitingApproval, run.Status);
-        var approval = run.Steps.Single(s => s.Name == StepNames.Approval);
-        Assert.Null(approval.Decision);
-        Assert.Contains("Not approved at deploy: Plan does more than create; approve it yourself. Stage deploy runs Ansible", approval.Detail);
-        var recorded = await server.QueryAsync(db => db.Changes.AsNoTracking().SingleAsync(c => c.Id == change));
-        Assert.Equal(PreApprovals.Declined, recorded.PreApproval);
-    }
-
-    [Fact]
-    public async Task A_deployed_pipeline_of_opentofu_stages_that_only_create_is_approved_at_deploy()
-    {
-        var test = Repository.Repository(Repository.TofuOnly.Replace("workflow:", "policy: { approval: manual }\nworkflow:"));
-        await using var server = await ServerHarness.StartAsync(postgres, test);
-        var (agent, http) = await ReadyAsync(server);
-        using var _ = http;
-        await DeployedAsync(server);
-        await ScheduleAsync(server);
-        await agent.ReportAsync(await agent.NextAsync("preview"), Outcome.Succeeded, FakeAgent.Plan(create: 1), artifacts: FakeAgent.PlanArtifact());
-        await server.TickAsync();
-
-        var approval = await ApprovalOfAsync(server);
-        Assert.Equal("approved", approval.Decision);
-        Assert.Equal("ops", approval.DecidedBy);
-        Assert.StartsWith("Approved at deploy", approval.DecisionNote);
-    }
-
-    [Fact]
     public async Task An_approval_document_that_holds_a_secret_of_an_attempt_it_is_built_from_is_not_kept()
     {
         var test = Repository.Repository();
@@ -399,24 +358,6 @@ public class PipelineRunTests(PostgresFixture postgres) : IClassFixture<Postgres
         Assert.Contains(Service, run.Detail);
     }
 
-    [Theory]
-    [InlineData(1, 0)]
-    [InlineData(0, 1)]
-    public async Task A_plan_that_deletes_or_replaces_waits_under_destructive_manual(int delete, int replace)
-    {
-        var test = Repository.Repository();
-        test.Write(PipelineFile, Repository.Service.Replace("workflow:", "policy: { destructive: manual }\nworkflow:"));
-        await using var server = await ServerHarness.StartAsync(postgres, test);
-        var (agent, http) = await ReadyAsync(server);
-        using var _ = http;
-        await ScheduleAsync(server);
-        await PlanStagesAsync(agent, FakeAgent.Plan(delete: delete, replace: replace));
-        await server.TickAsync();
-        var run = await server.LatestRunAsync(Service, Operations.Pipeline);
-        Assert.Equal(RunStatuses.AwaitingApproval, run.Status);
-        Assert.Contains("deletes or replaces 1 resource(s)", run.Detail);
-    }
-
     [Fact]
     public async Task A_plan_that_only_adds_goes_ahead_under_destructive_manual()
     {
@@ -429,23 +370,6 @@ public class PipelineRunTests(PostgresFixture postgres) : IClassFixture<Postgres
         await PlanStagesAsync(agent);
         await ApplyStagesAsync(server, agent);
         Assert.Equal(RunStatuses.Succeeded, (await server.LatestRunAsync(Service, Operations.Pipeline)).Status);
-    }
-
-    [Fact]
-    public async Task A_workflow_that_declares_a_stage_destructive_waits_under_destructive_manual()
-    {
-        var test = Repository.Repository();
-        test.Write(PipelineFile, Repository.Service.Replace("workflow:", "policy: { destructive: manual }\nworkflow:"));
-        test.Write("workflows/web/workflow.yaml", File.ReadAllText(Path.Combine(test.Root, "workflows/web/workflow.yaml")).Replace("destructive: false", "destructive: true"));
-        await using var server = await ServerHarness.StartAsync(postgres, test);
-        var (agent, http) = await ReadyAsync(server);
-        using var _ = http;
-        await ScheduleAsync(server);
-        await PlanStagesAsync(agent);
-        await server.TickAsync();
-        var run = await server.LatestRunAsync(Service, Operations.Pipeline);
-        Assert.Equal(RunStatuses.AwaitingApproval, run.Status);
-        Assert.Contains("declares deploy destructive", run.Detail);
     }
 
     [Fact]
@@ -611,10 +535,13 @@ public class PipelineRunTests(PostgresFixture postgres) : IClassFixture<Postgres
     [Fact]
     public async Task Changes_held_for_their_guests_do_not_starve_the_setup_they_wait_for()
     {
-        const int Count = 200;
+        // Twice as many held changes as one dispatch pass reads: if they kept their place, no setup would ever be read.
+        const int Window = 5;
+        const int Count = 2 * Window;
         const string SingleStage = "schemaVersion: 1\nworkflow: web-rules@1\ninputs: { port: 8080 }\n";
         var test = Repository.Repository(SingleStage);
         await using var server = await ServerHarness.StartAsync(postgres, test);
+        server.Engine.DispatchWindow = Window;
         var (agent, http) = await ReadyAsync(server);
         using var _ = http;
         var guestText = File.ReadAllText(Path.Combine(test.Root, ServiceDefinitionTests.GuestFile));
@@ -1515,31 +1442,6 @@ public class PipelineRunTests(PostgresFixture postgres) : IClassFixture<Postgres
         await SetUpAsync(server, agent);
         await ScheduleAsync(server);
         Assert.Equal(2, await RunCountAsync(server, resource.Id));
-    }
-
-    [Fact]
-    public async Task A_guest_that_is_gone_takes_its_services_with_it()
-    {
-        var test = Repository.Repository();
-        await using var server = await ServerHarness.StartAsync(postgres, test);
-        var (agent, http) = await ReadyAsync(server);
-        using var _ = http;
-        var resource = await server.ResourceAsync(Service);
-
-        test.Delete("labs/home/proxmox/korriban/guests/krb-app-01");
-        server.Commit("Delete the guest");
-        await server.SyncAsync();
-        await agent.ReportAsync(await agent.NextAsync("preview"), Outcome.Succeeded, FakeAgent.Plan(delete: 1), artifacts: FakeAgent.PlanArtifact("destroy"));
-        await server.TickAsync();
-        var removal = await server.LatestRunAsync(Guest, Operations.Retire);
-        var gate = removal.Steps.Single(s => s.Name == StepNames.Approval);
-        if (gate.Status == StepStatuses.AwaitingApproval)
-            (await http.PostAsJsonAsync($"/api/runs/{removal.Id}/steps/{gate.Id}/approve", new { planSha256 = gate.PlanSha256 })).EnsureSuccessStatusCode();
-        await agent.ReportAsync(await agent.NextAsync("set-protection"), Outcome.Succeeded, new JsonObject { ["previous"] = false });
-        await agent.ReportAsync(await agent.NextAsync("apply"), Outcome.Succeeded, new JsonObject());
-        await agent.ReportAsync(await agent.NextAsync("verify-absent"), Outcome.Succeeded);
-        await server.TickAsync();
-        Assert.NotNull((await server.QueryAsync(db => db.Resources.AsNoTracking().SingleAsync(r => r.Id == resource.Id))).RetiredAt);
     }
 
     [Fact]

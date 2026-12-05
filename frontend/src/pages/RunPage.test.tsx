@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RunDetail } from "../api/types";
@@ -550,41 +550,55 @@ describe("RunPage for a service", () => {
   });
 
   it("opens a step that succeeded on click, and keeps a closed step closed when the run refreshes", async () => {
-    const detail = serviceRun("running", null);
-    const { fetchMock } = mockApi({ "GET /api/runs/run-1": () => detail, "GET /api/services/svc-fleet": () => problem(404, "Gone") });
-    renderAt(<RunPage />, { path: "/runs/:id", route: "/runs/run-1" });
+    // The page polls a running run; fake timers bring the next refresh without waiting for it.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const detail = serviceRun("running", null);
+      const { fetchMock } = mockApi({ "GET /api/runs/run-1": () => detail, "GET /api/services/svc-fleet": () => problem(404, "Gone") });
+      renderAt(<RunPage />, { path: "/runs/:id", route: "/runs/run-1" });
 
-    const preview = await screen.findByRole("button", { name: /Preview/ });
-    expect(preview).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("region", { name: "deploy · Preview" })).toBeNull();
-    await userEvent.click(preview);
-    expect(preview).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("region", { name: "deploy · Preview" })).toHaveTextContent("Attempt 1");
+      const preview = await screen.findByRole("button", { name: /Preview/ });
+      expect(preview).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("region", { name: "deploy · Preview" })).toBeNull();
+      await user.click(preview);
+      expect(preview).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByRole("region", { name: "deploy · Preview" })).toHaveTextContent("Attempt 1");
 
-    const playbook = screen.getByRole("button", { name: /Run the playbook/ });
-    expect(playbook).toHaveAttribute("aria-expanded", "true");
-    await userEvent.click(playbook);
-    expect(playbook).toHaveAttribute("aria-expanded", "false");
+      const playbook = screen.getByRole("button", { name: /Run the playbook/ });
+      expect(playbook).toHaveAttribute("aria-expanded", "true");
+      await user.click(playbook);
+      expect(playbook).toHaveAttribute("aria-expanded", "false");
 
-    const calls = fetchMock.mock.calls.length;
-    await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(calls), { timeout: 4000 });
-    expect(playbook).toHaveAttribute("aria-expanded", "false");
-    expect(preview).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("How it is going")).toBeInTheDocument();
-  }, 8000);
+      const calls = fetchMock.mock.calls.length;
+      await act(() => vi.advanceTimersByTimeAsync(2_500));
+      await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(calls));
+      expect(playbook).toHaveAttribute("aria-expanded", "false");
+      expect(preview).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByText("How it is going")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("closes a running step nobody touched once it is done", async () => {
-    let status = "running";
-    const { fetchMock } = mockApi({ "GET /api/runs/run-1": () => serviceRun(status, null), "GET /api/services/svc-fleet": () => problem(404, "Gone") });
-    renderAt(<RunPage />, { path: "/runs/:id", route: "/runs/run-1" });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let status = "running";
+      const { fetchMock } = mockApi({ "GET /api/runs/run-1": () => serviceRun(status, null), "GET /api/services/svc-fleet": () => problem(404, "Gone") });
+      renderAt(<RunPage />, { path: "/runs/:id", route: "/runs/run-1" });
 
-    const playbook = await screen.findByRole("button", { name: /Run the playbook/ });
-    expect(playbook).toHaveAttribute("aria-expanded", "true");
-    status = "succeeded";
-    const calls = fetchMock.mock.calls.length;
-    await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(calls), { timeout: 4000 });
-    await waitFor(() => expect(playbook).toHaveAttribute("aria-expanded", "false"));
-  }, 8000);
+      const playbook = await screen.findByRole("button", { name: /Run the playbook/ });
+      expect(playbook).toHaveAttribute("aria-expanded", "true");
+      status = "succeeded";
+      const calls = fetchMock.mock.calls.length;
+      await act(() => vi.advanceTimersByTimeAsync(2_500));
+      await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(calls));
+      await waitFor(() => expect(playbook).toHaveAttribute("aria-expanded", "false"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("keeps a step that awaits approval closed, with the approval in the summary", async () => {
     const detail = runDetail({ operation: "pipeline", status: "awaiting-approval", currentStep: "approval" });

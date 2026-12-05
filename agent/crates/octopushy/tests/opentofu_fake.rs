@@ -1210,7 +1210,10 @@ async fn opentofu_timeout_fails_plans_and_preserves_interrupted_apply_state_and_
         use octopushy::attempts::{AttemptManager, SessionCursor};
         use octopushy::outbox::Outbox;
         use octopushy_proto::v1::{Assignment, Outcome, agent_message::Kind};
-        let fx = Fixture::new();
+        let mut fx = Fixture::new();
+        // `timeoutMinutes = 1` is the least the input takes; a minute here lasts five seconds,
+        // long enough for the tool to reach the step that sleeps on a busy CI runner.
+        fx.cfg.runtime.timeout_minute = Duration::from_secs(5);
         let mut values = input(
             false,
             if action == "apply" {
@@ -1258,7 +1261,7 @@ async fn opentofu_timeout_fails_plans_and_preserves_interrupted_apply_state_and_
         });
         let mut cursor = SessionCursor::default();
         let mut results = HashMap::new();
-        tokio::time::timeout(Duration::from_secs(75), async {
+        tokio::time::timeout(Duration::from_secs(30), async {
             while results.len() < 2 {
                 for message in manager.collect(&mut cursor) {
                     if let Some(Kind::Result(result)) = message.kind {

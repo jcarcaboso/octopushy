@@ -102,6 +102,12 @@ public sealed partial class RunEngine
         return said is null || attempt.FinishedAt is not { } stopped || said.At <= stopped || said.AttemptIds.Contains(attempt.Id.ToString());
     }
 
+    /// <summary>
+    /// How many queued attempts one pass reads from the current source, and again from earlier ones, oldest first. Work that
+    /// cannot go yet must not keep its place: the pass after it reads past it. Tests lower it to fill it with a few attempts.
+    /// </summary>
+    internal int DispatchWindow { get; set; } = 200;
+
     /// <summary>Assigns queued attempts to connected agents that are allowed and have room.</summary>
     public async Task DispatchAsync(CancellationToken cancellationToken)
     {
@@ -116,7 +122,7 @@ public sealed partial class RunEngine
                     ? eligible.Any(r => r.Id == a.RevisionId)
                     : eligible.Any(r => r.Id == a.Step!.Run!.RevisionId && r.Commit == a.Step.Run.Commit))
                 .OrderBy(a => a.CreatedAt)
-                .Take(200)
+                .Take(DispatchWindow)
                 .ToListAsync(cancellationToken);
             // Keep reporting on previous-source work bounded without spending eligible execution slots.
             queued.AddRange(await pending
@@ -124,7 +130,7 @@ public sealed partial class RunEngine
                     ? !eligible.Any(r => r.Id == a.RevisionId)
                     : !eligible.Any(r => r.Id == a.Step!.Run!.RevisionId && r.Commit == a.Step.Run.Commit))
                 .OrderBy(a => a.CreatedAt)
-                .Take(200)
+                .Take(DispatchWindow)
                 .ToListAsync(cancellationToken));
             var sent = 0;
             if (queued.Count == 0)

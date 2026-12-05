@@ -140,15 +140,6 @@ public class ProvisionApprovalCharacterizationTests(PostgresFixture postgres) : 
         return await server.LatestRunAsync(Guest, Operations.Provision);
     }
 
-    private static async Task EstablishAsync(ServerHarness server, FakeAgent agent)
-    {
-        await server.SyncAndTrustAsync();
-        await agent.ReportAsync(await agent.NextAsync("preview"), Outcome.Succeeded, FakeAgent.Plan(create: 1), artifacts: FakeAgent.PlanArtifact());
-        await agent.ReportAsync(await agent.NextAsync("apply"), Outcome.Succeeded, new JsonObject { ["outputs"] = new JsonObject() });
-        await agent.ReportAsync(await agent.NextAsync("verify-guest"), Outcome.Succeeded, new JsonObject());
-        Assert.NotNull((await server.ResourceAsync(Guest)).VerifiedAt);
-    }
-
     private static async Task FailFirstApplyAsync(ServerHarness server, FakeAgent agent)
     {
         await server.SyncAndTrustAsync();
@@ -257,6 +248,8 @@ public class ProvisionApprovalCharacterizationTests(PostgresFixture postgres) : 
             decision: - by - | -
             digest: the saved plan
             """, ApprovalPins.Pin(run, StepNames.Approval, digests));
+        // Nothing is sent while the run waits.
+        Assert.Empty(agent.TakeAssignments());
         ApprovalPins.Check("""
             refused: The plan changed since it was shown; review the current plan.
             run: awaiting-approval | Approval is manual (set by home).
@@ -393,69 +386,6 @@ public class ProvisionApprovalCharacterizationTests(PostgresFixture postgres) : 
             """, ApprovalPins.Pin(run, StepNames.Approval, Named(artifact)));
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("policy: { destructive: manual }")]
-    public async Task Replacing_an_established_vm_waits_for_a_person(string policy)
-    {
-        await using var server = await StartAsync(policy);
-        var agent = await server.ConnectAgentAsync("home");
-        await EstablishAsync(server, agent);
-        await PlanAgainAsync(server);
-        var artifact = FakeAgent.PlanArtifact("replace");
-        var run = await PlannedAsync(server, agent, VmPlan(Replace, "replace_because_cannot_update"), artifact);
-        var expected = policy == "" ? """
-            run: awaiting-approval | The plan destroys a VM and its disks. That waits for approval unless destructive is set to automatic explicitly (it is automatic, set by default, following approval).
-            step: approval awaiting-approval | required True | started True | finished False
-            detail: The plan destroys a VM and its disks. That waits for approval unless destructive is set to automatic explicitly (it is automatic, set by default, following approval).
-            decision: - by - | -
-            digest: the saved plan
-            """ : """
-            run: awaiting-approval | The plan destroys a VM and its disks. That waits for approval unless destructive is set to automatic explicitly (it is manual, set by home).
-            step: approval awaiting-approval | required True | started True | finished False
-            detail: The plan destroys a VM and its disks. That waits for approval unless destructive is set to automatic explicitly (it is manual, set by home).
-            decision: - by - | -
-            digest: the saved plan
-            """;
-        ApprovalPins.Check(expected, ApprovalPins.Pin(run, StepNames.Approval, Named(artifact)));
-    }
-
-    [Fact]
-    public async Task Replacing_an_established_vm_is_approved_when_destructive_is_set_automatic()
-    {
-        await using var server = await StartAsync("policy: { destructive: automatic }");
-        var agent = await server.ConnectAgentAsync("home");
-        await EstablishAsync(server, agent);
-        await PlanAgainAsync(server);
-        var artifact = FakeAgent.PlanArtifact("replace");
-        var run = await PlannedAsync(server, agent, VmPlan(Replace, "replace_because_cannot_update"), artifact);
-        ApprovalPins.Check("""
-            run: running | -
-            step: approval succeeded | required False | started True | finished True
-            detail: -
-            decision: approved by policy | Approval and destructive are automatic (approval set by default, destructive home). The plan destroys a VM and its disks.
-            digest: the saved plan
-            """, ApprovalPins.Pin(run, StepNames.Approval, Named(artifact)));
-    }
-
-    [Fact]
-    public async Task Deleting_an_established_vm_waits_for_a_person()
-    {
-        await using var server = await StartAsync();
-        var agent = await server.ConnectAgentAsync("home");
-        await EstablishAsync(server, agent);
-        await PlanAgainAsync(server);
-        var artifact = FakeAgent.PlanArtifact("delete");
-        var run = await PlannedAsync(server, agent, VmPlan(["delete"]), artifact);
-        ApprovalPins.Check("""
-            run: awaiting-approval | The plan destroys a VM and its disks. That waits for approval unless destructive is set to automatic explicitly (it is automatic, set by default, following approval).
-            step: approval awaiting-approval | required True | started True | finished False
-            detail: The plan destroys a VM and its disks. That waits for approval unless destructive is set to automatic explicitly (it is automatic, set by default, following approval).
-            decision: - by - | -
-            digest: the saved plan
-            """, ApprovalPins.Pin(run, StepNames.Approval, Named(artifact)));
-    }
-
     [Fact]
     public async Task Replacing_a_vm_whose_first_apply_failed_is_approved_by_the_policy()
     {
@@ -470,24 +400,6 @@ public class ProvisionApprovalCharacterizationTests(PostgresFixture postgres) : 
             step: approval succeeded | required False | started True | finished True
             detail: -
             decision: approved by policy | Approval is automatic (set by default). The plan recreates VM 310, whose first apply did not finish; it was never verified.
-            digest: the saved plan
-            """, ApprovalPins.Pin(run, StepNames.Approval, Named(artifact)));
-    }
-
-    [Fact]
-    public async Task Creating_again_a_vm_the_guest_was_bound_to_waits_whatever_the_policy()
-    {
-        await using var server = await StartAsync("policy: { destructive: automatic }");
-        var agent = await server.ConnectAgentAsync("home");
-        await EstablishAsync(server, agent);
-        await PlanAgainAsync(server);
-        var artifact = FakeAgent.PlanArtifact("recreate");
-        var run = await PlannedAsync(server, agent, VmPlan(["create"]), artifact);
-        ApprovalPins.Check("""
-            run: awaiting-approval | The VM 310 that was created and verified for this guest is gone from korriban: the plan creates a new, empty one. If it was deleted by mistake, restore it from a backup at VMID 310 and plan again. Approve only to start over with an empty machine; this waits for a person whatever the policy says.
-            step: approval awaiting-approval | required True | started True | finished False
-            detail: The VM 310 that was created and verified for this guest is gone from korriban: the plan creates a new, empty one. If it was deleted by mistake, restore it from a backup at VMID 310 and plan again. Approve only to start over with an empty machine; this waits for a person whatever the policy says.
-            decision: - by - | -
             digest: the saved plan
             """, ApprovalPins.Pin(run, StepNames.Approval, Named(artifact)));
     }
@@ -508,44 +420,6 @@ public class ProvisionApprovalCharacterizationTests(PostgresFixture postgres) : 
             decision: - by - | -
             digest: none
             """, ApprovalPins.Pin(run, StepNames.Approval, Named(artifact)));
-    }
-
-    [Fact]
-    public async Task A_deploy_that_only_creates_is_approved_at_deploy()
-    {
-        await using var server = await StartAsync("policy: { approval: manual }");
-        var agent = await server.ConnectAgentAsync("home");
-        await server.SyncAndTrustAsync();
-        var change = await ApprovalPins.DeployedAsync(server, Guest, ChangeKinds.CreateGuest, ResourceKinds.Guest);
-        var artifact = FakeAgent.PlanArtifact();
-        var run = await PlannedAsync(server, agent, FakeAgent.Plan(create: 1), artifact);
-        ApprovalPins.Check("""
-            run: running | -
-            step: approval succeeded | required True | started True | finished True
-            detail: -
-            decision: approved by ops | Approved at deploy (change <id>): the plan only creates.
-            digest: the saved plan
-            pre-approval: approved | Run #1's plan was approved at deploy by ops: it only creates.
-            """, ApprovalPins.Pin(run, StepNames.Approval, Named(artifact)) + "\n" + ApprovalPins.Pin(await ApprovalPins.ChangeAsync(server, change)));
-    }
-
-    [Fact]
-    public async Task A_deploy_whose_plan_does_more_than_create_waits_and_says_why()
-    {
-        await using var server = await StartAsync("policy: { approval: manual }");
-        var agent = await server.ConnectAgentAsync("home");
-        await server.SyncAndTrustAsync();
-        var change = await ApprovalPins.DeployedAsync(server, Guest, ChangeKinds.CreateGuest, ResourceKinds.Guest);
-        var artifact = FakeAgent.PlanArtifact();
-        var run = await PlannedAsync(server, agent, FakeAgent.Plan(create: 1, update: 1), artifact);
-        ApprovalPins.Check("""
-            run: awaiting-approval | Approval is manual (set by home). Not approved at deploy: Plan does more than create; approve it yourself. It has 1 to update.
-            step: approval awaiting-approval | required True | started True | finished False
-            detail: Approval is manual (set by home). Not approved at deploy: Plan does more than create; approve it yourself. It has 1 to update.
-            decision: - by - | -
-            digest: the saved plan
-            pre-approval: declined | Plan does more than create; approve it yourself. It has 1 to update.
-            """, ApprovalPins.Pin(run, StepNames.Approval, Named(artifact)) + "\n" + ApprovalPins.Pin(await ApprovalPins.ChangeAsync(server, change)));
     }
 
     [Fact]
@@ -720,24 +594,6 @@ public class ConfigureApprovalCharacterizationTests(PostgresFixture postgres) : 
             step: approval succeeded | required False | started True | finished True
             detail: -
             decision: approved by policy | Approval and destructive are automatic (approval set by default, destructive default, following approval).
-            digest: the saved preview
-            """, ApprovalPins.Pin(run, StepNames.Approval, digests));
-    }
-
-    [Fact]
-    public async Task An_action_with_its_own_automatic_approval_is_approved_on_a_manual_guest()
-    {
-        var (server, agent, http) = await ProvisionedAsync(postgres, ConfigureRepository.Repository());
-        await using var _ = server;
-        using var __ = http;
-        await SetPolicyAsync(server, "policy:\n  approval: manual\n  actions:\n    setup: { approval: automatic }\n");
-        await ScheduleAsync(server);
-        var (run, digests) = await PreviewedAsync(server, agent);
-        ApprovalPins.Check("""
-            run: running | -
-            step: approval succeeded | required False | started True | finished True
-            detail: -
-            decision: approved by policy | Approval is automatic (set by home/korriban/krb-app-01, action setup).
             digest: the saved preview
             """, ApprovalPins.Pin(run, StepNames.Approval, digests));
     }

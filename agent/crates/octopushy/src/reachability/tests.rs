@@ -171,8 +171,10 @@ async fn ssh_against_http_is_the_wrong_protocol() {
 #[tokio::test]
 async fn a_silent_service_times_out_within_the_probe_timeout() {
     let port = talker(b"").await;
+    let mut p = probe("ssh", "127.0.0.1", port, "", "tool");
+    p.timeout_seconds = 1;
     let started = Instant::now();
-    let o = run(probe("ssh", "127.0.0.1", port, "", "tool")).await;
+    let o = run(p).await;
     assert_eq!(o.status, "timeout", "{o:?}");
     assert!(started.elapsed() < Duration::from_secs(6));
 }
@@ -567,14 +569,16 @@ async fn a_runtime_that_does_not_answer_before_the_relay_starts_holds_no_probe()
     prober.probe(&p, &cancel).await;
     assert!(started.elapsed() < Duration::from_secs(5));
 
-    // Nothing it started is left running.
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    // Nothing it started is left running half a second later.
     let pids = std::fs::read_to_string(&pids).unwrap();
     assert!(!pids.is_empty());
+    let until = Instant::now() + Duration::from_millis(500);
     for pid in pids.lines() {
         let pid: libc::pid_t = pid.parse().unwrap();
         // SAFETY: signal 0 only checks that the process exists.
-        let alive = unsafe { libc::kill(pid, 0) } == 0;
-        assert!(!alive, "{pid} is still running");
+        while unsafe { libc::kill(pid, 0) } == 0 {
+            assert!(Instant::now() < until, "{pid} is still running");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
     }
 }
