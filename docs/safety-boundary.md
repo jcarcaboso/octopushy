@@ -115,7 +115,7 @@ included, and its page asks for trust again, as for a new endpoint. Until an ope
 trusts it as managed, its keys and endpoints stay refused to every other installation's
 work.
 
-The installation page and the inventory show it as **Observed only**, and the API's
+A node's panel and page show it as **Observed only**, and the API's
 installation summary has `managed: false`; its trust has `managementChanged: true`
 while it waits for that trust.
 

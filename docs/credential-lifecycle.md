@@ -136,7 +136,7 @@ refused, naming what holds it, while any of these uses the key:
   be given it, or one that was given it and still reports, whose logs and outputs
   are masked with it.
 
-**Used by** on the Variables page reads the same head revision.
+**Used by** in the Vault reads the same head revision.
 
 Otherwise every version's encrypted value goes, and the key leaves the list. What
 stays is the evidence: the resolution records of which attempt and agent received

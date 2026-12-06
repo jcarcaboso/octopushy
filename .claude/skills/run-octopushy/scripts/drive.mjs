@@ -67,25 +67,38 @@ export async function open({ width = 1400, height = 800, base = defaultBase, use
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { page, base, check, shot, finish } = await open();
+  // RUN_BASE points the smoke test at another app, such as `just mock` on http://127.0.0.1:5176.
+  const { page, base, check, shot, finish } = await open({ base: process.env.RUN_BASE ?? defaultBase });
+  // Each page by its heading; a System tab also by its tab, marked as the current one.
   const pages = [
-    ["/", "Overview"],
-    ["/inventory", "Inventory"],
+    ["/", "Home"],
+    ["/services", "Services"],
+    ["/machines", "Machines"],
+    ["/nodes", "Nodes"],
     ["/runs", "Runs"],
-    ["/agents", "Agents"],
-    ["/variables", "Variables"],
-    ["/repository", "Repository"],
-    ["/editor", "Editor"],
+    ["/vault", "Vault"],
+    ["/vault?tab=keys", "Vault", "keys"],
+    ["/system", "System", "repository", "Repository"],
+    ["/system/editor", "System", "editor", "Editor"],
+    ["/system/agents", "System", "agents", "Agents"],
+    ["/system/events", "System", "history", "History"],
+    ["/system/tokens", "System", "tokens", "Tokens"],
+    ["/system/backup", "System", "backup", "Backup"],
+    ["/system/appearance", "System", "appearance", "Appearance"],
   ];
-  for (const [path, title] of pages) {
-    await check(`${path} shows ${title}`, async () => {
+  for (const [path, title, name = title.toLowerCase(), tab] of pages) {
+    await check(`${path} shows ${tab ? `${title}, ${tab}` : title}`, async () => {
       await page.goto(`${base}${path}`);
       await page.getByRole("heading", { name: title, level: 1 }).waitFor();
-      await shot(title.toLowerCase());
+      if (tab) {
+        const current = page.getByRole("navigation", { name: "System" }).getByRole("link", { name: new RegExp(`^${tab}`) });
+        if ((await current.getAttribute("aria-current")) !== "page") throw new Error(`the ${tab} tab is not the current one`);
+      }
+      await shot(name);
     });
   }
-  await check("secret values never reach the Variables page", async () => {
-    await page.goto(`${base}/variables`);
+  await check("secret values never reach the Vault's keys", async () => {
+    await page.goto(`${base}/vault?tab=keys`);
     await page.getByRole("region", { name: "Variable store entries" }).waitFor();
     if ((await page.content()).includes("MARKER-secret")) throw new Error("a secret value is in the page");
   });

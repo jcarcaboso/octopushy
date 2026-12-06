@@ -274,7 +274,8 @@ because committing is off or the resource cannot be changed, is not.
 
 ## The workflow wizard
 
-**Deploy**, in the navigation, opens `/deploy`. It is generic: it knows workflows, not what they are for, so an Octopushy
+**New machine**, on Nodes and on a node's panel and page, opens it over Nodes (`/nodes?new=machine`; the old `/deploy`
+leads there). It is generic: it knows workflows, not what they are for, so an Octopushy
 worker is the `octopushy-worker` workflow deployed like any other. Its steps:
 
 1. **Workflow.** A card for each workflow from `GET /api/workflows`: its description, what it manages, the newest release
