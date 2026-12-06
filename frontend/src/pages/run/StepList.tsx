@@ -2,7 +2,8 @@ import { ChevronRight } from "lucide-react";
 import { useId, useState } from "react";
 import { Link } from "react-router";
 import type { RunDetail, Step } from "../../api/types";
-import { Badge, StatusBadge, StatusMark } from "../../components/Badge";
+import { Badge } from "../../components/Badge";
+import { StateMark } from "../../components/StateMark";
 import { RelativeTime } from "../../components/RelativeTime";
 import { useNow } from "../../components/useNow";
 import type { Tone } from "../../components/status";
@@ -10,6 +11,7 @@ import type { PlanCounts } from "../../lib/plan";
 import { elapsed, formatDuration } from "../../lib/time";
 import { StepBody } from "./StepTimeline";
 import { decisionNote, describe, stepName, stepTitle } from "./steps";
+import { paths } from "../../lib/paths";
 
 /**
  * Steps that open on their own: the ones that need a look. A step that awaits approval is not one of them,
@@ -49,7 +51,7 @@ function StepRow({ step, detail, open, onToggle }: { step: Step; detail: RunDeta
   return (
     <li className={`step-row${quiet ? " step-row--quiet" : ""}`} data-status={step.status}>
       <button type="button" className="step-row__head" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
-        <StatusMark status={step.status} />
+        <StateMark status={step.status} iconOnly />
         <span className="step-row__stage mono">{step.stage ?? ""}</span>
         <span className="step-row__name">
           <span className="step-row__title">{stepName(step)}</span>
@@ -68,7 +70,7 @@ function StepRow({ step, detail, open, onToggle }: { step: Step; detail: RunDeta
       {open ? (
         <div id={bodyId} className="step-row__body" role="region" aria-label={stepTitle(step)}>
           <div className="step-row__meta">
-            <StatusBadge status={step.status} />
+            <StateMark status={step.status} />
             {step.startedAt ? (
               <span className="muted small">
                 started <RelativeTime value={step.startedAt} />
@@ -83,7 +85,7 @@ function StepRow({ step, detail, open, onToggle }: { step: Step; detail: RunDeta
               {step.status === "blocked" ? (
                 <>
                   {" "}
-                  <Link to="/variables">Open Variables</Link>
+                  <Link to={paths.vault}>Open Vault</Link>
                 </>
               ) : null}
             </p>

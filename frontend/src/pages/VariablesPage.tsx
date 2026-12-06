@@ -1,11 +1,10 @@
 import { ChevronRight, Eye, EyeOff, FolderTree as FolderTreeIcon, KeyRound, List, Plus, Search, TriangleAlert, X } from "lucide-react";
-import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useRevealVariables, useVariables } from "../api/queries";
 import type { MissingVariable, Variable } from "../api/types";
 import { Callout } from "../components/Callout";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorMessage, PageSkeleton } from "../components/States";
 import { EntryList } from "./variables/EntryList";
 import { EntryPane } from "./variables/EntryPane";
@@ -81,7 +80,11 @@ function Missing({ missing, onSet }: { missing: MissingVariable[]; onSet: (key: 
   );
 }
 
-export function VariablesPage() {
+/**
+ * The variable store as it is: a tree of key paths, a list and an entry pane, shown in the Vault's Keys tab. `head`
+ * draws the tab's heading, given the store's actions.
+ */
+export function VariablesPage({ head }: { head: (actions: ReactNode) => ReactNode }) {
   const { data, error, isPending, refetch } = useVariables();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -435,16 +438,12 @@ export function VariablesPage() {
   return (
     <LeaveContext value={leave}>
       <div className="vars-page">
-        <PageHeader
-          title="Variables"
-          meta="The variable store: values kept outside Git, referenced from definitions by key."
-          actions={
-            <>
-              {data ? <OptionsMenu entries={entries} /> : null}
-              {setButton}
-            </>
-          }
-        />
+        {head(
+          <>
+            {data ? <OptionsMenu entries={entries} /> : null}
+            {setButton}
+          </>,
+        )}
         {isPending ? (
           <PageSkeleton rows={2} />
         ) : !data ? (

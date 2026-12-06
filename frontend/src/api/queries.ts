@@ -25,7 +25,6 @@ import type {
 
 export const keys = {
   auth: ["auth"] as const,
-  overview: ["overview"] as const,
   inventory: ["inventory"] as const,
   uptime: ["uptime"] as const,
   notifications: ["notifications"] as const,
@@ -85,14 +84,6 @@ export function useAuthState() {
     queryKey: keys.auth,
     queryFn: () => unwrap(api.GET("/api/auth/state")),
     staleTime: 60_000,
-  });
-}
-
-export function useOverview() {
-  return useQuery({
-    queryKey: keys.overview,
-    queryFn: () => unwrap(api.GET("/api/overview")),
-    refetchInterval: 10_000,
   });
 }
 
@@ -291,6 +282,8 @@ export function useVariables() {
   return useQuery({
     queryKey: keys.variables,
     queryFn: () => unwrap(api.GET("/api/variables")),
+    // The top bar's Down now lists keys nobody set: a key a sync newly references shows without waiting for focus.
+    refetchInterval: 30_000,
   });
 }
 
@@ -365,7 +358,7 @@ function useRefreshRuns() {
   const client = useQueryClient();
   return () =>
     Promise.all(
-      ["overview", "inventory", "guest", "service", "installation", "runs", "run"].map((key) =>
+      ["inventory", "guest", "service", "installation", "runs", "run"].map((key) =>
         client.invalidateQueries({ queryKey: [key] }),
       ),
     );
@@ -480,7 +473,7 @@ export function useObserveInstallation() {
     mutationFn: (id: string) =>
       unwrap(api.POST("/api/installations/{id}/observe", { params: { path: { id } } })),
     onSuccess: () =>
-      Promise.all(["overview", "inventory", "installation"].map((key) => client.invalidateQueries({ queryKey: [key] }))),
+      Promise.all(["inventory", "installation"].map((key) => client.invalidateQueries({ queryKey: [key] }))),
   });
 }
 
@@ -633,10 +626,7 @@ export function useDeleteAgent() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.DELETE("/api/agents/{id}", { params: { path: { id } } })),
-    onSettled: () => Promise.all([
-      client.invalidateQueries({ queryKey: keys.agents }),
-      client.invalidateQueries({ queryKey: keys.overview }),
-    ]),
+    onSettled: () => client.invalidateQueries({ queryKey: keys.agents }),
   });
 }
 
@@ -838,7 +828,6 @@ export function useUpdateRepository() {
     mutationFn: (body: RepositoryUpdate) => unwrap(api.PUT("/api/repository", { body })),
     onSuccess: (repository) => client.setQueryData(keys.repository, repository),
     onSettled: () => {
-      void client.invalidateQueries({ queryKey: keys.overview });
       void client.invalidateQueries({ queryKey: keys.revisions });
     },
   });
@@ -850,7 +839,6 @@ export function useTrustWorkflowSource() {
     mutationFn: (body: ConfirmWorkflowSource) => unwrap(api.POST("/api/repository/workflows/trust", { body })),
     onSuccess: (repository) => client.setQueryData(keys.repository, repository),
     onSettled: () => {
-      void client.invalidateQueries({ queryKey: keys.overview });
       void client.invalidateQueries({ queryKey: keys.revisions });
     },
   });

@@ -87,3 +87,14 @@ export const levelTones: Record<BumpLevel, Tone> = {
   unchanged: "muted",
 };
 
+
+/** The block's colour: yellow for a decision, red for a failure, amber for an outcome nobody knows; else a quiet panel. */
+export function blockTone(status: string): "wait" | "fail" | "caution" | null {
+  if (status === "awaiting-approval") return "wait";
+  if (status === "failed") return "fail";
+  if (status === "uncertain" || status === "blocked") return "caution";
+  return null;
+}
+
+/** A run that is on a solid block, so its buttons are `button--ink` and `button--on-colour`. */
+export const onBlock = (status: string) => blockTone(status) !== null;

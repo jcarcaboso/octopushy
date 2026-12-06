@@ -1,5 +1,6 @@
 import type { Variable } from "../../api/types";
 import { buildTree, parentFolders, type TreeNode } from "../../lib/fileTree";
+import { paths } from "../../lib/paths";
 
 export interface Folder {
   name: string;
@@ -69,7 +70,7 @@ export function lastSegment(path: string): string {
 
 /** A link to a folder; "" is the root, and any folder link opens the folder view. */
 export function folderHref(path: string): string {
-  return `/variables?folder=${encodeURIComponent(path).replaceAll("%2F", "/")}`;
+  return `${paths.vault}?folder=${encodeURIComponent(path).replaceAll("%2F", "/")}`;
 }
 
 /** A link that opens an entry, keeping the folder being browsed; null keeps the stored view. */
@@ -77,7 +78,7 @@ export function entryHref(key: string, folder: string | null): string {
   const query = new URLSearchParams();
   if (folder !== null) query.set("folder", folder);
   query.set("key", key);
-  return `/variables?${query.toString().replaceAll("%2F", "/")}`;
+  return `${paths.vault}?${query.toString().replaceAll("%2F", "/")}`;
 }
 
 /** The folder a key sits in: "a/b/c" → "a/b", "solo" → "". */

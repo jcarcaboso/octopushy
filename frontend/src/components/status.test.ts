@@ -31,6 +31,30 @@ describe("statusStyle", () => {
   });
 
   it("falls back to a readable label for unknown statuses", () => {
-    expect(statusStyle("waiting-for-capacity")).toEqual({ label: "Waiting for capacity", tone: "neutral", icon: "dot" });
+    expect(statusStyle("waiting-for-capacity")).toEqual({
+      label: "Waiting for capacity",
+      tone: "neutral",
+      icon: "dot",
+      word: "Waiting for capacity",
+      state: "idle",
+      mark: "circle",
+    });
+  });
+
+  it("carries Deck's word, tone and icon for each state", () => {
+    expect(statusStyle("awaiting-approval")).toMatchObject({ word: "Waiting for you", state: "wait", mark: "hand" });
+    expect(statusStyle("waiting-for-approval")).toMatchObject({ word: "Waiting for you", state: "wait" });
+    expect(statusStyle("failed")).toMatchObject({ word: "Failed", state: "fail", mark: "circle-x" });
+    expect(statusStyle("down")).toMatchObject({ word: "Down", state: "fail", mark: "circle-x" });
+    expect(statusStyle("offline")).toMatchObject({ word: "Offline", state: "fail", mark: "unplug" });
+    expect(statusStyle("running")).toMatchObject({ state: "live", mark: "loader-circle" });
+    expect(statusStyle("blocked")).toMatchObject({ state: "caution", mark: "ban" });
+    expect(statusStyle("uncertain")).toMatchObject({ state: "caution", mark: "circle-question-mark" });
+    expect(statusStyle("in-sync")).toMatchObject({ state: "ok", mark: "circle-check" });
+    expect(statusStyle("cancelled")).toMatchObject({ state: "idle", mark: "circle-minus" });
+  });
+
+  it("tells uncertain from blocked by its icon, since both are caution", () => {
+    expect(statusStyle("uncertain").mark).not.toBe(statusStyle("blocked").mark);
   });
 });

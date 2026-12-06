@@ -1,0 +1,556 @@
+/* ---------- Nodes: tall rows made to compare, the size check, a node's meters, New machine (pages/NodesPage, components/NewMachine) ---------- */
+
+/* A bar: how much of a total is used or given out, and the slice a new machine would add. */
+.cbar {
+  position: relative;
+  display: block;
+  height: 8px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--surface-4);
+}
+
+.cbar__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 4px;
+  background: var(--text-3);
+}
+
+.cbar[data-tone="use"] .cbar__fill {
+  background: var(--node);
+}
+
+.cbar[data-tone="hot"] .cbar__fill {
+  background: var(--caution);
+}
+
+.cbar__add {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 0 4px 4px 0;
+  background: var(--ok);
+}
+
+.cbar__add[data-over="soft"] {
+  background: var(--caution);
+}
+
+.cbar__add[data-over="hard"] {
+  background: var(--fail);
+}
+
+/* The list: few rows, each a tall card. */
+.nodes-page .dl {
+  --dl-gap: 18px;
+}
+
+.nodes-page .dl__row {
+  min-height: 108px;
+  margin-bottom: 12px;
+  padding-top: 16px;
+  padding-bottom: 16px;
+  border-radius: var(--r-l);
+  background: var(--surface-1);
+}
+
+.nodes-page .dl__row::before {
+  display: none;
+}
+
+.nodes-page .dl__row[data-clickable]:hover,
+.nodes-page .dl__row:focus-within {
+  background: var(--surface-2);
+}
+
+.nodes-page .dl__row[data-selected] {
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+
+.nodes-page .dl__head {
+  padding-bottom: 10px;
+}
+
+.nodes-page .namecell {
+  gap: 14px;
+}
+
+.nodes-page .row__title {
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.nrow__state {
+  margin-top: 2px;
+  font-size: 14px;
+}
+
+.nrow__tech {
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+.ncell {
+  min-width: 0;
+}
+
+.ncell__label {
+  display: none;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.ncell__big {
+  color: var(--text);
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.ncell__big small {
+  margin-left: 1px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 450;
+  letter-spacing: 0;
+}
+
+.ncell__over {
+  margin-top: 4px;
+  color: var(--caution);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ncell--off {
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.ncell--machines {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px 14px;
+}
+
+.ncell--machines .ncell__big {
+  flex: none;
+  min-width: 18px;
+}
+
+.ncell__list {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ncell--ctl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.ncell--ctl .st {
+  font-size: 14px;
+  text-align: right;
+}
+
+/* A machine that is not fine, named, with its state in icon and word; it opens the machine's panel. */
+.nchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.nchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: var(--r-m);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 560;
+}
+
+.nchip:hover {
+  background: var(--surface-4);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.nchip__name {
+  min-width: 2ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nchip .st {
+  flex: none;
+  font-size: 12px;
+}
+
+.nchip .st svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Past three, one chip counts the rest and opens the node's panel, so rows stay comparable. */
+.nchip--more {
+  color: var(--text-2);
+}
+
+/* The size check in the head. */
+.fitbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.fitbox label {
+  color: var(--text-2);
+  font-weight: 450;
+}
+
+.fitbox label,
+.fitbox span {
+  white-space: nowrap;
+}
+
+.fitbox input.fitbox__in {
+  flex: none;
+  width: 52px;
+  min-height: 0;
+  height: 34px;
+  padding: 0 8px;
+  text-align: center;
+}
+
+/* A node's meters in its panel and page. */
+.nmeters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 24px;
+}
+
+.nmeter__label {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.nmeter__big {
+  margin-top: 2px;
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.nmeter__big small {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 450;
+  letter-spacing: 0;
+}
+
+.nmeter__foot {
+  margin-top: 6px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.over {
+  color: var(--caution);
+  font-weight: 600;
+}
+
+.detail .nmeters {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.prow--machine .st {
+  flex: none;
+  font-size: 14px;
+}
+
+.prow--other .prow__title {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+/* New machine. */
+.nm {
+  display: grid;
+  gap: 18px;
+}
+
+.nm__group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.nm__label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.nm__tpls {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+}
+
+.nm__tpl,
+.nm__node {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 12px 8px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--surface-2);
+  cursor: pointer;
+}
+
+.nm__tpl:hover,
+.nm__node:hover {
+  border-color: var(--edge-2);
+}
+
+.nm__tpl:has(input:checked),
+.nm__node:has(input:checked) {
+  border-color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--text);
+}
+
+.nm__tpl:has(input:focus-visible),
+.nm__node:has(input:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.nm__tpl[data-disabled],
+.nm__node[data-disabled] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.nm__tid {
+  display: grid;
+  min-width: 0;
+}
+
+.nm__tname {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nm__tsub {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.nm__nodes {
+  display: grid;
+  gap: 6px;
+}
+
+.nm__name {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.nm__verdict .st {
+  font-size: 14px;
+}
+
+.nm__reason {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.nm__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 16px;
+  align-items: start;
+}
+
+.nm__row--3 {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.nm__pin {
+  align-self: center;
+}
+
+.nm__cap {
+  padding: 14px 16px;
+  border-radius: var(--r-m);
+  background: var(--surface-2);
+}
+
+.nm__meter {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  margin-top: 6px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.nm__meter .cbar {
+  margin-top: 0;
+}
+
+.nm__meter b {
+  color: var(--text);
+  font-weight: 620;
+  white-space: nowrap;
+}
+
+.nm__of {
+  color: var(--text-2);
+  font-weight: 450;
+}
+
+.nm__part {
+  display: grid;
+  gap: 12px;
+}
+
+.nm__switch {
+  justify-self: start;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.nm__foot {
+  position: sticky;
+  bottom: calc(-1 * var(--space-4));
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-4));
+  padding: 12px var(--space-5);
+  border-top: 1px solid var(--line);
+  background: var(--surface-1);
+}
+
+.nm__missing {
+  margin-right: auto;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+/* A middling width: the panel open beside the list. */
+@media (max-width: 1279px) {
+  .ncell__big {
+    font-size: 19px;
+  }
+}
+
+/* A phone: each node a card, its figures two by two, each with its label. */
+@media (max-width: 719px) {
+  .nodes-page .dl__row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px 18px;
+    padding: 16px;
+  }
+
+  .nodes-page .dl__c--name,
+  .nodes-page .dl__c--machines,
+  .nodes-page .dl__c--ctl {
+    grid-column: 1 / -1;
+  }
+
+  .nm__tpls {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .nm__tpl {
+    padding: 6px 8px 6px 6px;
+  }
+
+  .nm__cancel {
+    display: none;
+  }
+
+  .nodes-page .dl__c--ctl {
+    justify-self: stretch;
+  }
+
+  .ncell__label {
+    display: block;
+  }
+
+  .ncell--ctl {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .ncell--machines {
+    flex-wrap: wrap;
+  }
+
+  .ncell--machines .ncell__label {
+    flex-basis: 100%;
+  }
+
+  .fitbox {
+    flex-wrap: wrap;
+  }
+
+  .nodes-page .list-head {
+    flex-wrap: wrap;
+  }
+
+  .nodes-page .list-head__actions {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
+  .nm__row--3 {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .nm__row--3 > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .detail .nmeters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -1,6 +1,6 @@
 ---
 name: run-octopushy
-description: Launch Octopushy from this checkout and drive it in a real headless browser. Use whenever asked to run, start, demo or screenshot the app, to reproduce something in the web interface, or to confirm a frontend or API change in the real app and not just in tests, even if nobody says "browser". Covers the Variables, Inventory, Runs, Agents, Repository and Editor pages, and `just demo` when real plans or an agent are needed.
+description: Launch Octopushy from this checkout and drive it in a real headless browser. Use whenever asked to run, start, demo or screenshot the app, to reproduce something in the web interface, or to confirm a frontend or API change in the real app and not just in tests, even if nobody says "browser". Covers Home, Services, Machines, Nodes, Runs, the Vault and every System tab (Repository, Editor, Agents, History, Tokens, Backup, Appearance), and `just demo` when real plans or an agent are needed.
 ---
 
 # Run Octopushy
@@ -23,14 +23,14 @@ Default to `stack.sh` when the check involves the server. Without an agent, runs
 
 ## Mock API
 
-`just mock` serves the app on http://127.0.0.1:5176 against `frontend/mock`, a Node server with fixed, realistic data: runs waiting for approval (provision, configure, outcome, pipeline), running, succeeded and failed. It starts in about a second, needs no podman or dotnet, and is already signed in. Approving and rejecting work, in memory. It is not the backend, so it proves nothing about the server; use it for layout and copy. `frontend/mock/README.md` lists the scenario URLs. Run it in the background and stop it like the demo, by its process group. `open({ base: "http://127.0.0.1:5176" })` works as is, since `open()` skips sign-in when the app is already signed in.
+`just mock` serves the app on http://127.0.0.1:5176 against `frontend/mock`, a Node server with fixed, realistic data: runs waiting for approval (provision, configure, outcome, pipeline), running, succeeded and failed. It starts in about a second, needs no podman or dotnet, and is already signed in. Approving and rejecting work, in memory. It is not the backend, so it proves nothing about the server; use it for layout and copy. `frontend/mock/README.md` lists the scenario URLs. Run it in the background and stop it like the demo, by its process group. `open({ base: "http://127.0.0.1:5176" })` works as is, since `open()` skips sign-in when the app is already signed in, and the smoke test runs against it with `RUN_BASE=http://127.0.0.1:5176 node $S/drive.mjs`.
 
 ## Launch and drive
 
 ```bash
 $S/stack.sh browser                 # once per machine; instant after that
 $S/stack.sh up                      # builds, starts, seeds, and returns
-node $S/drive.mjs                   # smoke test: every page, exit 0 when clean
+node $S/drive.mjs                   # smoke test: every page and System tab, exit 0 when clean
 ```
 
 Then write a short script for what you actually came to check. Keep it in `.dev/run/`, which is gitignored and cleared by the next `up`, so it never needs tidying:
@@ -42,7 +42,7 @@ import { open } from "../../.claude/skills/run-octopushy/scripts/drive.mjs";
 const { page, base, check, shot, finish } = await open();
 const table = () => page.getByRole("region", { name: "Variable store entries" });
 
-await page.goto(`${base}/variables?folder=proxmox/korriban`);
+await page.goto(`${base}/vault?folder=proxmox/korriban`);
 await check("the folder lists its keys", async () => {
   await table().getByText("read-only-token", { exact: true }).waitFor();
 });
@@ -91,10 +91,17 @@ Vite serves frontend edits as they are saved. Server changes need `down` and `up
 - **Substring text matches.** `getByText("token")` also matches `read-only-token` and can pass on the wrong row. Pass `{ exact: true }`.
 - **A check that cannot fail proves nothing.** Click the real link and assert where it lands, instead of stubbing a page or asserting that an element exists.
 - **The poll interval has a 10 second minimum.** `PUT /api/repository` with a lower `pollSeconds` returns 400.
-- **The Installation page shows its token link only for the single `connection.token` form.** The e2e lab uses `readOnlyToken` and `privilegedToken`, so edit the copy in `.dev/run/lab` to see it.
+- **A node's page shows its token link only for the single `connection.token` form.** The e2e lab uses `readOnlyToken` and `privilegedToken`, so edit the copy in `.dev/run/lab` to see it. The token and the rest of the connection are in Advanced.
+- **Simple and Advanced.** Technical columns, unmanaged machines, the Vault's Keys tab and the folded sections of a page show in Advanced only. The switch is in the top bar (Shift+A), kept in `localStorage` under `octopushy.prefs`; set it before the page loads with `page.addInitScript(() => localStorage.setItem("octopushy.prefs", JSON.stringify({ view: "advanced" })))`.
 - **`system/` keys exist from the first start.** The server creates `system/agent-ca/*`, and `GET /api/variables` lists them under `.system`, not `.entries`.
 
-### Variables page
+### Pages
+
+- **Lists** (Services, Machines, Nodes, Runs): the table is `getByRole("table", { name: "Machines" })`; a row's name is a link to `?peek=<id>`, which opens the side panel, a region named after the row. `j`, `k`, Escape and `o` work as in the app.
+- **Vault:** `/vault` lists credentials under what uses them, each opening its panel; `/vault?tab=keys`, `?key=` or `?folder=` shows the store's own tree, the old Variables view, below.
+- **System:** one page with a tab row, `getByRole("navigation", { name: "System" })`; the current tab has `aria-current="page"`.
+
+### The Vault's keys
 
 - **Key field:** `getByLabel("Key", { exact: true })`.
 - **Prefilled key:** `fill()` replaces the folder prefix. To type after it, use `pressSequentially`.
@@ -112,7 +119,7 @@ Vite serves frontend edits as they are saved. Server changes need `down` and `up
 PATH="$($S/stack.sh shim):$PATH" just demo
 ```
 
-It serves http://127.0.0.1:5174, user `demo`, password `octopushy-demo`, with logs in `.dev/demo`, and it can run alongside `stack.sh`. The first build compiles the Rust agent, which takes a few minutes. It also uses the long-lived `octopushy-dev-pg` container and volume, which stay after it stops. To plan, trust the Proxmox installation on its Inventory page first; the first plan then waits for approval.
+It serves http://127.0.0.1:5174, user `demo`, password `octopushy-demo`, with logs in `.dev/demo`, and it can run alongside `stack.sh`. The first build compiles the Rust agent, which takes a few minutes. It also uses the long-lived `octopushy-dev-pg` container and volume, which stay after it stops. To plan, trust the Proxmox installation on its node's page (Nodes, then the node) first; the first plan then waits for approval.
 
 `drive.mjs` signs in to the light stack by default; for the demo pass them: `open({ base: "http://127.0.0.1:5174", user: "demo", password: "octopushy-demo" })`, and `shots` for where screenshots go.
 

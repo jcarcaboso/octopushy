@@ -55,7 +55,7 @@ describe("repository page", () => {
       }),
       "POST /api/repository/sync": () => undefined,
     });
-    renderAt(<RepositoryPage />, { path: "/repository", route: "/repository" });
+    renderAt(<RepositoryPage />, { path: "/system", route: "/system" });
 
     const current = within(await screen.findByRole("region", { name: "Current revision" }));
     expect(current.getByText("Valid")).toBeVisible();
@@ -83,7 +83,7 @@ describe("repository page", () => {
       "GET /api/repository/revisions": () => [revision()],
       "PUT /api/repository": ({ body }) => (stored = { ...stored, pollSeconds: (body as { pollSeconds: number }).pollSeconds }),
     });
-    renderAt(<RepositoryPage />, { path: "/repository", route: "/repository" });
+    renderAt(<RepositoryPage />, { path: "/system", route: "/system" });
 
     const source = within(await screen.findByRole("region", { name: "Source" }));
     expect(source.getByText("https://git.example.org/lab.git")).toBeVisible();
@@ -126,7 +126,7 @@ describe("repository page", () => {
         return undefined;
       },
     });
-    renderAt(<RepositoryPage />, { path: "/repository", route: "/repository" });
+    renderAt(<RepositoryPage />, { path: "/system", route: "/system" });
 
     await user.click(await screen.findByRole("button", { name: "Sync now" }));
     expect(screen.getByRole("button", { name: "Syncing…" })).toBeDisabled();
@@ -149,7 +149,7 @@ describe("repository page", () => {
           : { ...repository(), lastFetchAt: "2026-10-23T09:00:00Z" },
       "GET /api/repository/revisions": () => [revision()],
     });
-    renderAt(<RepositoryPage />, { path: "/repository", route: "/repository" });
+    renderAt(<RepositoryPage />, { path: "/system", route: "/system" });
 
     expect(await screen.findByText("No new commits on main")).toBeVisible();
     expect(screen.getByRole("button", { name: "Syncing…" })).toBeDisabled();
@@ -166,7 +166,7 @@ describe("repository page", () => {
       "POST /api/repository/sync": () =>
         new Response(JSON.stringify({ status: 503, title: "Unavailable" }), { status: 503, headers: { "content-type": "application/problem+json" } }),
     });
-    renderAt(<RepositoryPage />, { path: "/repository", route: "/repository" });
+    renderAt(<RepositoryPage />, { path: "/system", route: "/system" });
 
     await user.click(await screen.findByRole("button", { name: "Sync now" }));
     expect(await screen.findByText("Unavailable")).toBeVisible();
@@ -179,7 +179,7 @@ describe("repository page", () => {
       "GET /api/repository": () => ({ ...repository(), url: null, lastFetchAt: null, headCommit: null, revision: null }),
       "GET /api/repository/revisions": () => [],
     });
-    renderAt(<RepositoryPage />, { path: "/repository", route: "/repository" });
+    renderAt(<RepositoryPage />, { path: "/system", route: "/system" });
 
     expect(await screen.findByLabelText("URL")).toHaveValue("");
     expect(screen.getByText("Not connected")).toBeVisible();
@@ -194,7 +194,7 @@ describe("repository page", () => {
       "GET /api/repository": () => repository(many[0]),
       "GET /api/repository/revisions": () => many,
     });
-    renderAt(<RepositoryPage />, { path: "/repository", route: "/repository" });
+    renderAt(<RepositoryPage />, { path: "/system", route: "/system" });
 
     const history = within(await screen.findByRole("list", { name: "Revision history" }));
     expect(history.getAllByRole("listitem")).toHaveLength(15);
@@ -236,7 +236,7 @@ describe("repository page", () => {
       }),
       "GET /api/repository/revisions": () => [head, revision({ id: "revision-0", workflowsRepository: lab, workflowsDigest: "0lderd1g35t" })],
     });
-    renderAt(<RepositoryPage />, { path: "/repository", route: "/repository?tab=workflows" });
+    renderAt(<RepositoryPage />, { path: "/system", route: "/system?tab=workflows" });
 
     expect(await screen.findByRole("link", { name: "Workflows 1" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByText(lab)).toBeVisible();
@@ -253,7 +253,7 @@ describe("repository page", () => {
     expect(within(screen.getByRole("list", { name: "References to workflows that have no release" })).getByText("gone@1")).toBeVisible();
 
     // The same commit loaded twice differs only in what its workflows resolved to, so the history tells them apart.
-    await user.click(screen.getByRole("link", { name: "History" }));
+    await user.click(screen.getByRole("link", { name: "Commits" }));
     const history = within(await screen.findByRole("list", { name: "Revision history" }));
     expect(history.getByText("d1g35t0")).toBeVisible();
     expect(history.getByText("0lderd1")).toBeVisible();
@@ -267,7 +267,7 @@ describe("repository page", () => {
       "GET /api/repository/revisions": () => [],
       "POST /api/repository/workflows/trust": () => ({ ...repository(), workflowsTrust: { ...trust, pending: null, pendingCommit: null, confirmed: pair } }),
     });
-    renderAt(<RepositoryPage />, { path: "/repository", route: "/repository" });
+    renderAt(<RepositoryPage />, { path: "/system", route: "/system" });
     const button = await screen.findByRole("button", { name: "Confirm workflows source" });
     expect(screen.getAllByText("Waiting for trust")).toHaveLength(2);
     expect(screen.getByText(/Finish connecting the repository/)).toBeVisible();
@@ -293,7 +293,7 @@ describe("repository page", () => {
       "GET /api/repository/revisions": () => [revision()],
       "POST /api/repository/workflows/trust": () => new Response(JSON.stringify({ title: "The proposed workflows source changed. Sync and review it again." }), { status: 409, headers: { "content-type": "application/problem+json" } }),
     });
-    renderAt(<RepositoryPage />, { path: "/repository", route: "/repository" });
+    renderAt(<RepositoryPage />, { path: "/system", route: "/system" });
     expect(await screen.findByText(trust.pending.repository)).toBeVisible();
     expect(screen.getByText(trust.confirmed.repository)).toBeVisible();
     expect(screen.getByText("git/old")).toBeVisible();
@@ -315,7 +315,7 @@ describe("repository page", () => {
       } }),
       "GET /api/repository/revisions": () => [],
     });
-    renderAt(<RepositoryPage />, { path: "/repository", route: "/repository" });
+    renderAt(<RepositoryPage />, { path: "/system", route: "/system" });
     expect(await screen.findByText(/Server-local workflow sources/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Confirm workflows source" })).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();

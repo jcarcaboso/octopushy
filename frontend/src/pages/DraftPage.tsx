@@ -1,5 +1,6 @@
 import {
   CheckCheck,
+  ChevronLeft,
   Columns2,
   FilePlus,
   GitPullRequestArrow,
@@ -23,13 +24,12 @@ import {
   useValidateDraft,
 } from "../api/queries";
 import type { DraftDetail } from "../api/types";
-import { Badge } from "../components/Badge";
 import { Callout } from "../components/Callout";
-import { Card } from "../components/Card";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { IssueList } from "../components/IssueList";
 import { Commit } from "../components/Mono";
-import { PageHeader } from "../components/PageHeader";
+import { StateMark } from "../components/StateMark";
+import { useDocumentTitle } from "../components/useDocumentTitle";
 import { ErrorMessage, NotFound, PageSkeleton, Spinner } from "../components/States";
 import { parentFolders } from "../lib/fileTree";
 import { ChangeList } from "./editor/ChangeList";
@@ -38,7 +38,9 @@ import { draftStatus } from "./editor/draftStatus";
 import { FileTree } from "./editor/FileTree";
 import { NewFileDialog } from "./editor/NewFileDialog";
 import { PublishDialog } from "./editor/PublishDialog";
+import { SysSection } from "./system/TabHead";
 import { forgetWorkspace, workspaceFor, type Buffer } from "./editor/workspace";
+import { paths } from "../lib/paths";
 
 export function DraftPage() {
   const { id = "" } = useParams();
@@ -164,22 +166,21 @@ function Workspace({ detail }: { detail: DraftDetail }) {
   const opened = selected ? workspace.entry(selected) : undefined;
   const buffer = opened?.state === "open" ? opened.buffer : null;
   const status = draftStatus(draft.status);
+  useDocumentTitle(`${draft.title} · Editor`);
   const existing = new Set(detail.files.map((f) => f.path));
   const changeError = change.error ?? update.error;
 
   return (
     <div className="draft-page">
-      <PageHeader
-        eyebrow={
-          <Link to="/editor" className="muted">
+      <div className="sys-bar sys-bar--draft">
+        <div className="sys-bar__lead sys-draft">
+          <Link to={paths.editor} className="sys-back">
+            <ChevronLeft size={15} aria-hidden="true" />
             Editor
           </Link>
-        }
-        title={draft.title}
-        documentTitle={`${draft.title} · Editor`}
-        meta={
-          <span className="draft-page__meta">
-            <Badge tone={status.tone}>{status.label}</Badge>
+          <h2 className="sys-draft__title">{draft.title}</h2>
+          <span className="sys-draft__meta">
+            <StateMark status={status.status} label={status.label} />
             <span>
               on <code className="mono">{detail.branch}</code> from <Commit commit={draft.baseCommit} />
             </span>
@@ -187,44 +188,42 @@ function Workspace({ detail }: { detail: DraftDetail }) {
               {detail.changes.length} changed {detail.changes.length === 1 ? "file" : "files"}
             </span>
           </span>
-        }
-        actions={
-          <div className="button-row">
-            <button
-              type="button"
-              className="button"
-              onClick={() => validate.mutate()}
-              disabled={validate.isPending || dirty.length > 0}
-              title={dirty.length > 0 ? "Save your edits first" : "Check definitions and file formats"}
-            >
-              <CheckCheck size={15} aria-hidden="true" />
-              {validate.isPending ? "Validating…" : "Validate"}
+        </div>
+        <div className="sys-bar__actions">
+          <button
+            type="button"
+            className="button"
+            onClick={() => validate.mutate()}
+            disabled={validate.isPending || dirty.length > 0}
+            title={dirty.length > 0 ? "Save your edits first" : "Check definitions and file formats"}
+          >
+            <CheckCheck size={15} aria-hidden="true" />
+            {validate.isPending ? "Validating…" : "Validate"}
+          </button>
+          <button
+            type="button"
+            className="button button--primary"
+            onClick={() => setDialog("publish")}
+            disabled={detail.publishBlockedReason !== null || dirty.length > 0}
+            title={dirty.length > 0 ? "Save your edits first" : (detail.publishBlockedReason ?? "Push this draft as one commit")}
+          >
+            <Upload size={15} aria-hidden="true" />
+            Publish
+          </button>
+          {draft.status !== "published" ? (
+            <button type="button" className="button sys-danger-text" onClick={() => setDialog("discard")}>
+              <Trash2 size={15} aria-hidden="true" />
+              Discard
             </button>
-            <button
-              type="button"
-              className="button button--primary"
-              onClick={() => setDialog("publish")}
-              disabled={detail.publishBlockedReason !== null || dirty.length > 0}
-              title={dirty.length > 0 ? "Save your edits first" : (detail.publishBlockedReason ?? "Push this draft as one commit")}
-            >
-              <Upload size={15} aria-hidden="true" />
-              Publish
-            </button>
-            {draft.status !== "published" ? (
-              <button type="button" className="button button--ghost" onClick={() => setDialog("discard")}>
-                <Trash2 size={15} aria-hidden="true" />
-                Discard
-              </button>
-            ) : null}
-          </div>
-        }
-      />
+          ) : null}
+        </div>
+      </div>
 
       <div className="stack">
         {published || draft.publishedCommit ? (
           <Callout kind="success" title={`Published as ${(published ?? draft.publishedCommit)!.slice(0, 10)}`}>
             The commit is on <code className="mono">{detail.branch}</code>. Octopushy loads it at the next sync; follow it on
-            the <Link to="/repository">Repository</Link> page.
+            the <Link to={paths.repository}>Repository</Link> page.
           </Callout>
         ) : null}
         {detail.editBlockedReason && draft.status !== "published" ? <Callout kind="warning">{detail.editBlockedReason}</Callout> : null}
@@ -281,15 +280,15 @@ function Workspace({ detail }: { detail: DraftDetail }) {
           </Callout>
         ) : null}
         {validate.data ? (
-          <Card
+          <SysSection
             title="Validation"
-            meta={validate.data.valid ? <Badge tone="success">No new errors</Badge> : <Badge tone="danger">Has errors</Badge>}
+            end={validate.data.valid ? <StateMark status="in-sync" label="No new errors" /> : <StateMark status="invalid" label="Has errors" />}
           >
             <IssueList
               issues={[...validate.data.newIssues, ...validate.data.formatIssues]}
               emptyText="The draft adds no definition issues, and its changed JSON and YAML files parse."
             />
-          </Card>
+          </SysSection>
         ) : validate.error ? (
           <ErrorMessage error={validate.error} title="The draft could not be validated" />
         ) : null}
@@ -324,8 +323,8 @@ function Workspace({ detail }: { detail: DraftDetail }) {
           <section className="workspace__main" aria-label="Editor">
             <div className="workspace__toolbar">
               <code className="mono workspace__path">{selected ?? "No file open"}</code>
-              {buffer && workspace.isDirty(buffer.path) ? <Badge tone="attention">Unsaved</Badge> : null}
-              {buffer?.deleted ? <Badge tone="danger">Deleted in this draft</Badge> : null}
+              {buffer && workspace.isDirty(buffer.path) ? <StateMark status="candidate" label="Unsaved" /> : null}
+              {buffer?.deleted ? <StateMark status="gone" label="Deleted in this draft" /> : null}
               <span className="workspace__spacer" />
               {buffer ? (
                 <>
@@ -441,7 +440,7 @@ function Workspace({ detail }: { detail: DraftDetail }) {
           discard.mutate(draft.id, {
             onSuccess: () => {
               forgetWorkspace(draft.id);
-              navigate("/editor");
+              navigate(paths.editor);
             },
           })
         }

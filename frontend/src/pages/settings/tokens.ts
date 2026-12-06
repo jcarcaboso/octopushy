@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, unwrap } from "../../api/client";
-import type { Tone } from "../../components/status";
 
 export const tokensKey = ["operator-tokens"] as const;
 
@@ -26,11 +25,12 @@ export function tokenState(token: TokenDates, now: number): TokenState {
   return left < soon ? "expiring" : "active";
 }
 
-export const tokenStates: Record<TokenState, { label: string; tone: Tone }> = {
-  active: { label: "Active", tone: "success" },
-  expiring: { label: "Expires soon", tone: "warning" },
-  expired: { label: "Expired", tone: "muted" },
-  revoked: { label: "Revoked", tone: "muted" },
+/** Each state as its mark: a status from components/status.ts and the word for it. */
+export const tokenStates: Record<TokenState, { status: string; label: string }> = {
+  active: { status: "active", label: "Active" },
+  expiring: { status: "slow", label: "Expires soon" },
+  expired: { status: "retired", label: "Expired" },
+  revoked: { status: "revoked", label: "Revoked" },
 };
 
 /** The share of a token's life still ahead of it, from 0 to 1; none for a revoked one. */

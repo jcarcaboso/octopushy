@@ -1,18 +1,19 @@
-import { Check, ChevronDown, GitCommitHorizontal, RefreshCw, Save } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { ChevronDown, GitCommitHorizontal, Pencil, RefreshCw, Save } from "lucide-react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useRepository, useRevision, useRevisions, useSyncRepository, useTrustWorkflowSource, useUpdateRepository } from "../api/queries";
 import type { Repository, Revision } from "../api/types";
-import { Badge } from "../components/Badge";
 import { Callout } from "../components/Callout";
 import { IssueList } from "../components/IssueList";
 import { Commit } from "../components/Mono";
-import { PageHeader } from "../components/PageHeader";
+import { KindTile } from "../components/KindTile";
 import { RelativeTime } from "../components/RelativeTime";
+import { StateMark } from "../components/StateMark";
 import { EmptyState, ErrorMessage, PageSkeleton, Skeleton } from "../components/States";
 import { WorkflowsSource } from "../components/WorkflowsSource";
 import { plural } from "../lib/format";
 import { SyncRow } from "./repository/sync";
+import { TabHead } from "./system/TabHead";
 import { useRepositorySync, type SyncView } from "./repository/useRepositorySync";
 
 type Kind = "none" | "token" | "ssh";
@@ -54,28 +55,26 @@ function issueSummary(revision: Revision): string {
   return parts.filter(Boolean).join(", ");
 }
 
+/** Whether the repository is read as it should be: its state as a mark, then when it was last checked. */
 function FetchStatus({ repository }: { repository: Repository }) {
-  const [tone, label] = !repository.url
-    ? ["muted", "Not connected"]
+  const [status, label] = !repository.url
+    ? ["unchecked", "Not connected"]
     : repository.workflowsTrust?.pending
-      ? ["warning", "Waiting for trust"]
+      ? ["awaiting-approval", "Waiting for trust"]
     : repository.lastFetchError
-      ? ["danger", "Last fetch failed"]
+      ? ["failed", "Last fetch failed"]
       : repository.lastFetchAt
-        ? ["success", "In sync"]
-        : ["muted", "Not fetched yet"];
+        ? ["in-sync", "In sync"]
+        : ["pending", "Not fetched yet"];
   return (
-    <span className="repo-status">
-      <span className="repo-status__label">
-        <span className={`repo-status__dot repo-status__dot--${tone}`} aria-hidden="true" />
-        {label}
-      </span>
+    <>
+      <StateMark status={status} label={label} />
       {repository.lastFetchAt ? (
         <span>
           Checked <RelativeTime value={repository.lastFetchAt} />
         </span>
       ) : null}
-    </span>
+    </>
   );
 }
 
@@ -182,7 +181,7 @@ function SourceForm({ repository, onSaved, onCancel }: { repository: Repository;
         <div className="field">
           <label htmlFor="repo-secret">
             {kind === "token" ? "Token" : "Private key"}{" "}
-            {credentialSet ? <Badge tone="success">Set</Badge> : <Badge tone="neutral">Not set</Badge>}
+            {credentialSet ? <StateMark status="active" label="Set" variant="quiet" /> : <StateMark status="not-set" variant="quiet" />}
           </label>
           {kind === "token" ? (
             <input
@@ -228,35 +227,50 @@ function SourceForm({ repository, onSaved, onCancel }: { repository: Repository;
   );
 }
 
-/** Where the lab repository is read from. Once it is set it is a few words; the form opens only to change it. */
-function Source({ repository, onSaved }: { repository: Repository; onSaved: () => void }) {
+/**
+ * Where the lab repository is read from, as the first row of the tab: its address, branch and credential, its state, and
+ * the two things to do with it. The form opens under the row only to change it.
+ */
+function Source({ repository, onSaved, sync }: { repository: Repository; onSaved: () => void; sync: ReactNode }) {
   const [editing, setEditing] = useState(false);
+  const open = editing || !repository.url;
   return (
-    <section className="repo-side__section" aria-labelledby="repo-source">
-      <h2 id="repo-source" className="repo-side__heading">
+    <section className="repo-src" aria-labelledby="repo-source">
+      <h2 id="repo-source" className="visually-hidden">
         Source
       </h2>
-      {editing || !repository.url ? (
-        <SourceForm
-          repository={repository}
-          onSaved={() => {
-            setEditing(false);
-            onSaved();
-          }}
-          onCancel={repository.url ? () => setEditing(false) : undefined}
-        />
-      ) : (
-        <>
-          <span className="mono break">{repository.url}</span>
-          <span className="inline-group">
-            <code className="run-chip run-chip--mono">{repository.branch}</code>
-            <span className="run-chip">{credentialSummary(repository)}</span>
+      <div className="repo-src__row">
+        <KindTile kind="repo" size="l" />
+        <div className="repo-src__main">
+          <span className="repo-src__url mono">{repository.url ?? "No repository yet"}</span>
+          <span className="repo-src__sub">
+            <span className="mono">{repository.branch}</span>
+            <span>{credentialSummary(repository)}</span>
+            <FetchStatus repository={repository} />
           </span>
-          <button type="button" className="link-button small repo-side__action" onClick={() => setEditing(true)}>
-            Edit
-          </button>
-        </>
-      )}
+        </div>
+        <div className="repo-src__actions">
+          {repository.url && !editing ? (
+            <button type="button" className="button" onClick={() => setEditing(true)}>
+              <Pencil size={15} aria-hidden="true" />
+              Edit
+            </button>
+          ) : null}
+          {sync}
+        </div>
+      </div>
+      {open ? (
+        <div className="repo-src__form">
+          <SourceForm
+            repository={repository}
+            onSaved={() => {
+              setEditing(false);
+              onSaved();
+            }}
+            onCancel={repository.url ? () => setEditing(false) : undefined}
+          />
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -354,12 +368,9 @@ function CurrentRevision({ repository }: { repository: Repository }) {
             <RelativeTime value={revision.loadedAt} />
           </span>
           {issues ? (
-            <span className={revision.valid ? "repo-current__issues" : "repo-current__issues repo-current__issues--danger"}>{issues}</span>
+            <StateMark status={revision.valid ? "degraded" : "invalid"} label={issues} />
           ) : (
-            <span className="valid-mark">
-              <Check size={14} aria-hidden="true" />
-              Valid
-            </span>
+            <StateMark status="in-sync" label="Valid" variant="quiet" />
           )}
         </>
       ) : (
@@ -437,9 +448,9 @@ function History({ latestId, connected, branch, sync }: { latestId: string | nul
                       <span className="revs__subject" title={r.subject ?? undefined}>
                         {r.subject ?? <span className="muted">—</span>}
                       </span>
-                      {r.id === latestId ? <span className="run-chip run-chip--service">Current</span> : null}
-                      {r.id === sync.freshId ? <span className="run-chip run-chip--new">New</span> : null}
-                      {r.isCurrentSource ? null : <span className="run-chip">Previous source</span>}
+                      {r.id === latestId ? <span className="sys-chip" data-tone="live">Current</span> : null}
+                      {r.id === sync.freshId ? <span className="sys-chip" data-tone="ok">New</span> : null}
+                      {r.isCurrentSource ? null : <span className="sys-chip">Previous source</span>}
                     </span>
                     <span className="muted small">{r.author ?? "—"}</span>
                     <span className="muted small nowrap">
@@ -449,18 +460,16 @@ function History({ latestId, connected, branch, sync }: { latestId: string | nul
                       {issues ? (
                         <button
                           type="button"
-                          className={r.valid ? "rev-issues rev-issues--warning" : "rev-issues rev-issues--danger"}
+                          className="rev-issues"
                           aria-expanded={open}
+                          aria-label={issues}
                           onClick={() => setParams(open ? {} : { revision: r.id }, { replace: true })}
                         >
-                          {issues}
-                          <ChevronDown size={12} aria-hidden="true" />
+                          <StateMark status={r.valid ? "degraded" : "invalid"} label={issues} />
+                          <ChevronDown size={14} aria-hidden="true" />
                         </button>
                       ) : (
-                        <span className="valid-mark">
-                          <Check size={14} aria-hidden="true" />
-                          Valid
-                        </span>
+                        <StateMark status="in-sync" label="Valid" variant="quiet" />
                       )}
                     </span>
                   </div>
@@ -512,61 +521,56 @@ export function RepositoryPage() {
 
   const workflows = data.workflows ?? null;
   const tab = workflows && params.get("tab") === "workflows" ? "workflows" : "history";
+  const syncButton = (
+    <button
+      type="button"
+      className="button button--primary"
+      disabled={!data.url || sync.isPending || progress.live !== null}
+      onClick={() => {
+        progress.request();
+        // Look often until the server reports the sync; then the repository query polls every second by itself.
+        setWatching(true);
+        sync.mutate(undefined, { onError: progress.cancel });
+      }}
+    >
+      <RefreshCw size={15} aria-hidden="true" className={progress.live ? "spin" : undefined} />
+      {progress.live ? "Syncing…" : "Sync now"}
+    </button>
+  );
   return (
-    <>
-      <PageHeader
-        title="Repository"
-        meta={<FetchStatus repository={data} />}
-        actions={
-          <button
-            type="button"
-            className="button"
-            disabled={!data.url || sync.isPending || progress.live !== null}
-            onClick={() => {
-              progress.request();
-              // Look often until the server reports the sync; then the repository query polls every second by itself.
-              setWatching(true);
-              sync.mutate(undefined, { onError: progress.cancel });
-            }}
-          >
-            <RefreshCw size={15} aria-hidden="true" className={progress.live ? "spin" : undefined} />
-            {progress.live ? "Syncing…" : "Sync now"}
-          </button>
-        }
-      />
-      <div className="stack stack--large">
-        <ErrorMessage error={sync.error} />
-        <WorkflowTrust repository={data} onConfirmed={() => setWatching(true)} />
-        {data.lastFetchError ? (
-          <Callout kind="danger" title="The last fetch failed">
-            <span className="mono small break">{data.lastFetchError}</span>
-          </Callout>
-        ) : null}
-        <div className="repo">
-          <div className="repo__main">
-            <nav className="tabs" aria-label="Repository sections">
-              <Link to={{ search: "" }} replace className="tabs__item" aria-current={tab === "history" ? "page" : undefined}>
-                History
+    <div className="sys-repo">
+      <TabHead title="Repository" />
+      <Source repository={data} onSaved={() => setWatching(true)} sync={syncButton} />
+      <ErrorMessage error={sync.error} />
+      <WorkflowTrust repository={data} onConfirmed={() => setWatching(true)} />
+      {data.lastFetchError ? (
+        <Callout kind="danger" title="The last fetch failed">
+          <span className="mono small break">{data.lastFetchError}</span>
+        </Callout>
+      ) : null}
+      <div className="repo">
+        <div className="repo__main">
+          <nav className="sys-subtabs" aria-label="Repository sections">
+            <Link to={{ search: "" }} replace className="sys-subtab" aria-current={tab === "history" ? "page" : undefined}>
+              Commits
+            </Link>
+            {workflows ? (
+              <Link to={{ search: "?tab=workflows" }} replace className="sys-subtab" aria-current={tab === "workflows" ? "page" : undefined}>
+                Workflows <span className="sys-subtab__n">{workflows.workflows.length}</span>
               </Link>
-              {workflows ? (
-                <Link to={{ search: "?tab=workflows" }} replace className="tabs__item" aria-current={tab === "workflows" ? "page" : undefined}>
-                  Workflows <span className="tabs__count">{workflows.workflows.length}</span>
-                </Link>
-              ) : null}
-            </nav>
-            {tab === "workflows" && workflows ? (
-              <WorkflowsSource workflows={workflows} />
-            ) : (
-              <History latestId={data.revision?.id ?? null} connected={Boolean(data.url)} branch={data.branch} sync={progress} />
-            )}
-          </div>
-          <aside className="repo-side" aria-label="Repository settings">
-            <Source repository={data} onSaved={() => setWatching(true)} />
-            <CheckInterval repository={data} />
-            <CurrentRevision repository={data} />
-          </aside>
+            ) : null}
+          </nav>
+          {tab === "workflows" && workflows ? (
+            <WorkflowsSource workflows={workflows} />
+          ) : (
+            <History latestId={data.revision?.id ?? null} connected={Boolean(data.url)} branch={data.branch} sync={progress} />
+          )}
         </div>
+        <aside className="repo-side" aria-label="Repository settings">
+          <CheckInterval repository={data} />
+          <CurrentRevision repository={data} />
+        </aside>
       </div>
-    </>
+    </div>
   );
 }

@@ -3,6 +3,8 @@ import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { useDeleteAgent, useUpdateAgent } from "../../api/queries";
 import type { Agent } from "../../api/types";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { KindTile } from "../../components/KindTile";
+import { StateMark } from "../../components/StateMark";
 import { RelativeTime } from "../../components/RelativeTime";
 import { formatBytes, plural } from "../../lib/format";
 import { AgentDetail } from "./AgentDetail";
@@ -21,7 +23,14 @@ function Status({ agent }: { agent: Agent }) {
   const free = agent.connected ? leastFree(agent) : null;
   return (
     <span className="agent-row__status">
-      {agent.connected ? "Connected" : agent.lastSeenAt ? <>Last seen <RelativeTime value={agent.lastSeenAt} /></> : "Never connected"}
+      {agent.connected ? (
+        <StateMark status={agent.disabled ? "blocked" : "connected"} label="Connected" variant="quiet" />
+      ) : (
+        <>
+          <StateMark status={agent.disabled ? "blocked" : "offline"} iconOnly />{" "}
+          {agent.lastSeenAt ? <>Last seen <RelativeTime value={agent.lastSeenAt} /></> : "Never connected"}
+        </>
+      )}
       {free !== null ? ` · ${formatBytes(free)} free` : null}
       {updating ? " · Updating" : agent.draining ? " · Paused" : null}
       {agent.disabled ? " · Blocked" : null}
@@ -162,7 +171,6 @@ export function AgentRow({ agent }: { agent: Agent }) {
     if ((event.target as Element).closest("a, button, input, .agent-menu") || window.getSelection()?.toString()) return;
     setOpen(!open);
   };
-  const dot = agent.disabled || !agent.connected ? "conn conn--off" : "conn conn--on";
 
   return (
     <li className={agent.disabled ? "agent-row agent-row--blocked" : "agent-row"}>
@@ -175,7 +183,7 @@ export function AgentRow({ agent }: { agent: Agent }) {
           onClick={() => setOpen(!open)}
         >
           <ChevronRight className="agent-row__chevron" size={14} aria-hidden="true" />
-          <span className={dot} aria-hidden="true" />
+          <KindTile kind="agent" />
           <span className="agent-row__who">
             <span className="agent-row__name">{agent.name}</span> <Status agent={agent} />
           </span>
@@ -187,7 +195,7 @@ export function AgentRow({ agent }: { agent: Agent }) {
           <Reaches agent={agent} />
         </div>
         <div className="agent-row__work">
-          {agent.work.length > 0 ? <span className="run-chip run-chip--service">{plural(agent.work.length, "run")}</span> : <span className="muted small">Idle</span>}
+          {agent.work.length > 0 ? <StateMark status="running" label={plural(agent.work.length, "run")} /> : <span className="agent-row__idle">Idle</span>}
         </div>
         <Menu agent={agent} />
       </div>

@@ -12,10 +12,10 @@ interface Props {
   onSave: () => void;
 }
 
-const dark = window.matchMedia?.("(prefers-color-scheme: dark)");
-
+/** Monaco follows the app's theme: each theme in styles/tokens.css says whether it is light or dark by its color-scheme. */
 function applyTheme() {
-  monaco.editor.setTheme(dark?.matches ? "vs-dark" : "vs");
+  const scheme = getComputedStyle(document.documentElement).colorScheme;
+  monaco.editor.setTheme(scheme.includes("light") && !scheme.includes("dark") ? "vs" : "vs-dark");
 }
 
 const options = {
@@ -42,8 +42,9 @@ export function CodeEditor({ model, original, readOnly, onSave }: Props) {
 
   useEffect(() => {
     applyTheme();
-    dark?.addEventListener("change", applyTheme);
-    return () => dark?.removeEventListener("change", applyTheme);
+    const themes = new MutationObserver(applyTheme);
+    themes.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => themes.disconnect();
   }, []);
 
   // One editor per mode; switching between editing and comparing replaces it.

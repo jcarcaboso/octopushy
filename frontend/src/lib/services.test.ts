@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Uptime, UptimeCheck } from "../api/types";
 import { check, guest, inventoryOf, service } from "../test/inventory";
 import { buildTree } from "./inventory";
-import { filterGroups, groupLinks } from "./services";
+import { groupLinks } from "./services";
 
 /** Each service on its own guest, named after it. */
 function groupsOf(services: ReturnType<typeof service>[], checks: UptimeCheck[] = []) {
@@ -111,14 +111,6 @@ describe("grouping links by domain", () => {
     const [group] = groupsOf([s], [check(resource, "https://media.home.example.org/", "down"), check(resource, "https://jellyfin.home.example.org/")]);
     expect(group.links.map((l) => l.check?.status)).toEqual(["up", "down"]);
   });
-});
-
-it("filters by service, guest or host and drops empty groups", () => {
-  const groups = groupsOf([service("vault", ["https://vault.home.example.org/"]), service("dns", ["http://10.0.0.21/"])]);
-  expect(filterGroups(groups, "VAULT").map((g) => g.domain)).toEqual(["home.example.org"]);
-  expect(filterGroups(groups, "g-dns").map((g) => g.domain)).toEqual([null]);
-  expect(filterGroups(groups, "10.0.0")[0].links).toHaveLength(1);
-  expect(filterGroups(groups, "nothing")).toEqual([]);
 });
 
 it("keeps groups with the same name separate from one another and from domains", () => {

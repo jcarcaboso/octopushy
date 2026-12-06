@@ -27,8 +27,8 @@ Milestone 1 has shipped, up to release 0.13.1:
   commit its form was loaded from and authored by the operator. Octopushy syncs it at once, and its change page follows it
   through plan and approval to applied. This needs `Octopushy__RepositoryEditor__PublishEnabled=true` and a repository
   credential that can push, such as a deploy key with write access.
-- A [workflow wizard](docs/changes-from-the-ui.md#the-workflow-wizard), **Deploy**: pick a workflow, an installation, host
-  and name, fill in its form, and deploy a new VM guest or service as one commit. It does not offer container workflows
+- A [workflow wizard](docs/changes-from-the-ui.md#the-workflow-wizard), **New machine** on Nodes: pick a workflow, a node
+  and a name, fill in its form, and deploy a new VM guest or service as one commit. It does not offer container workflows
   yet. A workflow can ask for generated values, such as the next free VMID or a one-time agent enrollment token put in the
   store, and a deploy can approve its first plan in the same click when that plan only creates.
 - Proxmox installations observed through their API, next to what Git declares. An
@@ -557,12 +557,12 @@ just frontend      # http://127.0.0.1:5173
 On first start the backend writes a one-time setup code to `.dev/server/setup-code`;
 the web interface asks for it to create the account. Then:
 
-1. Under **Repository**, point Octopushy at a lab repository (a local path works; copy
+1. Under **System**, on its **Repository** tab, point Octopushy at a lab repository (a local path works; copy
    `examples/lab` into a Git repository to start).
-2. Under **Variables**, set the store keys the definitions reference, such as the
+2. In the **Vault**, set the store keys the definitions reference, such as the
    distinct read-only and privileged Proxmox API tokens
    ([credential roles](docs/proxmox-credentials.md), [credential lifecycle](docs/credential-lifecycle.md)).
-3. Under **Agents**, create an enrollment token, then
+3. On the **Agents** tab of **System**, create an enrollment token, then
    `just agent-enroll <token>` and `just agent`.
 
 `just test` runs the disposable backend, Rust, frontend and offline Python suites.

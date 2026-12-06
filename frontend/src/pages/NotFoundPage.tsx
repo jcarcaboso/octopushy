@@ -6,7 +6,7 @@ export function NotFoundPage() {
   return (
     <>
       <PageHeader title="Page not found" />
-      <EmptyState title="There is nothing at this address" actions={<Link to="/" className="button">Go to the overview</Link>} />
+      <EmptyState title="There is nothing at this address" actions={<Link to="/" className="button">Go to Home</Link>} />
     </>
   );
 }

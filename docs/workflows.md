@@ -118,7 +118,7 @@ layout, and the lab repository has neither.
     deleted the folder, a removal or a detach, decides, so it never turns into a removal. Octopushy's login key
     stays in the machine's `authorized_keys`, and its private half is deleted.
 
-    **Attach** brings a VM Octopushy did not create under its setup and services. On the installation page, each unmanaged
+    **Attach** brings a VM Octopushy did not create under its setup and services. On a node's panel and page, in Advanced, each unmanaged
     VM offers **Attach**, which opens the wizard set to that VM: its VMID, its host, and a name from Proxmox. The guest is
     written with `machine: attached`, and its setup logs in with `access.sshKey` and pins `access.hostKey`, both required,
     since Octopushy made no key for it. Once synced, **Attach** on the guest's page starts an attach run, recorded as that
@@ -128,8 +128,8 @@ layout, and the lab repository has neither.
     `required`; what it does write is still checked against that schema. Retiring it, or deleting its folder, detaches it. A guest that was attached stays
     `machine: attached`.
 
-    If the entire server has been removed from Git and is offline or permanently gone, use **Force delete server** in its
-    inventory node details or installation page after syncing the repository. Type the installation address to confirm.
+    If the entire server has been removed from Git and is offline or permanently gone, use **Force delete server** from the
+    menu of its node's panel or page after syncing the repository. Type the installation address to confirm.
     This forgets the entire installation, including every node of a cluster, its guests and services, run history,
     observations, uptime history, OpenTofu state and Octopushy-managed keys. It does not destroy infrastructure or require
     the server to answer. User variables, shared credentials and repository revision history stay. An active apply must
@@ -806,7 +806,7 @@ so a destructive action on a manual guest keeps waiting. A guest's `policy.actio
 run. The guest's page lists each action that takes its own approval, and where it was set.
 
 **A guest's `links` are pages people open for it,** such as an appliance's admin console that no service manages. Its
-page and its Inventory details show each one as a button labeled with its `label`, beside Open in Proxmox, which opens
+page and its panel show each one as a button labeled with its `label`, beside Open in Proxmox, which opens
 it in a new tab. Each `url` is an absolute `http` or `https` URL with a host and no user name or password; at most 16.
 Changing links starts no provision, configure or service run. They are display-only by default; a link with `check: true`
 also gets the same HTTP uptime probe and history as a service link, without SSH access. See [uptime](uptime.md).
@@ -837,8 +837,8 @@ policy: { approval: manual }
 ```
 
 Each service folder is one deployment instance, such as `home/korriban/krb-app-01/web`, with its own status, approval, and
-failure domain. The workflow defines ports, DNS, routes and verification. The Inventory shows `links`, which an agent checks
-for [uptime](uptime.md). On the Services page, services with the same `group.id` share a section, even across guests and
+failure domain. The workflow defines ports, DNS, routes and verification. A service's panel shows `links`, which an agent checks
+for [uptime](uptime.md). On Home's launcher, services with the same `group.id` share a section, even across guests and
 domains. Set `group: { id: home-assistant }` in each related `service.yaml` and add `name: Home Assistant` inside `group`
 in just one of them. If several services set `group.name`, the last one by alphabetical service address wins. If none set
 a name, the heading uses the ID. Services without a group still appear under their link domains or under "No domain".
@@ -1042,7 +1042,7 @@ starts no run: the service is shown as *missing* and what it deployed stays on t
 
 **Detach** stops managing a service and leaves what it deployed on the guest. **Detach** on the service page deletes its
 folder in one commit and forgets the service with no removal run; a service whose folder was already deleted offers
-**Detach instead** on its service page and in Inventory details, typed to confirm. Detaching cancels any non-mutating
+**Detach instead** on its service page and panel, typed to confirm. Detaching cancels any non-mutating
 active run, deletes the service's OpenTofu state, marks the service detached and retired, and keeps its run history.
 
 Removing or detaching the guest still removes its services as resources and ends their active runs.

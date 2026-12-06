@@ -55,7 +55,7 @@ const away = agent({
 
 function serve(agents: Agent[], tokens: EnrollmentToken[] = [], more: Parameters<typeof mockApi>[0] = {}) {
   const api = mockApi({ "GET /api/agents": () => agents, "GET /api/agents/tokens": () => tokens, ...more });
-  renderAt(<AgentsPage />, { path: "/agents", route: "/agents" });
+  renderAt(<AgentsPage />, { path: "/system/agents", route: "/system/agents" });
   return api;
 }
 
@@ -114,7 +114,7 @@ it("opens a row in place: every route it checked, its work and its settings", as
   expect(lines).toHaveTextContent("home/pve01 Snippet upload");
   expect(lines).toHaveTextContent("10.1.0.31:22 Guest SSH");
   expect(lines).toHaveTextContent("Unsupported");
-  expect(within(lines).getByRole("link", { name: "home/pve01/dns" })).toHaveAttribute("href", "/guests/g-dns");
+  expect(within(lines).getByRole("link", { name: "home/pve01/dns" })).toHaveAttribute("href", "/machines?peek=g-dns");
   expect(screen.getByText(/A check shows a route, not that a login will work/)).toBeVisible();
 
   const work = screen.getByRole("list", { name: "What site-a is working on" });
@@ -123,7 +123,7 @@ it("opens a row in place: every route it checked, its work and its settings", as
   expect(work).toHaveTextContent("3 min");
 
   expect(screen.getByRole("spinbutton", { name: "Runs at once for site-a" })).toHaveValue(2);
-  expect(screen.getByRole("link", { name: "home/pve01/bb" })).toHaveAttribute("href", "/guests/g-bb");
+  expect(screen.getByRole("link", { name: /home\/pve01\/bb$/ })).toHaveAttribute("href", "/machines?peek=g-bb");
   expect(screen.getByText("Renews in 80 days")).toBeVisible();
   expect(screen.getByText("OpenTofu, Ansible")).toBeVisible();
 
@@ -207,7 +207,7 @@ it("pauses, resumes, blocks and removes from the row's menu", async () => {
   await user.click(menu());
   await user.click(screen.getByRole("button", { name: /^Pause/ }));
   await waitFor(() => expect(requests.filter((r) => r.method === "PATCH").at(-1)?.body).toMatchObject({ draining: true, disabled: null }));
-  expect(await screen.findByText("Connected · Paused")).toBeVisible();
+  await waitFor(async () => expect(await row("worker")).toHaveTextContent("Connected · Paused"));
 
   await user.click(menu());
   await user.click(screen.getByRole("button", { name: /^Resume/ }));
@@ -231,7 +231,7 @@ it("closes the menu on a click outside it", async () => {
   serve([behind]);
   const menu = await screen.findByRole("button", { name: "Actions for site-b" });
   await user.click(menu);
-  await user.click(screen.getByText("Agents", { selector: "h1" }));
+  await user.click(document.body);
   expect(menu).toHaveAttribute("aria-expanded", "false");
 });
 

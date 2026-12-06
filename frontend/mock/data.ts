@@ -616,30 +616,31 @@ export const operatorTokens = [
 
 type StoredVersion = VariableVersion & { value: string };
 
-const outline = "proxmox/moraband/apps-mrb-01/outline";
+// Open WebUI on pve01-ai: a service whose credentials have a history, a candidate and a revoked version.
+const webui = "home/pve01/pve01-ai/open-webui";
 const composeEnv = [
-  "# outline on apps-mrb-01",
+  "# open-webui on pve01-ai",
   "NODE_ENV=production",
-  "URL=https://outline.testing.example.org",
-  "PORT=3000",
+  "WEBUI_URL=https://chat.ops.example.org",
+  "PORT=8080",
   "SECRET_KEY=8f2c61d0a7b94e53c1d6f0a2b7e4938d",
   "UTILS_SECRET=41b7e09c5d2a6f83e7c0b1a94d5f2e68",
-  "DATABASE_URL=postgres://outline:kV3n8QpLx2Tz@db:5432/outline",
+  "DATABASE_URL=postgres://webui:kV3n8QpLx2Tz@db:5432/webui",
   "REDIS_URL=redis://redis:6379",
-  "OIDC_CLIENT_ID=outline",
-  "OIDC_CLIENT_SECRET=Zr7mW2xKq9LdP4vT",
+  "OAUTH_CLIENT_ID=open-webui",
+  "OAUTH_CLIENT_SECRET=Zr7mW2xKq9LdP4vT",
   "SMTP_HOST=smtp.example.org",
   "SMTP_PASSWORD=h4Jc9sNb2Yq",
 ].join("\n");
 const oidcConfig = [
   "oidc:",
   "  issuer: https://auth.example.org",
-  "  client_id: outline",
+  "  client_id: open-webui",
   "  client_secret: Zr7mW2xKq9LdP4vT",
   "  scopes: [openid, profile, email]",
   "storage:",
-  "  bucket: outline-uploads",
-  "  access_key: outline-uploads-rw",
+  "  bucket: open-webui-uploads",
+  "  access_key: open-webui-uploads-rw",
   "  secret_key: m9Xc2vB7nQ4kL8pR",
 ].join("\n");
 
@@ -706,31 +707,33 @@ export const variables: Variables = {
     entry("proxmox/pve01/pbs/machine_tools_token", "secret", ["home/pve01/pbs"]),
     entry("home/pve01/web/app/web_password", "secret", ["home/pve01/web/app"], 3),
     entry("dns/technitium/api-token", "secret", ["home/pve01/web/app"]),
+    // traefik's one credential: its row's key copies it at once.
+    entry("home/pve01/web/traefik/dashboard_password", "secret", ["home/pve01/web/traefik"], 1, "k2Vd9pQx7Lm4"),
     entry("motd", "plain", [], 2, "Managed by Octopushy. Changes here are overwritten."),
     entry("dns/zone", "plain", ["home/pve01/web/app"], 1, "home.example.org"),
-    withHistory(`${outline}/compose_env`, "secret", ["apps-mrb-01/outline"], "Compose environment of Outline.", [
+    withHistory(`${webui}/compose_env`, "secret", [webui], "Compose environment of Open WebUI.", [
       stored(7, composeEnv, "active", 2880, "New SMTP password."),
       stored(6, composeEnv.replace("h4Jc9sNb2Yq", "Lq8vT3mZx1Rw"), "previous", 30240),
       stored(5, composeEnv.replace("h4Jc9sNb2Yq", "Lq8vT3mZx1Rw").replace("SMTP_HOST=smtp.example.org\n", ""), "previous", 86400),
       stored(4, composeEnv.replace("h4Jc9sNb2Yq", "Ab1cD2eF3gH4"), "revoked", 90000),
     ]),
-    withHistory(`${outline}/oidc_config`, "secret", ["apps-mrb-01/outline"], "Sign-in and storage settings, mounted as a file.", [
+    withHistory(`${webui}/oidc_config`, "secret", [webui], "Sign-in and storage settings, mounted as a file.", [
       stored(4, oidcConfig.replace("m9Xc2vB7nQ4kL8pR", "p2Ws7nYq4kZb9Lx"), "candidate", 600),
       stored(3, oidcConfig, "active", 30240),
       stored(2, oidcConfig.replace("[openid, profile, email]", "[openid, email]"), "previous", 86400),
     ]),
-    entry(`${outline}/db_password`, "secret", ["apps-mrb-01/outline"], 2, "kV3n8QpLx2Tz", "Password of the outline database user."),
-    entry(`${outline}/smtp_password`, "secret", ["apps-mrb-01/outline"], 1, "h4Jc9sNb2Yq", "Password for outgoing mail."),
-    entry(`${outline}/public_url`, "plain", ["apps-mrb-01/outline"], 1, "https://outline.testing.example.org", "Address people open Outline at."),
-    entry("proxmox/moraband/apps-mrb-01/plane/db_password", "secret", ["apps-mrb-01/plane"], 1, "Qw8nR2xLm5Vt"),
-    entry("proxmox/moraband/mrb-crt-01/traefik/dashboard_users", "secret", ["mrb-crt-01/traefik"], 1,
+    entry(`${webui}/db_password`, "secret", [webui], 2, "kV3n8QpLx2Tz", "Password of the webui database user."),
+    entry(`${webui}/smtp_password`, "secret", [webui], 1, "h4Jc9sNb2Yq", "Password for outgoing mail."),
+    entry(`${webui}/public_url`, "plain", [webui], 1, "https://chat.ops.example.org", "Address people open Open WebUI at."),
+    entry("home/pve01/dev/fleet/db_password", "secret", ["home/pve01/dev/fleet"], 1, "Qw8nR2xLm5Vt"),
+    entry("home/pve01/web/traefik/dashboard_users", "secret", ["home/pve01/web/traefik"], 1,
       "admin:$apr1$H6uskkkW$IgXLP6ewTrSuBkTrqE8wj/\nops:$apr1$Xq2vR7lm$1aWkF0nqWnS4yPq7B8b1c/", "Basic auth users of the Traefik dashboard."),
-    entry("shared/acme_email", "plain", ["mrb-crt-01/traefik"], 1, "ops@example.org"),
+    entry("shared/acme_email", "plain", ["home/pve01/web/traefik"], 1, "ops@example.org"),
   ],
   missing: [
     { key: "proxmox/pve01/bb/machine_tools_token", usedBy: ["home/pve01/bb"], mustBePlain: false },
-    { key: "proxmox/moraband/apps-mrb-01/plane/s3_secret", usedBy: ["apps-mrb-01/plane"], mustBePlain: false },
-    { key: "proxmox/moraband/ssh-host-key", usedBy: ["home/moraband"], mustBePlain: true },
+    { key: "home/pve01/dev/fleet/s3_secret", usedBy: ["home/pve01/dev/fleet"], mustBePlain: false },
+    { key: "proxmox/korriban/ssh-host-key", usedBy: ["home/korriban"], mustBePlain: true },
   ],
   system: [
     { key: "system/agent-ca/certificate", visibility: "plain", updatedAt: ago(90000) },

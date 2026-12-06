@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import type { Variable, VariableVersion } from "../api/types";
 import { mockApi, problem, renderAt } from "../test/utils";
@@ -51,13 +52,15 @@ function Address() {
   return <output data-testid="address">{useLocation().search}</output>;
 }
 
-function renderPage(route = "/variables") {
+const head = (actions: ReactNode) => <header>{actions}</header>;
+
+function renderPage(route = "/vault") {
   return renderAt(
     <>
-      <VariablesPage />
+      <VariablesPage head={head} />
       <Address />
     </>,
-    { path: "/variables", route },
+    { path: "/vault", route },
   );
 }
 
@@ -68,7 +71,7 @@ const tree = () => screen.getByRole("navigation", { name: "Folders" });
 const revealOf = (values: Record<string, string | null>) => ({ body }: { body: unknown }) => ({
   values: (body as { keys: string[] }).keys.map((k) => ({ key: k, value: values[k] ?? null })),
 });
-const opened = (k: string) => `/variables?key=${encodeURIComponent(k)}`;
+const opened = (k: string) => `/vault?key=${encodeURIComponent(k)}`;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -300,11 +303,11 @@ describe("VariablesPage entry pane", () => {
     mockApi({ "GET /api/variables": () => store() });
     renderAt(
       <>
-        <Link to="/variables?folder=elsewhere">Elsewhere</Link>
-        <VariablesPage />
+        <Link to="/vault?folder=elsewhere">Elsewhere</Link>
+        <VariablesPage head={head} />
         <Address />
       </>,
-      { path: "/variables", route: opened(key) },
+      { path: "/vault", route: opened(key) },
     );
     const selected = await pane();
     const reload = () => {
@@ -658,7 +661,7 @@ describe("VariablesPage new entry", () => {
   it("starts inside the current folder, saves with the key required to be new, and opens the new key", async () => {
     const user = userEvent.setup();
     const { requests } = mockApi({ "GET /api/variables": () => store(), "PUT /api/variables": () => undefined });
-    renderPage("/variables?folder=proxmox/site-a");
+    renderPage("/vault?folder=proxmox/site-a");
     await list();
     await user.click(screen.getByRole("button", { name: "Set a variable" }));
     const form = await screen.findByRole("region", { name: "New entry" });
@@ -685,7 +688,7 @@ describe("VariablesPage new entry", () => {
   it("offers to open a key that is already set instead of saving it", async () => {
     const user = userEvent.setup();
     mockApi({ "GET /api/variables": () => store() });
-    renderPage("/variables?folder=proxmox/site-a");
+    renderPage("/vault?folder=proxmox/site-a");
     await list();
     await user.click(screen.getByRole("button", { name: "Set a variable" }));
     const form = await screen.findByRole("region", { name: "New entry" });
@@ -701,7 +704,7 @@ describe("VariablesPage new entry", () => {
   it("starts from a key that is referenced but not set, from every folder", async () => {
     const user = userEvent.setup();
     mockApi({ "GET /api/variables": () => store() });
-    renderPage("/variables?folder=proxmox/site-a");
+    renderPage("/vault?folder=proxmox/site-a");
     const strip = await screen.findByRole("region", { name: "Referenced keys that are not set" });
     expect(strip).toHaveTextContent("1 key is referenced but not set");
     expect(strip).toHaveTextContent("dns/technitium/admin-password");
@@ -803,7 +806,7 @@ describe("VariablesPage folders", () => {
   it("opens an entry from the list, marks it, and keeps the folder in the address", async () => {
     const user = userEvent.setup();
     mockApi({ "GET /api/variables": () => store() });
-    renderPage("/variables?folder=proxmox/site-a");
+    renderPage("/vault?folder=proxmox/site-a");
     const rows = await list();
     expect(within(within(rows).getByRole("link", { name: /api-token/ })).getByText("Concealed")).toBeInTheDocument();
     expect(within(rows).getByText("visible-certificate")).toBeInTheDocument();
@@ -825,7 +828,7 @@ describe("VariablesPage folders", () => {
   it("shows a key that is also a folder as both", async () => {
     const consoleError = vi.spyOn(console, "error");
     mockApi({ "GET /api/variables": () => store({ entries: [entry({ key: "a/b" }), entry({ key: "a/b/c" })] }) });
-    renderPage("/variables?folder=a");
+    renderPage("/vault?folder=a");
     const rows = await list();
     expect(within(rows).getByRole("link", { name: /^b 1 entry/ })).toBeInTheDocument();
     expect(within(rows).getByRole("link", { name: /^b .*v3/ })).toHaveAttribute("title", "a/b");
@@ -835,7 +838,7 @@ describe("VariablesPage folders", () => {
 
   it("rolls revoked entries and newer versions up to folder rows, and marks them on entries", async () => {
     mockApi({ "GET /api/variables": () => store() });
-    renderPage("/variables?folder=proxmox");
+    renderPage("/vault?folder=proxmox");
     const rows = await list();
     const siteA = within(rows).getByRole("link", { name: /site-a/ });
     expect(within(siteA).getByText("1 with a newer version")).toBeInTheDocument();
@@ -860,7 +863,7 @@ describe("VariablesPage folders", () => {
     expect(await screen.findByText("4 keys")).toBeInTheDocument();
     again.unmount();
 
-    renderPage("/variables?folder=proxmox");
+    renderPage("/vault?folder=proxmox");
     expect(within(await list()).getByRole("link", { name: /site-a/ })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "All keys" }));
     expect(address()).toBe("");
@@ -876,7 +879,7 @@ describe("VariablesPage folders", () => {
   it("searches every folder by key, description, and consumer, never values or the URL", async () => {
     const user = userEvent.setup();
     mockApi({ "GET /api/variables": () => store() });
-    renderPage("/variables?folder=proxmox/site-a");
+    renderPage("/vault?folder=proxmox/site-a");
     await list();
     const box = screen.getByRole("searchbox", { name: "Search all keys" });
 
@@ -911,7 +914,7 @@ describe("VariablesPage folders", () => {
         system: [{ key: "system/git/credential", visibility: "secret", updatedAt: createdAt }],
       }),
     });
-    renderPage(`/variables?folder=${folder}`);
+    renderPage(`/vault?folder=${folder}`);
     expect(within(await list()).getByRole("link", { name: /proxmox/ })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^system/ })).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent("credential");
@@ -928,7 +931,7 @@ describe("VariablesPage folders", () => {
 
   it("falls back to the deepest folder that still exists", async () => {
     mockApi({ "GET /api/variables": () => store() });
-    renderPage("/variables?folder=proxmox/site-a/gone/deeper");
+    renderPage("/vault?folder=proxmox/site-a/gone/deeper");
     expect(within(await list()).getByRole("link", { name: /api-token/ })).toHaveAttribute("title", siteAToken);
     expect(within(screen.getByRole("navigation", { name: "Folder" })).getByText("site-a")).toHaveAttribute("aria-current", "page");
   });
@@ -987,7 +990,7 @@ describe("VariablesPage folders", () => {
         entries = entries.filter((e) => e.key !== siteACa);
       },
     });
-    renderPage(`/variables?folder=proxmox/site-a&key=${siteACa}`);
+    renderPage(`/vault?folder=proxmox/site-a&key=${siteACa}`);
     const selected = await pane();
     await user.click(within(selected).getByRole("button", { name: "Details" }));
     await user.click(within(selected).getByRole("button", { name: `Delete ${siteACa}` }));
@@ -1026,7 +1029,7 @@ describe("VariablesPage folders", () => {
         entries = [...entries, entry({ key: copyKey, version: 1, latestVersion: 1, usedBy: [] })];
       },
     });
-    renderPage(`/variables?folder=proxmox/site-a&key=${siteAToken}`);
+    renderPage(`/vault?folder=proxmox/site-a&key=${siteAToken}`);
     const selected = await pane();
     await user.click(within(selected).getByRole("button", { name: "Details" }));
     await user.click(within(selected).getByRole("button", { name: "Duplicate" }));
@@ -1071,7 +1074,7 @@ describe("VariablesPage folders", () => {
         entries = entries.filter((e) => e.key !== siteACa).concat(entry({ key: movedKey, visibility: "plain", value: "PEM", version: 1, latestVersion: 1, usedBy: [] }));
       },
     });
-    renderPage(`/variables?folder=proxmox/site-a&key=${siteACa}`);
+    renderPage(`/vault?folder=proxmox/site-a&key=${siteACa}`);
     const selected = await pane();
     await user.click(within(selected).getByRole("button", { name: "Details" }));
     await user.click(within(selected).getByRole("button", { name: "Move" }));

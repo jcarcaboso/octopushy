@@ -11,7 +11,7 @@ const day = 86_400_000;
 const at = (ms: number) => new Date(ms).toISOString();
 
 function render() {
-  return renderAt(<TokensTab />, { path: "/settings", route: "/settings" });
+  return renderAt(<TokensTab />, { path: "/system/tokens", route: "/system/tokens" });
 }
 
 async function openForm(user: ReturnType<typeof userEvent.setup>) {
@@ -110,15 +110,18 @@ it("lists each token with its state and revokes one after a confirmation that sa
   render();
   const rows = within(await screen.findByRole("list", { name: "Tokens" })).getAllByRole("listitem");
   expect(rows.map((row) => row.textContent)).toEqual([
-    expect.stringMatching(/^laptopActiveexpires \S/),
-    expect.stringMatching(/^ci-runnerExpires soonexpires in 4 days/),
-    expect.stringMatching(/^old-desktopExpiredexpired/),
-    expect.stringMatching(/^spareRevokedrevoked 3 days ago$/),
+    expect.stringMatching(/^laptopexpires \S.*ActiveRevoke$/),
+    expect.stringMatching(/^ci-runnerexpires in 4 daysExpires soonRevoke$/),
+    expect.stringMatching(/^old-desktopexpired .*ExpiredRevoke$/),
+    expect.stringMatching(/^sparerevoked 3 days agoRevoked$/),
   ]);
   expect(screen.queryByRole("button", { name: "Revoke spare" })).not.toBeInTheDocument();
 
   await user.click(screen.getByRole("button", { name: "Revoke laptop" }));
-  const dialog = await screen.findByRole("dialog");
+  const dialog = await screen.findByRole("dialog", { name: "Revoke laptop?" });
+  // It cannot be undone: the safe choice has the focus.
+  expect(within(dialog).getByRole("button", { name: "Keep as is" })).toHaveFocus();
+  expect(dialog).toHaveTextContent("this cannot be undone");
   expect(dialog).toHaveTextContent("This does not cancel work already approved or running.");
   await user.click(within(dialog).getByRole("button", { name: "Revoke token" }));
   await waitFor(() => expect(revoke).toHaveBeenCalledOnce());

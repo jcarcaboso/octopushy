@@ -1,7 +1,8 @@
 import { Clock } from "lucide-react";
 import { useState } from "react";
 import type { Attempt } from "../../api/types";
-import { Badge, StatusBadge } from "../../components/Badge";
+import { Badge } from "../../components/Badge";
+import { StateMark } from "../../components/StateMark";
 import { LogViewer } from "../../components/LogViewer";
 import { RelativeTime } from "../../components/RelativeTime";
 import { useNow } from "../../components/useNow";
@@ -17,7 +18,7 @@ function AttemptItem({ attempt, latest }: { attempt: Attempt; latest: boolean })
     <li className="attempt">
       <div className="attempt__header">
         <span className="attempt__title">Attempt {attempt.number}</span>
-        <StatusBadge status={attempt.status} />
+        <StateMark status={attempt.status} />
         {attempt.lateResult ? (
           <Badge tone="info" title="The result arrived after the attempt was marked uncertain; it is recorded.">
             Late result

@@ -1,15 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Clock, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { api, unwrap } from "../../api/client";
-import { Badge } from "../../components/Badge";
 import { Callout } from "../../components/Callout";
 import { CodeBlock } from "../../components/CodeBlock";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { CopyButton } from "../../components/CopyButton";
 import { RelativeTime } from "../../components/RelativeTime";
+import { StateMark } from "../../components/StateMark";
 import { ErrorMessage, Skeleton } from "../../components/States";
 import { useNow } from "../../components/useNow";
+import { TabHead } from "../system/TabHead";
 import { lifeLeft, tokensKey, tokenState, tokenStates, useOperatorTokens } from "./tokens";
 
 /** The one-time secret of a token just created, with its name. */
@@ -77,24 +78,29 @@ export function TokensTab() {
 
   return (
     <div className="stack">
-      <div className="tk-head">
-        <p className="muted tk-head__text">
-          A token lets the <span className="mono">octopushy</span> CLI act as you, approvals included. It cannot create or manage
-          other tokens.
-        </p>
-        <button
-          type="button"
-          className="button button--primary"
-          disabled={adding || created !== null}
-          onClick={() => {
-            setError(null);
-            setAdding(true);
-          }}
-        >
-          <Plus size={15} aria-hidden="true" />
-          New token
-        </button>
-      </div>
+      <TabHead
+        title="Tokens"
+        lead={
+          <>
+            A token lets the <span className="mono">octopushy</span> CLI act as you, approvals included. It cannot create or
+            manage other tokens.
+          </>
+        }
+        actions={
+          <button
+            type="button"
+            className="button button--primary"
+            disabled={adding || created !== null}
+            onClick={() => {
+              setError(null);
+              setAdding(true);
+            }}
+          >
+            <Plus size={15} aria-hidden="true" />
+            New token
+          </button>
+        }
+      />
       {plainHttp ? (
         <Callout kind="warning" title="This address uses plain HTTP">
           A token travels unencrypted here, when it is created and on every CLI request. Anyone on the network path can read it
@@ -102,7 +108,7 @@ export function TokensTab() {
         </Callout>
       ) : null}
       {revoke ? null : <ErrorMessage error={error ?? list.error} />}
-      <div className="card tk-list">
+      <div className="tk-list">
         {created ? (
           <section className="once" aria-label="New token">
             <p>
@@ -176,33 +182,31 @@ export function TokensTab() {
               const off = state === "revoked" || state === "expired";
               return (
                 <li key={token.id} className={off ? "tk tk--off" : "tk"}>
-                  <span className="mono tk__name" title={token.name}>
-                    {token.name}
-                  </span>
-                  <span>
-                    <Badge tone={style.tone} icon={state === "expiring" ? Clock : undefined}>
-                      {style.label}
-                    </Badge>
+                  <span className="tk__main">
+                    <span className="tk__name" title={token.name}>
+                      {token.name}
+                    </span>
+                    <span className="tk__when">
+                      {token.revokedAt ? (
+                        <>
+                          revoked <RelativeTime value={token.revokedAt} />
+                        </>
+                      ) : (
+                        <>
+                          {state === "expired" ? "expired" : "expires"} <RelativeTime value={token.expiresAt} />
+                        </>
+                      )}
+                    </span>
                   </span>
                   <span className="tk__life" data-level={state === "expiring" ? "warning" : "ok"} aria-hidden="true">
                     <span style={{ width: `${Math.round(lifeLeft(token, now) * 100)}%` }} />
                   </span>
-                  <span className="small">
-                    {token.revokedAt ? (
-                      <>
-                        revoked <RelativeTime value={token.revokedAt} />
-                      </>
-                    ) : (
-                      <>
-                        {state === "expired" ? "expired" : "expires"} <RelativeTime value={token.expiresAt} />
-                      </>
-                    )}
-                  </span>
+                  <StateMark status={style.status} label={style.label} variant={state === "active" ? "quiet" : "plain"} />
                   <span className="tk__action">
                     {token.revokedAt ? null : (
                       <button
                         type="button"
-                        className="button button--small button--danger-outline"
+                        className="button button--small sys-danger-text"
                         aria-label={`Revoke ${token.name}`}
                         onClick={() => {
                           setError(null);
@@ -221,7 +225,7 @@ export function TokensTab() {
       </div>
       <ConfirmDialog
         open={revoke !== null}
-        title="Revoke token"
+        title={`Revoke ${revoke?.name ?? "this token"}?`}
         confirmLabel="Revoke token"
         danger
         pending={pending}
@@ -235,7 +239,8 @@ export function TokensTab() {
         }}
       >
         <p>
-          Revoke {revoke?.name}? Its CLI requests are refused from now on. This does not cancel work already approved or running.
+          The CLI that uses it is refused from now on, and this cannot be undone: a new token is needed to log in again. This does
+          not cancel work already approved or running.
         </p>
       </ConfirmDialog>
     </div>

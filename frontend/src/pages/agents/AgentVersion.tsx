@@ -1,7 +1,9 @@
-import { ArrowUp, Check, LoaderCircle, Undo2 } from "lucide-react";
+import { ArrowUp, Undo2 } from "lucide-react";
 import { Link } from "react-router";
 import { useCancelAgentUpdate, useRevertAgentVersion, useUpdateAgentVersion } from "../../api/queries";
 import type { Agent } from "../../api/types";
+import { StateMark } from "../../components/StateMark";
+import { paths } from "../../lib/paths";
 
 /** What an update in flight is doing, by its phase. */
 const phases: Record<string, string> = {
@@ -27,9 +29,9 @@ function time(at: string) {
 function Links({ update }: { update: Agent["update"] }) {
   return (
     <>
-      {update.changeId ? <Link to={`/changes/${update.changeId}`}>View change</Link> : null}
-      {update.runId ? <Link to={`/runs/${update.runId}`}>View run</Link> : null}
-      {update.waitingForRunId ? <Link to={`/runs/${update.waitingForRunId}`}>View the run it waits for</Link> : null}
+      {update.changeId ? <Link to={paths.change(update.changeId)}>View change</Link> : null}
+      {update.runId ? <Link to={paths.run(update.runId)}>View run</Link> : null}
+      {update.waitingForRunId ? <Link to={paths.run(update.waitingForRunId)}>View the run it waits for</Link> : null}
     </>
   );
 }
@@ -57,12 +59,9 @@ export function AgentVersion({ agent }: { agent: Agent }) {
   return (
     <div className="agent-version">
       <span className="agent-version__line">
-        <code className="run-chip run-chip--mono">{agent.version ?? "unknown"}</code>
+        <code className="agent-version__v mono">{agent.version ?? "unknown"}</code>
         {update.state === "current" ? (
-          <span className="valid-mark">
-            <Check size={14} aria-hidden="true" />
-            Latest
-          </span>
+          <StateMark status="active" label="Latest" variant="quiet" />
         ) : update.state === "available" ? (
           updateButton(`Update to ${update.targetVersion}`)
         ) : update.state === "unavailable" ? (
@@ -79,8 +78,7 @@ export function AgentVersion({ agent }: { agent: Agent }) {
         ) : update.state === "updating" ? (
           <>
             <span className="agent-version__progress small">
-              <LoaderCircle className="spin" size={14} aria-hidden="true" />
-              {verb} to {update.targetVersion}
+              <StateMark status="running" label={`${verb} to ${update.targetVersion}`} />
               {phase ? <span className="muted"> · {phase}</span> : null}
               {update.phase === "restarting" && update.deadlineAt ? (
                 <span className="muted"> · fails if not back by {time(update.deadlineAt)}</span>
@@ -92,10 +90,7 @@ export function AgentVersion({ agent }: { agent: Agent }) {
           </>
         ) : update.state === "failed" ? (
           <>
-            <span className="agent-version__failed small">
-              {update.revert ? "Revert failed" : "Update failed"}
-              {failure ? `: ${failure}` : null}
-            </span>
+            <StateMark status="failed" label={`${update.revert ? "Revert failed" : "Update failed"}${failure ? `: ${failure}` : ""}`} />
             {retry ? updateButton("Try again") : null}
           </>
         ) : null}

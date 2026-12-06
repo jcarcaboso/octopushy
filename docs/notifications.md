@@ -55,18 +55,16 @@ included", and gives the schedule and how many are kept.
 
 The page asks for notifications every ten seconds.
 
-- **The bell** counts what this browser has not read yet. Opening it lists the notifications, the unread ones marked,
-  and closing it marks them read. Read is kept per browser, not per user.
-- **Pop-ups** show at most three at once. If more arrive together, the rest are one line, "5 more notifications", that
-  opens the list. A pop-up goes after eight seconds, waits while the pointer or the keyboard focus is on it, and has a
+- **Unread** is kept per browser, not per user: History marks the notifications this browser has not read yet.
+- **Pop-ups** show at most three at once. If more arrive together, the rest are one line that opens History. A pop-up goes after eight seconds, waits while the pointer or the keyboard focus is on it, and has a
   button to dismiss it. A bar along its bottom edge shows the time it has left; the eight seconds start again when the
   pointer or the focus leaves. Clicking it opens the run or the resource.
-- **The Notifications page**, at `/notifications`, lists every notification kept, the last 31 days, newest first and
-  grouped by day. The bell's panel links to it. Filters keep runs, uptime or agents, only the unread, or those whose
+- **History**, the System tab at `/system/events` (the old `/notifications` leads there), lists every notification kept,
+  the last 31 days, newest first and grouped by day. Down now in the top bar links to it. Filters keep runs, uptime or agents, only the unread, or those whose
   title or text holds what you type. Notifications in a row about one check, two downs or more among them, are folded
   into one line. **Mark all read** marks everything read in this browser. **Load older** fetches the next page.
 - Nothing pops up for what was already there when the page loaded, or for what happened while the tab was away for more
-  than a minute. The count on the bell covers those.
+  than a minute. History lists those, unread.
 
 ## How it is stored
 
@@ -89,7 +87,7 @@ never make a run's save fail. Its link is dropped once the resource is gone.
 
 ## The webhook
 
-Set it at `/notifications/webhook`, which the Notifications page links to: a URL, and the kinds to send. By default those are `run-approval`,
+Set it at `/system/events/webhook`, which History links to: a URL, and the kinds to send. By default those are `run-approval`,
 `run-failed`, `run-uncertain`, `agent-offline`, `agent-online`, `agent-update-failed`, `backup-created`,
 `system-restored`, `backup-failed` and `backup-schedule-changed`: a backup carries every secret, so taking one is worth
 hearing about, and so is a failed scheduled backup or a change of where they are taken.
@@ -105,7 +103,7 @@ minute.
 The URL is an absolute `https://` URL of at most 2000 characters, with no user name, password or `#fragment`. Put a
 token in its path or query if the receiver needs one. `Octopushy:Notifications:AllowHttpWebhook` lets it be
 `http://`, for a receiver on the local network without TLS; the events and their signature then cross the network in the
-clear. The URL is kept as a secret in the variable store, under `system/webhook/url`, which the Variables page and its
+clear. The URL is kept as a secret in the variable store, under `system/webhook/url`, which the Vault and its
 API never show or reveal, and no definition may name. Once saved, the page shows only its host, and nothing logs it.
 
 Saving a URL also makes a new signing secret, kept under `system/webhook/signing-secret` and shown once. The first URL,

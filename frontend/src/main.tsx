@@ -6,6 +6,17 @@ import "./styles/base.css";
 import "./styles/layout.css";
 import "./styles/components.css";
 import "./styles/pages.css";
+import "./styles/appearance.css";
+import "./styles/topbar.css";
+import "./styles/lists.css";
+import "./styles/panel.css";
+import "./styles/home.css";
+import "./styles/machines.css";
+import "./styles/vault.css";
+import "./styles/nodes.css";
+import "./styles/auth.css";
+import "./styles/runs.css";
+import "./styles/system.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

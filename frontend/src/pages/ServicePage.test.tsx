@@ -1,7 +1,9 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
-import type { ServiceDetail, ServiceSummary } from "../api/types";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { RunDetail, ServiceDetail, ServiceSummary, Variables } from "../api/types";
+import { PINS_KEY } from "../lib/pins";
+import { PREFS_KEY } from "../lib/viewPrefs";
 import { check } from "../test/inventory";
 import { runDetail } from "../test/runs";
 import { mockApi, problem, renderAt } from "../test/utils";
@@ -10,7 +12,7 @@ import { ServicePage } from "./ServicePage";
 function detail(overrides: Partial<ServiceDetail> = {}, status = "in-sync", statusDetail: string | null = null): ServiceDetail {
   return {
     service: { id: "svc-1", address: "home/korriban/krb-app-01/app", name: "app", status, statusDetail, valid: true, activeRun: null, lastRun: null,
-      workflow: { reference: "web@1", resolved: "web@1.2" }, group: null, links: [], names: [], icon: null },
+      workflow: { reference: "web@1", resolved: "web@1.2" }, group: null, links: ["https://app.test/"], names: [], icon: null },
     guestId: "guest-1",
     guestAddress: "home/korriban/krb-app-01",
     definitionFile: "labs/home/proxmox/korriban/guests/krb-app-01/services/app/service.yaml",
@@ -34,13 +36,37 @@ function detail(overrides: Partial<ServiceDetail> = {}, status = "in-sync", stat
 }
 
 const route = { path: "/services/:id", route: "/services/svc-1" };
+const advanced = () => window.localStorage.setItem(PREFS_KEY, JSON.stringify({ view: "advanced" }));
 
 describe("ServicePage", () => {
-  it("shows the workflow and its stages and deploys on request", async () => {
+  beforeEach(() => window.localStorage.clear());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+  });
+
+  it("shows where it runs, its links with their checks, and when it was last deployed", async () => {
+    const service = detail().service;
+    mockApi({
+      "GET /api/services/svc-1": () => detail(),
+      "GET /api/uptime": () => ({ checks: [check(service.address, "https://app.test/")] }),
+    });
+    renderAt(<ServicePage />, route);
+    expect(await screen.findByRole("heading", { name: "app", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "krb-app-01" })).toHaveAttribute("href", "/machines?peek=guest-1");
+    expect(screen.getByText(/^Deployed/)).toBeInTheDocument();
+    const links = await screen.findByRole("list", { name: "Links of app" });
+    await waitFor(() => expect(within(links).getByText("Up")).toBeInTheDocument());
+    expect(within(links).getByRole("link", { name: "Open app.test" })).toHaveAttribute("href", "https://app.test/");
+    // Latency is a technical figure: Advanced shows it.
+    expect(within(links).queryByText("21 ms")).toBeNull();
+  });
+
+  it("shows the workflow, its stages, the last success and the policy in Advanced, and deploys on request", async () => {
+    advanced();
     const { requests } = mockApi({
       "GET /api/services/svc-1": () => detail(),
       "POST /api/services/svc-1/deploy": () => ({ runId: "run-2" }),
-      "GET /api/runs/run-2": () => new Response(null, { status: 404 }),
     });
     renderAt(<ServicePage />, route);
     const workflow = (await screen.findByRole("heading", { name: "Workflow" })).closest("section")!;
@@ -49,26 +75,23 @@ describe("ServicePage", () => {
     expect(within(workflow).getByText("opentofu")).toBeInTheDocument();
     expect(within(workflow).getByText("ansible")).toBeInTheDocument();
     expect(within(workflow).getByText("Last success")).toBeInTheDocument();
+    const policy = screen.getByRole("heading", { name: "Policy" }).closest("section")!;
+    expect(within(policy).getByText("Approval")).toBeInTheDocument();
+    expect(within(policy).getByText("Any agent")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Deploy" }));
-    await waitFor(() => expect(requests.some((r) => r.method === "POST")).toBe(true));
+    await waitFor(() => expect(requests.some((r) => r.method === "POST" && r.path === "/api/services/svc-1/deploy")).toBe(true));
   });
 
-  it("shows its figures: how it answers, its month, where it runs, its workflow and its last deploy", async () => {
-    const service = detail().service;
-    mockApi({
-      "GET /api/services/svc-1": () => detail({}, "in-sync"),
-      "GET /api/uptime": () => ({ checks: [check(service.address, "https://app.test/")] }),
-    });
+  it("keeps the definition, workflow and policy out of Simple", async () => {
+    mockApi({ "GET /api/services/svc-1": () => detail() });
     renderAt(<ServicePage />, route);
-    const figure = async (label: string) => (await screen.findByText(label, { selector: "dt" })).parentElement!;
-    expect(await figure("Answers")).toHaveTextContent("Up21 ms");
-    expect(await figure("Uptime, 30 days")).toHaveTextContent("100%");
-    expect(within(await figure("Runs on")).getByRole("link", { name: "krb-app-01" })).toHaveAttribute("href", "/guests/guest-1");
-    expect(await figure("Workflow")).toHaveTextContent("web@1.2named web@1");
-    expect(await figure("Last deployed")).toHaveTextContent("e6b1282");
+    await screen.findByRole("heading", { name: "app", level: 1 });
+    expect(screen.queryByRole("heading", { name: "Workflow" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Policy" })).toBeNull();
   });
 
   it("marks the inputs that are not what was last deployed, and none once the service is in sync", async () => {
+    advanced();
     const appliedDefinitionText = "inputs:\n  app_port: 8080\n  env: { TZ: UTC }\n";
     mockApi({ "GET /api/services/svc-1": () => detail({ definitionText: appliedDefinitionText.replace("8080", "8443"), appliedDefinitionText }, "pending") });
     const first = renderAt(<ServicePage />, route);
@@ -99,6 +122,37 @@ describe("ServicePage", () => {
     expect(within(panel).getByRole("button", { name: "Approve" })).toBeInTheDocument();
   });
 
+  it("says why a deploy failed: the step's error, the log's last lines, Open run and Deploy again", async () => {
+    const failed = runDetail({ id: "run-5", number: 5, operation: "pipeline", resourceId: "svc-1", resourceKind: "service", status: "failed", detail: "The deploy stage failed." });
+    const step = { ...failed.steps[0], id: "step-play", name: "playbook", status: "failed" };
+    const run: RunDetail = { ...failed, steps: [{ ...step, attempts: [{ ...step.attempts[0], id: "attempt-9", status: "failed", error: "Port 8412 is already allocated", logLines: 3 }] }] };
+    const { requests } = mockApi({
+      "GET /api/services/svc-1": () => {
+        const d = detail({ runs: [run.run] }, "failed");
+        return { ...d, service: { ...d.service, lastRun: run.run } };
+      },
+      "GET /api/runs/run-5": () => run,
+      "GET /api/attempts/attempt-9/log": () => ({
+        lines: [
+          { sequence: 1, unixMs: 0, stream: "stdout", text: "Container app Starting" },
+          { sequence: 2, unixMs: 0, stream: "stderr", text: "Bind for 0.0.0.0:8412 failed" },
+        ],
+        next: 2,
+        finished: true,
+      }),
+      "POST /api/services/svc-1/deploy": () => ({ runId: "run-6" }),
+    });
+    renderAt(<ServicePage />, route);
+    const why = await screen.findByRole("region", { name: "Failed" });
+    expect(await within(why).findByText("Port 8412 is already allocated")).toBeInTheDocument();
+    expect(await within(why).findByText(/Bind for 0.0.0.0:8412 failed/)).toBeInTheDocument();
+    expect(within(why).getByRole("link", { name: "Open run" })).toHaveAttribute("href", "/runs/run-5");
+    // A failed service deploys again from the block, not from a second button.
+    expect(screen.queryByRole("button", { name: "Deploy" })).toBeNull();
+    await userEvent.click(within(why).getByRole("button", { name: "Deploy again" }));
+    await waitFor(() => expect(requests.some((r) => r.path === "/api/services/svc-1/deploy")).toBe(true));
+  });
+
   it("says what a waiting service waits for", async () => {
     mockApi({ "GET /api/services/svc-1": () => detail({}, "waiting", "Waiting for the guest's setup to be applied.") });
     renderAt(<ServicePage />, route);
@@ -113,6 +167,44 @@ describe("ServicePage", () => {
     renderAt(<ServicePage />, route);
     await userEvent.click(await screen.findByRole("button", { name: "Deploy" }));
     expect(await screen.findByText(/setup to be applied/)).toBeInTheDocument();
+  });
+
+  it("lists its credentials, with Show revealing in place", async () => {
+    const variables: Variables = {
+      entries: [{ key: "home/korriban/krb-app-01/app/web_password", visibility: "secret", description: null, version: 1, updatedAt: "2026-11-01T00:00:00Z",
+        value: null, usedBy: ["home/korriban/krb-app-01/app"], latestVersion: 1, revoked: false, lines: 1, newerVersion: null, purgeExcluded: false, mustBePlain: false }],
+      missing: [{ key: "home/korriban/krb-app-01/app/s3_secret", usedBy: ["home/korriban/krb-app-01/app"], mustBePlain: false }],
+      system: [],
+    };
+    mockApi({
+      "GET /api/services/svc-1": () => detail(),
+      "GET /api/variables": () => variables,
+      "POST /api/variables/reveal": () => ({ values: [{ key: "home/korriban/krb-app-01/app/web_password", value: "hunter2" }] }),
+    });
+    renderAt(<ServicePage />, route);
+    const list = await screen.findByRole("list", { name: "Credentials of app" });
+    expect(within(list).getByText("S3 secret").closest("li")).toHaveTextContent("Not set");
+    expect(within(list).queryByText("hunter2")).toBeNull();
+    await userEvent.click(within(list).getByRole("button", { name: "Show Web password" }));
+    expect(await within(list).findByText("hunter2")).toBeInTheDocument();
+    expect(within(list).getByRole("button", { name: "Hide Web password" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("offers Change, Upgrade, Detach and Remove as its change form allows, and Pin", async () => {
+    const user = userEvent.setup();
+    mockApi({
+      "GET /api/services/svc-1": () => detail(),
+      "GET /api/changes/form/svc-1": () => ({ upgrade: { id: "web", version: "2.0" }, canRemove: true, canDetach: true, blockedReason: null }),
+    });
+    renderAt(<ServicePage />, route);
+    expect(await screen.findByRole("link", { name: "Change" })).toHaveAttribute("href", "/services/svc-1/change");
+    await user.click(screen.getByRole("button", { name: "More for app" }));
+    const menu = screen.getByRole("menu", { name: "More for app" });
+    expect(await within(menu).findByRole("menuitem", { name: "Upgrade to web@2" })).toHaveAttribute("href", "/services/svc-1/change?mode=upgrade");
+    expect(within(menu).getByRole("menuitem", { name: "Detach" })).toHaveAttribute("href", "/services/svc-1/change?mode=detach");
+    expect(within(menu).getByRole("menuitem", { name: "Remove" })).toHaveAttribute("href", "/services/svc-1/change?mode=remove");
+    await user.click(within(menu).getByRole("menuitem", { name: "Pin to Home" }));
+    expect(JSON.parse(window.localStorage.getItem(PINS_KEY)!)).toEqual(["svc-1"]);
   });
 
   it("offers Detach instead for a deleted service without removal steps, and Plan removal when removable", async () => {
@@ -139,7 +231,6 @@ describe("ServicePage", () => {
     const removableApi = mockApi({
       "GET /api/services/svc-1": () => detail({ missingSince: "2026-11-02T08:00:00Z", removable: true }, "missing"),
       "POST /api/services/svc-1/remove": () => ({ runId: "run-9" }),
-      "GET /api/runs/run-9": () => new Response(null, { status: 404 }),
     });
     const second = renderAt(<ServicePage />, route);
     await user.click(await screen.findByRole("button", { name: "Plan removal" }));
@@ -158,6 +249,14 @@ describe("ServicePage", () => {
     expect(await screen.findByText(/ops detached the service/)).toBeInTheDocument();
   });
 
+  it("shows its issues", async () => {
+    mockApi({
+      "GET /api/services/svc-1": () => detail({ issues: [{ severity: "error", file: "service.yaml", line: 3, message: "inputs.app_port must be a number.", address: null }] }, "invalid"),
+    });
+    renderAt(<ServicePage />, route);
+    expect(await screen.findByText("inputs.app_port must be a number.")).toBeInTheDocument();
+  });
+
   describe("Change icon", () => {
     const withIcon = (icon: ServiceSummary["icon"]) => {
       const d = detail();
@@ -172,7 +271,8 @@ describe("ServicePage", () => {
         ...extra,
       });
       renderAt(<ServicePage />, route);
-      await userEvent.click(await screen.findByRole("button", { name: "Change icon" }));
+      await userEvent.click(await screen.findByRole("button", { name: "More for app" }));
+      await userEvent.click(screen.getByRole("menuitem", { name: "Change icon" }));
       return { ...api, dialog: await screen.findByRole("dialog", { name: "Icon for app" }) };
     }
 

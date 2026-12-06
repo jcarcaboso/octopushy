@@ -1,10 +1,10 @@
-import { Check, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { WorkflowsSource as Source, WorkflowReleases, WorkflowUse } from "../api/types";
 import { plural } from "../lib/format";
-import { Badge } from "./Badge";
 import { Callout } from "./Callout";
 import { Commit } from "./Mono";
 import { RelativeTime } from "./RelativeTime";
+import { StateMark } from "./StateMark";
 
 const idOf = (reference: string) => reference.split("@")[0];
 
@@ -27,9 +27,7 @@ function Resolution({ use }: { use: WorkflowUse }) {
       )}
       {use.problem ? <span className="muted small">{use.problem}</span> : null}
       {use.newerMajor ? (
-        <Badge tone="warning">
-          {id} {use.newerMajor} available, breaking
-        </Badge>
+        <StateMark status="slow" label={`${id} ${use.newerMajor} available, breaking`} />
       ) : null}
     </span>
   );
@@ -66,10 +64,10 @@ function Workflow({ workflow, uses, external }: { workflow: WorkflowReleases; us
       <summary className="flow__summary">
         <ChevronRight className="flow__chevron" size={14} aria-hidden="true" />
         <code className="mono">{workflow.id}</code>
-        <span>{latest ? <code className="run-chip run-chip--mono">{latest.version}</code> : null}</span>
+        <span>{latest ? <code className="sys-chip mono">{latest.version}</code> : null}</span>
         <code className="mono muted">{older.map((r) => r.version).join(", ")}</code>
         <span className="muted small">{usedBy(uses) || "Not used"}</span>
-        <span>{troubled ? <Badge tone="warning">Has issues</Badge> : null}</span>
+        <span>{troubled ? <StateMark status="degraded" label="Has issues" /> : null}</span>
       </summary>
       <div className="flow__body">
         <h3 className="flow__heading">Releases</h3>
@@ -79,9 +77,9 @@ function Workflow({ workflow, uses, external }: { workflow: WorkflowReleases; us
               <span className="mono num">{release.version}</span>
               <span className="flow__resolved">
                 <span className="inline-group">
-                  {release.usable ? <Badge tone="success">Usable</Badge> : <Badge tone="danger">Not used</Badge>}
-                  {release.movedTo ? <Badge tone="warning">Tag moved</Badge> : null}
-                  {release.tagDeleted ? <Badge tone="neutral">Tag deleted</Badge> : null}
+                  {release.usable ? <StateMark status="active" label="Usable" variant="quiet" /> : <StateMark status="refused" label="Not used" />}
+                  {release.movedTo ? <StateMark status="moved" label="Tag moved" /> : null}
+                  {release.tagDeleted ? <StateMark status="retired" label="Tag deleted" /> : null}
                   {external ? (
                     <span className="muted small">
                       first seen <RelativeTime value={release.firstSeenAt} />
@@ -169,10 +167,7 @@ export function WorkflowsSource({ workflows }: { workflows: Source }) {
         </div>
         <div className="flows__foot">
           {healthy ? (
-            <span className="valid-mark">
-              <Check size={14} aria-hidden="true" />
-              All usable
-            </span>
+            <StateMark status="active" label="All usable" />
           ) : null}
           {external ? (
             <>

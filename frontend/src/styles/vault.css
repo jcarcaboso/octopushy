@@ -1,0 +1,436 @@
+/* ---------- The Vault: credentials under what uses them (pages/VaultPage.tsx, pages/vault/) ---------- */
+
+.vault .list-head__actions {
+  align-items: center;
+}
+
+.vault__search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 300px;
+}
+
+.vault__search svg {
+  position: absolute;
+  left: 12px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+.vault__search input[type="search"] {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px 0 38px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-m);
+  background: var(--ground);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+}
+
+.vault__search input::placeholder {
+  color: var(--text-3);
+}
+
+.vault__tabs {
+  margin: -8px 0 24px;
+}
+
+.vault__back {
+  margin: -12px 0 20px;
+  font-size: 14px;
+}
+
+.vault > .why {
+  margin-bottom: 28px;
+}
+
+.vault__list {
+  display: grid;
+  gap: 28px;
+}
+
+/* A group: the thing's logo or tile, its name, where it runs. */
+.vgroup__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  margin-bottom: 2px;
+}
+
+.vgroup__name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 620;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vgroup__name a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.vgroup__name a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.vgroup__sub {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vgroup__sub.mono {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.vrows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A row: label, state, value, Copy and Show, age. */
+.vrow__line {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(0, max-content) 170px 168px 92px;
+  gap: 14px;
+  align-items: center;
+  min-height: 44px;
+  margin: 0 -12px;
+  padding: 4px 12px;
+  border-radius: var(--r-m);
+  cursor: pointer;
+}
+
+.vrow + .vrow {
+  border-top: 1px solid var(--line);
+}
+
+.vrow__line:hover,
+.vrow__line:focus-within {
+  background: var(--hover);
+}
+
+.vrow[data-selected] > .vrow__line {
+  background: var(--surface-2);
+}
+
+.vrow__main {
+  min-width: 0;
+}
+
+.vrow__label {
+  display: block;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vrow__label:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.vrow__key {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vrow__state {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.vrow__val {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vrow__val--dots {
+  color: var(--text-2);
+  letter-spacing: 0.1em;
+}
+
+.vrow__val--note,
+.vrow__val--none {
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.vrow__ctl {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.vbtn {
+  gap: 6px;
+  background: transparent;
+  color: var(--text-2);
+}
+
+.vbtn:hover:not(:disabled) {
+  background: var(--hover-2);
+  color: var(--text);
+}
+
+/* Set stands out from Copy and Show: it is the one thing to do on that row. */
+.vbtn--set {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.vbtn.button--primary {
+  background: var(--text);
+  color: var(--on-text);
+}
+
+.vbtn.button--primary:hover:not(:disabled) {
+  background: var(--text-hover);
+  color: var(--on-text);
+}
+
+.vrow__age {
+  color: var(--text-3);
+  font-size: 13px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.vrow__text {
+  max-height: 260px;
+  margin: 4px 0 10px;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: var(--r-m);
+  background: var(--surface-1);
+  color: var(--text);
+  font-size: 13px;
+  white-space: pre;
+}
+
+.vrow__error {
+  margin: 2px 0 8px;
+  color: var(--fail);
+  font-size: 13px;
+}
+
+/* The keys of a revealed env file, one row each, set in under their credential. */
+.venv {
+  margin: 2px 0 10px;
+  padding: 4px 0 4px 16px;
+  border-left: 2px solid var(--variable);
+  list-style: none;
+}
+
+.venv__row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  min-height: 38px;
+}
+
+.venv__row + .venv__row {
+  border-top: 1px solid var(--line);
+}
+
+.venv__name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Beside the panel the row keeps label, state and controls. */
+@media (min-width: 1180px) {
+  .vault__list[data-open] .vrow__line {
+    grid-template-columns: minmax(120px, 1fr) minmax(0, max-content) 96px 168px;
+  }
+
+  .vault__list[data-open] .vrow__age {
+    display: none;
+  }
+}
+
+@media (max-width: 1279px) {
+  .vrow__line {
+    grid-template-columns: minmax(130px, 1fr) minmax(0, max-content) 120px 168px;
+  }
+
+  .vrow__age {
+    display: none;
+  }
+}
+
+/* A phone: the label and the controls on one line, the state and a shown value under. */
+@media (max-width: 719px) {
+  .vault .list-head {
+    flex-wrap: wrap;
+  }
+
+  .vault .list-head__actions {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
+  .vault__search {
+    width: 100%;
+  }
+
+  .vrow__line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 10px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .vrow__main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .vrow__ctl {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .vrow__state:empty,
+  .vrow__val--dots,
+  .vrow__val:empty {
+    display: none;
+  }
+
+  .vrow__state,
+  .vrow__val {
+    grid-column: 1;
+  }
+
+  .vrow__val.mono {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .venv {
+    padding-left: 10px;
+  }
+
+  .venv__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .venv__row .vrow__val--dots {
+    display: none;
+  }
+
+  .venv__row .vrow__val.mono {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* The panel: the value in a box with Show and Copy, then what uses it, the versions, the key. */
+.vbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 8px 8px 8px 16px;
+  border-radius: var(--r-m);
+  background: var(--ground);
+}
+
+.vbox__val {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vbox__val--dots {
+  color: var(--text-2);
+  letter-spacing: 0.1em;
+}
+
+.vbox + .venv {
+  margin-top: 12px;
+}
+
+.vpanel__notice {
+  margin-top: 10px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.peek .why + .vbox,
+.peek .vbox + .why,
+.peek .psec > .why + .why {
+  margin-top: 12px;
+}
+
+.vpanel__quiet {
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.vpanel__versions .vars-versions {
+  margin: 0;
+}
+
+.vpanel__key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 13px;
+}
+
+.vpanel__key code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}
+
+/* The Set form of a key not set: the panel already names it, so the form's own head goes. */
+.vpanel__set .vars-pane__back,
+.vpanel__set .vars-pane__head {
+  display: none;
+}
+
+.vpanel__set .vars-new {
+  display: grid;
+  gap: 16px;
+}

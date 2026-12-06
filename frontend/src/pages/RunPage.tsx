@@ -1,41 +1,33 @@
-import { Ban, CircleX, OctagonX, RotateCcw } from "lucide-react";
+import { Ban, ChevronRight, CircleX, OctagonX, RotateCcw, SquareTerminal } from "lucide-react";
 import { useMemo, useState } from "react";
 import { isNotFound } from "../api/client";
 import { Link, useNavigate, useParams } from "react-router";
-import { isRunFinished, useCancelRun, useCloseRun, useForceStopRun, useRun, useRunAgain, useService } from "../api/queries";
+import { isRunFinished, useCancelRun, useCloseRun, useForceStopRun, useRun, useRunAgain } from "../api/queries";
 import type { RunDetail } from "../api/types";
-import { Callout } from "../components/Callout";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { ServiceIcon } from "../components/ServiceIcon";
+import { decisionCopy, forceStopCaveat } from "../lib/runDecisions";
 import { useDocumentTitle } from "../components/useDocumentTitle";
 import { ErrorMessage, NotFound, PageSkeleton } from "../components/States";
 import { buildRunOverview } from "../lib/changes";
 import { humanize, operationLabel, reasonLabel, runResourcePath } from "../lib/format";
+import { paths } from "../lib/paths";
 import { RunChanges } from "./run/RunChanges";
 import { RunFiles } from "./run/RunFiles";
 import { RunFoot } from "./run/RunFoot";
 import { RunTasks } from "./run/RunTasks";
 import { RunVerdict } from "./run/RunVerdict";
+import { onBlock } from "./run/steps";
+import { RunPlaces, RunTile } from "./run/subject";
 import { lastSegment } from "./run/steps";
 import { StepList } from "./run/StepList";
 
 const closeExplanation =
   "Closing records the run as failed after you have looked at it. Nothing is changed on Proxmox; the next plan shows the real state.";
 
-function UncertainNotice({ detail, onClose }: { detail: RunDetail; onClose: () => void }) {
+function UncertainNotice() {
   return (
-    <Callout
-      kind="uncertain"
-      title="The outcome is uncertain"
-      actions={
-        detail.canClose ? (
-          <button type="button" className="button" onClick={onClose}>
-            <CircleX size={15} aria-hidden="true" />
-            Close the run
-          </button>
-        ) : undefined
-      }
-    >
+    <div className="verdict__notice">
+      <p className="verdict__cause">The outcome is uncertain</p>
       <p>
         An agent stopped reporting while a step ran, so Octopushy cannot tell whether the change was made. Nothing is
         retried automatically. If the agent comes back, its result is still recorded here.
@@ -43,14 +35,22 @@ function UncertainNotice({ detail, onClose }: { detail: RunDetail; onClose: () =
       <p>
         Otherwise check the infrastructure, then close the run and plan again. {closeExplanation}
       </p>
-    </Callout>
+    </div>
   );
 }
 
-/** A service's own icon, else its letter while the service loads or when it cannot be read. */
-function ResourceIcon({ id, name }: { id: string; name: string }) {
-  const { data } = useService(id);
-  return <ServiceIcon service={{ name, icon: data?.service.icon ?? null }} />;
+/** The panel of what the run is about, on its list page. */
+function subjectPeek(run: RunDetail["run"]): string | null {
+  switch (run.resourceKind) {
+    case "service":
+      return paths.servicePeek(run.resourceId);
+    case "guest":
+      return paths.machinePeek(run.resourceId);
+    case "installation":
+      return paths.nodePeek(run.resourceId);
+    default:
+      return null;
+  }
 }
 
 export function RunPage() {
@@ -75,60 +75,79 @@ export function RunPage() {
   const name = lastSegment(run.address);
   // A configure run runs one action of its workflow, which says more than "Configure".
   const preview = run.operation === "configure" ? (data.steps.find((s) => s.configurePreview)?.configurePreview ?? null) : null;
-  const hasActions = data.canCancel || data.canForceStop || data.canClose || data.canRunAgain;
+  const solid = onBlock(run.status);
+  // On a coloured block the first way forward is the dark button and the rest are a deeper step of the colour.
+  const lead = solid ? "button button--ink" : "button";
+  const next = solid ? "button button--on-colour" : "button";
+  const peek = subjectPeek(run);
+  const failed = run.status === "failed" && data.steps.some((s) => s.status === "failed");
 
   return (
-    <div className="run-page">
-      <nav className="run-page__crumbs" aria-label="Breadcrumb">
-        <Link to="/runs">Runs</Link> / Run #{number}
+    <div className="rpage">
+      <nav className="crumbs" aria-label="Breadcrumb">
+        <Link to={paths.runs}>Runs</Link>
+        <ChevronRight size={14} aria-hidden="true" />
+        <span aria-current="page">Run #{number}</span>
       </nav>
-      <header className="run-head">
-        <h1 className="run-head__title">
-          {run.resourceKind === "service" ? <ResourceIcon id={run.resourceId} name={name} /> : null}
-          <span className="run-head__name">{name}</span>
-          <Link to={runResourcePath(run)} className="mono run-head__address">
-            {run.address}
-          </Link>
+      <header className="detail-head rpage__head">
+        <RunTile run={run} size="xl" />
+        <h1>
+          <span>{preview ? humanize(preview.action) : operationLabel(run.operation)}</span> <span>{name}</span>
         </h1>
-        <span className="run-head__why">
-          <span>{preview ? humanize(preview.action) : operationLabel(run.operation)}</span>
-          {preview ? <span className="mono run-head__playbook"> {preview.playbook}</span> : null} · <span>{reasonLabel(run.reason)}</span>
-        </span>
       </header>
+      <div className="detail-sub rpage__sub">
+        <RunPlaces run={run} all />
+        <span>{reasonLabel(run.reason)}</span>
+        {preview ? <span className="mono">{preview.playbook}</span> : null}
+        <Link to={runResourcePath(run)} className="mono rpage__address">
+          {run.address}
+        </Link>
+      </div>
       {error ? <ErrorMessage error={error} title="Showing the last data; refreshing failed" /> : null}
       <RunVerdict
         detail={data}
         tiles={tiles}
         live={live}
-        notice={run.status === "uncertain" ? <UncertainNotice detail={data} onClose={() => setConfirm("close")} /> : null}
-        actions={hasActions ? (
+        notice={run.status === "uncertain" ? <UncertainNotice /> : null}
+        actions={
           <>
+            {data.canRunAgain ? (
+              <button type="button" className={lead} onClick={() => setConfirm("again")}>
+                <RotateCcw size={16} aria-hidden="true" />
+                Run again
+              </button>
+            ) : null}
+            {data.canClose ? (
+              <button type="button" className={data.canRunAgain ? next : lead} onClick={() => setConfirm("close")}>
+                <CircleX size={16} aria-hidden="true" />
+                Close run
+              </button>
+            ) : null}
             {data.canCancel ? (
-              <button type="button" className="button button--danger-outline" onClick={() => setConfirm("cancel")}>
-                <Ban size={15} aria-hidden="true" />
+              <button type="button" className={solid ? next : "button"} onClick={() => setConfirm("cancel")}>
+                <Ban size={16} aria-hidden="true" />
                 Cancel run
               </button>
             ) : null}
             {data.canForceStop ? (
-              <button type="button" className="button button--danger-outline" onClick={() => setConfirm("stop")}>
-                <OctagonX size={15} aria-hidden="true" />
+              <button type="button" className={solid ? next : "button button--stop"} onClick={() => setConfirm("stop")}>
+                <OctagonX size={16} aria-hidden="true" />
                 Force stop
               </button>
             ) : null}
-            {data.canClose ? (
-              <button type="button" className="button" onClick={() => setConfirm("close")}>
-                <CircleX size={15} aria-hidden="true" />
-                Close run
-              </button>
+            {failed ? (
+              <a className={next} href="#run-steps-title">
+                <SquareTerminal size={16} aria-hidden="true" />
+                Read the log
+              </a>
             ) : null}
-            {data.canRunAgain ? (
-              <button type="button" className="button" onClick={() => setConfirm("again")}>
-                <RotateCcw size={15} aria-hidden="true" />
-                Run again
-              </button>
+            {solid && run.status !== "awaiting-approval" && peek ? (
+              <Link className={next} to={peek}>
+                Open {name}
+              </Link>
             ) : null}
           </>
-        ) : null}
+        }
       />
       <RunChanges detail={data} tiles={tiles} finished={!live} />
       <RunFiles detail={data} finished={!live} />
@@ -141,7 +160,7 @@ export function RunPage() {
       <ConfirmDialog
         open={confirm === "cancel"}
         title={`Cancel run #${number}?`}
-        confirmLabel="Cancel the run"
+        confirmLabel={decisionCopy.cancel.confirm}
         danger
         pending={cancel.isPending}
         error={cancel.error}
@@ -151,7 +170,7 @@ export function RunPage() {
         }}
         onConfirm={() => cancel.mutate(run.id, { onSuccess: () => setConfirm(null) })}
       >
-        <p>Steps that have not started are skipped. A change that is being applied is never interrupted.</p>
+        <p>{decisionCopy.cancel.body}</p>
       </ConfirmDialog>
       <ConfirmDialog
         open={confirm === "stop"}
@@ -166,14 +185,8 @@ export function RunPage() {
         }}
         onConfirm={() => forceStop.mutate(run.id, { onSuccess: () => setConfirm(null) })}
       >
-        <p>
-          Ask the agent to stop the running tool, without waiting for it. The run becomes uncertain: check the guest and saved
-          state before closing the run or planning again. This does not roll back changes or stop work already sent to Proxmox.
-        </p>
-        <p>
-          Older agents keep the tool running. An offline agent cannot receive the stop request. In either case, stop the tool
-          on the agent yourself if needed.
-        </p>
+        <p>{decisionCopy.stop.body}</p>
+        <p>{forceStopCaveat}</p>
       </ConfirmDialog>
       <ConfirmDialog
         open={confirm === "close"}

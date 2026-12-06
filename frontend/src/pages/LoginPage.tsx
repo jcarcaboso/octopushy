@@ -32,10 +32,10 @@ export function LoginPage() {
   }
 
   return (
-    <AuthFrame title="Sign in">
-      <form className="form" onSubmit={submit}>
+    <AuthFrame>
+      <form className="form" aria-label="Sign in" onSubmit={submit}>
         <div className="field">
-          <label htmlFor="login-user">User name</label>
+          <label htmlFor="login-user">Username</label>
           <input
             id="login-user"
             autoComplete="username"

@@ -1,0 +1,343 @@
+/* ---------- Appearance (task #30): service logos and the System, Appearance tab ---------- */
+
+/* A service's logo in its tile's place (components/ServiceIcon.tsx), at the tile's size and corner. The plate is a
+   neutral step of the theme; a mark measured as dark or light gets the plate that keeps it visible. The service hue
+   is the tile's edge, so a logo still says "service" beside a machine or a node, and the letter tile (solid service
+   hue) reads as the same family. */
+.tile--logo {
+  --pad: 3px;
+  padding: var(--pad);
+  background: var(--plate);
+  box-shadow: inset 0 0 0 1.5px var(--service);
+  overflow: hidden;
+}
+
+.tile--logo[data-mark="dark"] {
+  background: var(--plate-dark-mark);
+}
+
+.tile--logo[data-mark="light"] {
+  background: var(--plate-light-mark);
+}
+
+.tile--logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 2px;
+  user-select: none;
+}
+
+.tile--s.tile--logo {
+  --pad: 2.5px;
+}
+
+.tile--l.tile--logo {
+  --pad: 5px;
+}
+
+.tile--xl.tile--logo {
+  --pad: 7px;
+}
+
+/* ---------- The tab ---------- */
+.appearance {
+  max-width: 980px;
+}
+
+.appearance__sec + .appearance__sec {
+  margin-top: 40px;
+}
+
+.appearance__sec h2 {
+  margin: 0 0 14px;
+  font-size: var(--text-xl);
+}
+
+.thcards {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.palcards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 12px;
+}
+
+/* A card is a radio: the chosen one has a ring and a tick, not only a colour. */
+.thcard {
+  display: grid;
+  gap: 10px;
+  padding: 6px 6px 10px;
+  border: 0;
+  border-radius: var(--r-l);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.thcard:hover {
+  background: var(--surface-1);
+}
+
+.thcard[aria-checked="true"] {
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 2px var(--text);
+}
+
+.thcard:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.thcard__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.appearance__tick {
+  margin-left: auto;
+}
+
+/* A theme's preview: its ground, its sidebar, a row of kinds, three states and the yellow pill, flat. */
+.thprev {
+  display: grid;
+  grid-template-columns: 26% minmax(0, 1fr);
+  height: 104px;
+  border-radius: var(--r-m);
+  overflow: hidden;
+  background: var(--ground);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+
+.thprev__side {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 10px 8px;
+  background: var(--surface-1);
+}
+
+.thprev__side i {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--text-3);
+}
+
+.thprev__side i:first-child {
+  background: var(--text);
+}
+
+.thprev__main {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 10px;
+}
+
+.thprev__row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.thprev__row b {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.thprev__row span {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--text-2);
+}
+
+.thprev__mark {
+  display: flex;
+  gap: 5px;
+}
+
+.thprev__mark i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.thprev__pill {
+  justify-self: start;
+  width: 44%;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--wait-fill);
+}
+
+.palcard__art {
+  display: grid;
+  place-items: center;
+  height: 96px;
+  border-radius: var(--r-m);
+  background: var(--ground);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+
+/* Custom: the logo large, the nine colours, and in words where one is hard to see. */
+.custom {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  margin-top: 20px;
+  padding: 20px;
+  border-radius: var(--r-l);
+  background: var(--surface-1);
+}
+
+.custom__art {
+  display: grid;
+  place-items: center;
+  width: 132px;
+  height: 132px;
+  border-radius: var(--r-m);
+  background: var(--ground);
+}
+
+.custom__swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 10px 12px;
+}
+
+.cswatch {
+  display: grid;
+  gap: 4px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.cswatch input {
+  width: 100%;
+  height: 34px;
+  padding: 2px;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--r-s);
+  background: var(--ground);
+  cursor: pointer;
+}
+
+.cswatch[data-low] input {
+  border-color: var(--caution);
+}
+
+.custom__say {
+  display: grid;
+  gap: 4px;
+  margin-top: 14px;
+  font-size: 14px;
+}
+
+.custom__say .st {
+  white-space: normal;
+}
+
+.custom__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* View: the same choice as the top bar's switch and popover. */
+.viewdef {
+  display: grid;
+  gap: 4px;
+  max-width: 460px;
+}
+
+.viewdef .seg {
+  justify-self: start;
+  margin-bottom: 10px;
+}
+
+.viewdef__label {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.viewdef__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: var(--r-m);
+  cursor: pointer;
+}
+
+.viewdef__row:hover {
+  background: var(--surface-1);
+}
+
+/* A switch drawn on a checkbox: a track in --edge, white knob; on, the track in --text. */
+.appearance .switch {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border: 1.5px solid var(--edge);
+  border-radius: 10px;
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: background var(--fast);
+}
+
+.appearance .switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--text-2);
+  transition: transform var(--fast);
+}
+
+.appearance .switch:checked {
+  border-color: var(--text);
+  background: var(--text);
+}
+
+.appearance .switch:checked::after {
+  background: var(--on-text);
+  transform: translateX(16px);
+}
+
+.appearance .switch:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 900px) {
+  .thcards {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .custom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Webhook } from "../api/types";
@@ -27,7 +27,7 @@ it("sets the URL with the kinds chosen and shows the signing secret only until d
     "PUT /api/notifications/webhook": () => ({ webhook: set, secret: "whsec_synthetic" }),
   });
   const user = userEvent.setup();
-  renderAt(<WebhookPage />, { path: "/notifications/webhook", route: "/notifications/webhook" });
+  renderAt(<WebhookPage />, { path: "/system/events/webhook", route: "/system/events/webhook" });
   expect(await screen.findByText("Not set")).toBeVisible();
   expect(screen.getByRole("button", { name: "Send a test event" })).toBeDisabled();
   // Uptime checks are not sent unless chosen.
@@ -55,7 +55,7 @@ it("sends a test event and shows what the receiver said, with the last delivery"
     "POST /api/notifications/webhook/test": test,
   });
   const user = userEvent.setup();
-  renderAt(<WebhookPage />, { path: "/notifications/webhook", route: "/notifications/webhook" });
+  renderAt(<WebhookPage />, { path: "/system/events/webhook", route: "/system/events/webhook" });
   expect(await screen.findByText("HTTP 503: the receiver had an error.")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Send a test event" }));
   expect(test).toHaveBeenCalledOnce();
@@ -65,14 +65,15 @@ it("sends a test event and shows what the receiver said, with the last delivery"
 
 it("leads back to the inbox", async () => {
   mockApi({ "GET /api/notifications/webhook": () => unset });
-  renderAt(<WebhookPage />, { path: "/notifications/webhook", route: "/notifications/webhook" });
-  expect(await screen.findByRole("heading", { level: 1, name: "Webhook" })).toBeVisible();
-  expect(screen.getByRole("link", { name: "Notifications" })).toHaveAttribute("href", "/notifications");
+  renderAt(<WebhookPage />, { path: "/system/events/webhook", route: "/system/events/webhook" });
+  expect(await screen.findByRole("heading", { name: "Endpoint" })).toBeVisible();
+  await waitFor(() => expect(document.title).toBe("Webhook · Octopushy"));
+  expect(screen.getByRole("link", { name: "History" })).toHaveAttribute("href", "/system/events");
 });
 
 it("says when the receiver answered gone and sending stopped", async () => {
   mockApi({ "GET /api/notifications/webhook": () => ({ ...set, enabled: false, stoppedAt: "2026-11-17T09:00:00Z", lastStatus: 410 }) });
-  renderAt(<WebhookPage />, { path: "/notifications/webhook", route: "/notifications/webhook" });
+  renderAt(<WebhookPage />, { path: "/system/events/webhook", route: "/system/events/webhook" });
   expect(await screen.findByText("The receiver answered 410 Gone")).toBeVisible();
   expect(screen.getByText("Stopped")).toBeVisible();
 });

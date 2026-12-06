@@ -1,6 +1,6 @@
 # Uptime
 
-The Inventory shows whether each node, machine and service answers, and how often it did over the last 24 hours, 7 days
+Nodes, Machines and Services show whether each node, machine and service answers, and how often it did over the last 24 hours, 7 days
 and 30 days. Nothing is configured for it: what is checked comes from the definitions.
 
 ## What is checked
@@ -19,8 +19,8 @@ in the mode they are in now (see [installation trust](installation-trust.md)):
 An API endpoint several hosts share, such as a cluster's, is checked once and speaks for the installation, not for one
 host.
 
-A service's links are where people open it. They are listed in its `service.yaml`, are shown in the Inventory and on the
-Services page, grouped by the domain their host is under, and change nothing a run does:
+A service's links are where people open it. They are listed in its `service.yaml`, are shown on the service's
+panel and page and in Home's launcher, grouped by the domain their host is under, and change nothing a run does:
 
 ```yaml
 schemaVersion: 1
@@ -45,12 +45,12 @@ This works for attached and managed guests, needs no SSH access or agent inside 
 HTTP probes and history as services. It shows whether the web endpoint answers, not whether every application function
 works. Duplicate URLs on one guest are checked once. Omitting `check` or setting it to `false` leaves a link display-only.
 An SSH address still creates its own SSH check; leave it unset for an HTTP-only appliance. Changing links starts no run.
-Retiring the guest or disabling its check stops probing it. The Inventory and machine page show the checks, and the
-Overview includes them under Machines. Deploy a backend and frontend containing this feature before adding `check`
+Retiring the guest or disabling its check stops probing it. A machine's panel and page show the checks, and the Machines
+list counts them in its state. Deploy a backend and frontend containing this feature before adding `check`
 to a configuration repository; earlier backends reject the field. No agent upgrade is needed.
 
 **A `tcp://` link is for a service that does not speak HTTP,** such as a database: `tcp://10.15.30.3:5432`. It names a
-host and a port, and nothing else. It is checked, shown in the Inventory, and never offered to open. Up says that
+host and a port, and nothing else. It is checked, shown on the service's panel, and never offered to open. Up says that
 something listens there, not that the service answers its own protocol: a database's readiness is its container's
 healthcheck and its workflow's verification. A `tcp://` link with the host of a name a stage sets stands for that name,
 as any link does, so a database's name is not also checked over https. [ADR 0008](adr/0008-tcp-links.md) records why
@@ -84,8 +84,9 @@ while none is connected it stays pending, and nothing is recorded.
 - **No answer is not down.** A probe the agent does not answer within its timeout plus 30 seconds is dropped, and the next
   agent is asked. So is an agent that says it cannot check faithfully (`unsupported`), such as when its environment would
   send the request through a proxy. Neither counts as a failed connection.
-- **No agent, no history.** While no connected agent announces `uptime-v1`, nothing is checked, the Inventory says so, and
-  the history has a gap.
+- **No agent, no history.** While no connected agent announces `uptime-v1`, nothing is checked, the top bar's Down
+  control says Not checked instead of All up, Down now on Home carries a row for it that leads to Agents, and the
+  history has a gap.
 
 Uptime probes share the reachability probe messages but never count as reachability evidence, and reachability answers
 never count as uptime: their probe IDs differ (`up-…`). See [worker routing](worker-routing.md).

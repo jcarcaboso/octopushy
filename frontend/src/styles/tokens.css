@@ -1,9 +1,298 @@
-/* Design tokens. Light by default, dark under prefers-color-scheme. Text colors meet WCAG AA on their surfaces. */
-:root {
-  color-scheme: light dark;
+/* Design tokens, from Deck (prototypes/redesign/deck/prism.css and themes.css). Flat colour: no shadows, no gradients.
 
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+   A theme is the data-theme attribute. index.html puts graphite on <html> and public/theme.js applies a stored choice
+   before first paint. The first block below is Graphite with every themeable token; each other theme overrides what
+   changes. The blocks match any element carrying data-theme, not only <html>, so a preview card or swatch wears its
+   own theme inside a page. An unknown name falls back to graphite, because graphite also answers to a bare :root.
+
+   What sits on a solid colour: --ink on any hue, --on-text on a --text fill (primary button, selected tab, avatar),
+   --on-ink on an --ink fill (the dark button on a block). The yellow block of what waits for you is --wait-fill in
+   every theme and sets --ink: var(--wait-ink) inside itself; --wait is the state's hue for its icon and word.
+   The contrast rules are checked by src/styles/tokens.test.ts. */
+
+/* Geist and Geist Mono are under the SIL Open Font License 1.1; public/fonts/ holds the licences, so the built app
+   ships them beside the fonts. */
+@font-face {
+  font-family: "Geist";
+  src: url("../assets/fonts/geist-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("../assets/fonts/geist-mono-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+
+/* ---------- Graphite: three flat steps of graphite, one solid hue per kind ---------- */
+:root,
+[data-theme] {
+  color-scheme: dark;
+
+  --ground: #151515;
+  --surface-1: #1e1e1e;
+  --surface-2: #292929;
+  --surface-3: #353535;
+  --surface-4: #3a3a3a;
+  --hover: #232323;
+  --hover-2: #333333;
+  --line: #303030;
+  --overlay-line: #3d3d3d;
+  --edge: #787873;
+  --edge-2: #4a4a4a;
+
+  --text: #f2f1ec;
+  --text-2: #b4b3ad;
+  --text-3: #96958f;
+  --gutter: #6a6a66;
+
+  /* What sits on a solid colour (see the head of this file). */
+  --ink: #151515;
+  --ink-hover: #000000;
+  --on-text: #151515;
+  --on-ink: #f2f1ec;
+
+  /* Kinds: one hue per kind of thing, always as a solid block. */
+  --node: #8478ff;
+  --machine: #2e9bff;
+  --service: #ff5fa8;
+  --run: #19c6e6;
+  --variable: #c070ff;
+  --agent: #bfe043;
+  --repo: #e9e7de;
+  --plain: #3a3a3a;
+
+  /* States: a fixed set, each with its own icon (components/status.ts). A state's word is drawn in its hue. */
+  --ok: #3ddc84;
+  --wait: #ffc833;
+  --caution: #ff9233;
+  --fail: #ff5a47;
+  --live: #19c6e6;
+  --idle: #96958f;
+
+  /* Hover steps of the solid fills. */
+  --text-hover: #ffffff;
+  --wait-hover: #ffd65c;
+  --fail-hover: #ff7a6a;
+  --ok-hover: #62e89e;
+
+  /* The yellow block: bright yellow with its own ink in every theme. */
+  --wait-fill: #ffc833;
+  --wait-ink: #151515;
+  --wait-on-ink: #f2f1ec;
+
+  /* Tints. */
+  --on-colour: rgb(0 0 0 / 0.14);
+  --on-colour-hover: rgb(0 0 0 / 0.24);
+  --on-colour-line: rgb(0 0 0 / 0.16);
+  --del-bg: rgb(255 90 71 / 0.1);
+  --add-bg: rgb(61 220 132 / 0.1);
+  --scrim: rgb(0 0 0 / 0.6);
+  --pop-scrim: rgb(8 8 8 / 0.6);
+
+  /* A service logo's plate (components/ServiceIcon.tsx): a mark measured as dark gets --plate-dark-mark, a light one
+     --plate-light-mark, anything else --plate. */
+  --plate: var(--surface-2);
+  --plate-dark-mark: #e9e7de;
+  --plate-light-mark: var(--surface-2);
+
+  /* The logo: eight arms, a head and its eyes (components/Logo.tsx). Prism, the default palette, is the system's
+     hues; the other palettes are the [data-palette] blocks at the end. */
+  --logo-arm-1: var(--service);
+  --logo-arm-2: var(--variable);
+  --logo-arm-3: var(--node);
+  --logo-arm-4: var(--machine);
+  --logo-arm-5: var(--run);
+  --logo-arm-6: var(--ok);
+  --logo-arm-7: var(--agent);
+  --logo-arm-8: var(--wait);
+  --logo-head: var(--text);
+  --logo-eye: var(--ground);
+
+  /* Code and logs. */
+  --code-bg: var(--surface-1);
+  --log-bg: #101010;
+  --log-text: #d9d8d2;
+  --log-stderr-text: #ffb0a6;
+
+  /* The arrow on every select, in --text-2. A data URL cannot read a custom property. */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23b4b3ad' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+/* ---------- Ink: true black for OLED. Hues as Graphite. ---------- */
+[data-theme="ink"] {
+  --ground: #000000;
+  --surface-1: #0e0e0e;
+  --surface-2: #1a1a1a;
+  --surface-3: #262626;
+  --surface-4: #2b2b2b;
+  --hover: #151515;
+  --hover-2: #242424;
+  --line: #1f1f1f;
+  --overlay-line: #2e2e2e;
+  --edge: #74746f;
+  --edge-2: #3a3a3a;
+  --text-3: #9a9993;
+  --gutter: #66665f;
+  --ink: #000000;
+  --on-text: #000000;
+  --plain: #2b2b2b;
+  --wait-ink: #000000;
+  --scrim: rgb(0 0 0 / 0.8);
+  --pop-scrim: rgb(0 0 0 / 0.62);
+  --log-bg: #070707;
+}
+
+/* ---------- Abyss: deep sea, blue-black. Hues as Graphite. ---------- */
+[data-theme="abyss"] {
+  --ground: #0a1120;
+  --surface-1: #101a2c;
+  --surface-2: #182439;
+  --surface-3: #213049;
+  --surface-4: #26354f;
+  --hover: #142035;
+  --hover-2: #1f2d45;
+  --line: #1c2840;
+  --overlay-line: #2a3a56;
+  --edge: #71809c;
+  --edge-2: #34445f;
+  --text: #eef2f8;
+  --text-2: #aeb9cc;
+  --text-3: #95a1b6;
+  --gutter: #5f6b82;
+  --ink: #0a1120;
+  --ink-hover: #02060e;
+  --on-text: #0a1120;
+  --on-ink: #eef2f8;
+  --idle: #95a1b6;
+  --repo: #e6ebf3;
+  --plain: #26354f;
+  --wait-ink: #0a1120;
+  --wait-on-ink: #eef2f8;
+  --scrim: rgb(3 7 15 / 0.78);
+  --pop-scrim: rgb(3 7 15 / 0.6);
+  --plate-dark-mark: #e6ebf3;
+  --log-bg: #060c18;
+  --log-text: #d5dce8;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23aeb9cc' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+/* ---------- Plum: dark aubergine. Hues as Graphite. ---------- */
+[data-theme="plum"] {
+  --ground: #181220;
+  --surface-1: #211929;
+  --surface-2: #2c2236;
+  --surface-3: #382c44;
+  --surface-4: #3d3049;
+  --hover: #261d2f;
+  --hover-2: #352a40;
+  --line: #31263b;
+  --overlay-line: #43354f;
+  --edge: #887b95;
+  --edge-2: #4c3e58;
+  --text: #f5f0f7;
+  --text-2: #c2b6c9;
+  --text-3: #a699ae;
+  --gutter: #6f6378;
+  --ink: #181220;
+  --ink-hover: #0c0810;
+  --on-text: #181220;
+  --on-ink: #f5f0f7;
+  --idle: #a699ae;
+  --repo: #ece4ef;
+  --plain: #3d3049;
+  --wait-ink: #181220;
+  --wait-on-ink: #f5f0f7;
+  --scrim: rgb(10 6 14 / 0.78);
+  --pop-scrim: rgb(10 6 14 / 0.6);
+  --plate-dark-mark: #ece4ef;
+  --log-bg: #120d18;
+  --log-text: #e0d8e4;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23c2b6c9' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+/* ---------- Paper: light. Grounds step down from near white; hues go deep so a state's word reads at 4.5:1 and
+   white sits on every fill. The waiting block stays bright yellow with dark ink. ---------- */
+[data-theme="paper"] {
+  color-scheme: light;
+  --ground: #f3f2ee;
+  --surface-1: #fcfbf9;
+  --surface-2: #e8e7e1;
+  --surface-3: #dddcd5;
+  --surface-4: #d6d5ce;
+  --hover: #f0efea;
+  --hover-2: #dddcd5;
+  --line: #dfded8;
+  --overlay-line: #cfcec7;
+  --edge: #84837c;
+  --edge-2: #bdbcb4;
+  --text: #1c1b18;
+  --text-2: #4b4a45;
+  --text-3: #595852;
+  --text-hover: #000000;
+  --gutter: #7f7e77;
+  --ink: #ffffff;
+  --ink-hover: #f0efea;
+  --on-text: #fcfbf9;
+  --on-ink: #1c1b18;
+
+  --node: #5d4eef;
+  --machine: #196abb;
+  --service: #c22673;
+  --run: #0c738a;
+  --variable: #8e3adc;
+  --agent: #58710f;
+  --repo: #6a6962;
+  --plain: #e3e2dc;
+
+  --ok: #166f3c;
+  --wait: #7d5c00;
+  --caution: #9f4808;
+  --fail: #b52f23;
+  --live: #0c6b80;
+  --idle: #62615c;
+  --ok-hover: #115a30;
+  --fail-hover: #96251b;
+
+  --wait-fill: #ffc833;
+  --wait-hover: #ffd65c;
+  --wait-ink: #1c1b18;
+  --wait-on-ink: #fcfbf9;
+
+  --on-colour: rgb(0 0 0 / 0.16);
+  --on-colour-hover: rgb(0 0 0 / 0.26);
+  --on-colour-line: rgb(0 0 0 / 0.16);
+  --del-bg: rgb(181 47 35 / 0.09);
+  --add-bg: rgb(22 111 60 / 0.09);
+  --scrim: rgb(28 27 24 / 0.5);
+  --pop-scrim: rgb(28 27 24 / 0.28);
+
+  --plate: var(--surface-2);
+  --plate-dark-mark: var(--surface-2);
+  --plate-light-mark: #2b2a27;
+
+  --log-bg: #ebeae4;
+  --log-text: #1c1b18;
+  --log-stderr-text: #96251b;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%234b4a45' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+/* ---------- Shared by every theme ---------- */
+:root,
+[data-theme] {
+  --sans: "Geist", system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, monospace;
+
+  --r-s: 5px;
+  --r-m: 8px;
+  --r-l: 12px;
+
+  --fast: 120ms;
+  --bar-h: 48px;
+  --sidebar-width: 224px;
+  --content-max: 96rem;
 
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
@@ -20,167 +309,165 @@
   --space-6: 1.5rem;
   --space-8: 2rem;
 
-  --radius-sm: 4px;
-  --radius: 6px;
-  --radius-lg: 10px;
+  /* ---------- The app's older names, still read by components.css, pages.css and layout.css ----------
+     Each resolves to the theme above. New work uses the base names instead. */
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
+  --radius-sm: var(--r-s);
+  --radius: var(--r-m);
+  --radius-lg: var(--r-l);
 
-  --sidebar-width: 13.5rem;
-  --content-max: 96rem;
+  --bg: var(--ground);
+  --surface: var(--surface-1);
+  --border: var(--line);
+  --border-strong: var(--edge);
+  --text-muted: var(--text-2);
+  --text-faint: var(--text-3);
+  --link: var(--text);
+  --link-hover: var(--text-hover);
 
-  /* Surfaces and text */
-  --bg: #f4f6f8;
-  --surface: #ffffff;
-  --surface-2: #f7f8fa;
-  --surface-3: #eef1f4;
-  --sidebar-bg: #eceff3;
-  --border: #dde2e8;
-  --border-strong: #c3cbd5;
-  --text: #19212c;
-  --text-muted: #556172;
-  --text-faint: #6b7686;
-  --link: #1f4fbf;
-  --link-hover: #163b91;
+  /* The old blue accent becomes Deck's primary: text-coloured, --on-text on it. */
+  --accent: var(--text);
+  --accent-text: var(--on-text);
+  --accent-soft: var(--surface-2);
+  --focus: var(--text);
 
-  --accent: #2f5bd3;
-  --accent-hover: #264cb5;
-  --accent-text: #ffffff;
-  --accent-soft: #e7eefc;
-  --focus: #2f5bd3;
-  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus);
+  /* Tones: foreground, background, border. Foregrounds are the state hues; the grounds are flat tints. */
+  --neutral-fg: var(--text-2);
+  --neutral-bg: var(--surface-2);
+  --neutral-border: var(--overlay-line);
 
-  --shadow-sm: 0 1px 2px rgb(16 24 40 / 6%);
-  --shadow-lg: 0 12px 32px rgb(16 24 40 / 18%), 0 2px 6px rgb(16 24 40 / 8%);
+  --info-fg: var(--live);
+  --info-bg: color-mix(in srgb, var(--live) 13%, var(--ground));
+  --info-border: color-mix(in srgb, var(--live) 35%, var(--ground));
 
-  /* Tones: foreground, background, border */
-  --neutral-fg: #3f4a5a;
-  --neutral-bg: #eef1f4;
-  --neutral-border: #d3d9e1;
+  --success-fg: var(--ok);
+  --success-bg: color-mix(in srgb, var(--ok) 13%, var(--ground));
+  --success-border: color-mix(in srgb, var(--ok) 35%, var(--ground));
 
-  --info-fg: #1d4fb8;
-  --info-bg: #e8effd;
-  --info-border: #c3d4f6;
+  --warning-fg: var(--caution);
+  --warning-bg: color-mix(in srgb, var(--caution) 13%, var(--ground));
+  --warning-border: color-mix(in srgb, var(--caution) 35%, var(--ground));
 
-  --success-fg: #1a6a37;
-  --success-bg: #e5f4ea;
-  --success-border: #b6dcc3;
+  --danger-fg: var(--fail);
+  --danger-bg: color-mix(in srgb, var(--fail) 13%, var(--ground));
+  --danger-border: color-mix(in srgb, var(--fail) 35%, var(--ground));
 
-  --warning-fg: #835400;
-  --warning-bg: #fcf2db;
-  --warning-border: #ecd391;
+  /* Attention is what waits for the user: Deck's yellow. */
+  --attention-fg: var(--wait);
+  --attention-border: color-mix(in srgb, var(--wait) 45%, var(--ground));
 
-  --danger-fg: #b0211f;
-  --danger-bg: #fdeaea;
-  --danger-border: #f1c0bf;
+  --uncertain-fg: var(--caution);
+  --uncertain-bg: color-mix(in srgb, var(--caution) 13%, var(--ground));
+  --uncertain-border: color-mix(in srgb, var(--caution) 35%, var(--ground));
 
-  --attention-fg: #5b30ad;
-  --attention-bg: #f1ebfd;
-  --attention-border: #d8c9f4;
+  --muted-fg: var(--idle);
+  --muted-bg: var(--surface-1);
+  --muted-border: var(--line);
 
-  --uncertain-fg: #a23f00;
-  --uncertain-bg: #fdeedf;
-  --uncertain-border: #f3c9a2;
+  --code-border: var(--line);
+  --code-text: var(--text);
+  --code-line-number: var(--text-3);
+  --yaml-key: var(--run);
+  --yaml-comment: var(--text-3);
+  --log-time: var(--text-3);
+  --log-stderr-bg: color-mix(in srgb, var(--fail) 14%, var(--log-bg));
+  --log-agent-text: var(--run);
 
-  --muted-fg: #5d6878;
-  --muted-bg: #f1f3f5;
-  --muted-border: #dce1e7;
+  --meter-track: var(--surface-2);
+  --meter-ok: var(--node);
+  --meter-warning: var(--caution);
+  --meter-danger: var(--fail);
 
-  /* Code and logs */
-  --code-bg: #f6f8fa;
-  --code-border: #e1e5ea;
-  --code-text: #1f2733;
-  --code-line-number: #8a94a3;
-  --yaml-key: #1f4fbf;
-  --yaml-comment: #687384;
-  --log-bg: #0f151d;
-  --log-text: #d7dee8;
-  --log-time: #7d8898;
-  --log-stderr-bg: rgb(220 70 70 / 14%);
-  --log-stderr-text: #ffb4b0;
-  --log-agent-text: #9ec1ff;
-
-  --meter-track: #e3e7ec;
-  --meter-ok: #3a7bd5;
-  --meter-warning: #d08a0b;
-  --meter-danger: #d1403c;
-
-  --skeleton: #e6eaef;
-  --skeleton-shine: #f2f4f7;
-
-  /* The arrow on every select, in --text-muted. */
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23556172' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --skeleton: var(--surface-1);
+  --skeleton-shine: var(--surface-2);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0e1218;
-    --surface: #131922;
-    --surface-2: #171e28;
-    --surface-3: #1d2531;
-    --sidebar-bg: #0b0f14;
-    --border: #1f2835;
-    --border-strong: #364255;
-    --text: #e2e8f0;
-    --text-muted: #94a0b3;
-    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a0b3' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-    --text-faint: #8794a8;
-    --link: #8db2ff;
-    --link-hover: #b3cbff;
+/* ---------- Logo palettes (lib/appearance.ts holds the same values; tokens.test.ts keeps them in step) ----------
+   On <html>, or on a card that shows one palette. Each is repeated on every [data-theme] below it, since a theme block
+   sets Prism again. light-dark() takes the dark themes' arm or Paper's from the color-scheme where the arm is drawn.
+   Custom reads --custom-arm-1..8, --custom-head and --custom-eye, which public/theme.js and the ViewPrefsProvider put
+   on <html> as inline style. */
+[data-palette="system"],
+[data-palette="system"] [data-theme] {
+  --logo-arm-1: var(--service);
+  --logo-arm-2: var(--variable);
+  --logo-arm-3: var(--node);
+  --logo-arm-4: var(--machine);
+  --logo-arm-5: var(--run);
+  --logo-arm-6: var(--ok);
+  --logo-arm-7: var(--agent);
+  --logo-arm-8: var(--wait);
+  --logo-head: var(--text);
+  --logo-eye: var(--ground);
+}
 
-    --accent: #2f5bd3;
-    --accent-hover: #3d69e0;
-    --accent-text: #ffffff;
-    --accent-soft: #172340;
-    --focus: #8db2ff;
+[data-palette="mono"],
+[data-palette="mono"] [data-theme] {
+  --logo-arm-1: var(--text);
+  --logo-arm-2: var(--text);
+  --logo-arm-3: var(--text);
+  --logo-arm-4: var(--text);
+  --logo-arm-5: var(--text);
+  --logo-arm-6: var(--text);
+  --logo-arm-7: var(--text);
+  --logo-arm-8: var(--text);
+  --logo-head: var(--text);
+  --logo-eye: var(--ground);
+}
 
-    --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
-    --shadow-lg: 0 16px 40px rgb(0 0 0 / 55%), 0 2px 8px rgb(0 0 0 / 35%);
+[data-palette="reef"],
+[data-palette="reef"] [data-theme] {
+  --logo-arm-1: light-dark(#cf2a12, #ff7a66);
+  --logo-arm-2: light-dark(#a4540a, #ffa14a);
+  --logo-arm-3: light-dark(#866200, #ffd166);
+  --logo-arm-4: light-dark(#137650, #5be3b0);
+  --logo-arm-5: light-dark(#11727c, #3fd0e0);
+  --logo-arm-6: light-dark(#1765c4, #4ea8ff);
+  --logo-arm-7: light-dark(#6a45e8, #a58bff);
+  --logo-arm-8: light-dark(#c41f63, #ff7eb6);
+  --logo-head: var(--text);
+  --logo-eye: var(--ground);
+}
 
-    --neutral-fg: #c0c9d5;
-    --neutral-bg: #222b37;
-    --neutral-border: #354052;
+[data-palette="ember"],
+[data-palette="ember"] [data-theme] {
+  --logo-arm-1: light-dark(#c8261f, #ff5c5c);
+  --logo-arm-2: light-dark(#b83e0c, #ff7a3d);
+  --logo-arm-3: light-dark(#9c5306, #ff9a2e);
+  --logo-arm-4: light-dark(#8a5f00, #ffbe3b);
+  --logo-arm-5: light-dark(#7c6600, #ffd84d);
+  --logo-arm-6: light-dark(#c41f4a, #ff6f91);
+  --logo-arm-7: light-dark(#b51e86, #f062c0);
+  --logo-arm-8: light-dark(#bd3b14, #ff8a65);
+  --logo-head: var(--text);
+  --logo-eye: var(--ground);
+}
 
-    --info-fg: #9dbcff;
-    --info-bg: #1a2741;
-    --info-border: #2d4370;
+[data-palette="tide"],
+[data-palette="tide"] [data-theme] {
+  --logo-arm-1: light-dark(#3555e0, #6e8bff);
+  --logo-arm-2: light-dark(#1765c4, #4ea8ff);
+  --logo-arm-3: light-dark(#0a6f92, #38c6f4);
+  --logo-arm-4: light-dark(#11727a, #2dd4e0);
+  --logo-arm-5: light-dark(#137362, #2fd6b3);
+  --logo-arm-6: light-dark(#167446, #4fe39a);
+  --logo-arm-7: light-dark(#5050e0, #8c8cff);
+  --logo-arm-8: light-dark(#7340e0, #b08cff);
+  --logo-head: var(--text);
+  --logo-eye: var(--ground);
+}
 
-    --success-fg: #82d6a0;
-    --success-bg: #15291e;
-    --success-border: #255238;
-
-    --warning-fg: #f0c463;
-    --warning-bg: #2c2412;
-    --warning-border: #5a4618;
-
-    --danger-fg: #ff9e9a;
-    --danger-bg: #331a1b;
-    --danger-border: #6a2c2c;
-
-    --attention-fg: #c8b0ff;
-    --attention-bg: #251d3d;
-    --attention-border: #463670;
-
-    --uncertain-fg: #ffb57a;
-    --uncertain-bg: #33210f;
-    --uncertain-border: #6b4220;
-
-    --muted-fg: #a7b1bf;
-    --muted-bg: #1c232d;
-    --muted-border: #2e3846;
-
-    --code-bg: #10161e;
-    --code-border: #263040;
-    --code-text: #d9e0ea;
-    --code-line-number: #6f7b8c;
-    --yaml-key: #8db2ff;
-    --yaml-comment: #8792a3;
-    --log-bg: #0a0f15;
-
-    --meter-track: #253041;
-    --meter-ok: #5b8ff0;
-    --meter-warning: #e0a32a;
-    --meter-danger: #ec6560;
-
-    --skeleton: #1d2530;
-    --skeleton-shine: #26303d;
-  }
+[data-palette="custom"],
+[data-palette="custom"] [data-theme] {
+  --logo-arm-1: var(--custom-arm-1, var(--service));
+  --logo-arm-2: var(--custom-arm-2, var(--variable));
+  --logo-arm-3: var(--custom-arm-3, var(--node));
+  --logo-arm-4: var(--custom-arm-4, var(--machine));
+  --logo-arm-5: var(--custom-arm-5, var(--run));
+  --logo-arm-6: var(--custom-arm-6, var(--ok));
+  --logo-arm-7: var(--custom-arm-7, var(--agent));
+  --logo-arm-8: var(--custom-arm-8, var(--wait));
+  --logo-head: var(--custom-head, var(--text));
+  --logo-eye: var(--custom-eye, var(--ground));
 }

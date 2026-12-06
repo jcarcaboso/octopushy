@@ -1,3 +1,4 @@
+import { CircleAlert } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { useAuthState, useSetup } from "../api/queries";
@@ -54,7 +55,12 @@ export function SetupPage() {
   function submit(event: FormEvent) {
     event.preventDefault();
     setTouched(true);
-    if (password.length < minPassword || password !== repeat) return;
+    // Take a screen reader to what stops it: the field, its error and that it is invalid are read together.
+    const invalid = password.length < minPassword ? "setup-password" : password !== repeat ? "setup-repeat" : null;
+    if (invalid) {
+      document.getElementById(invalid)?.focus();
+      return;
+    }
     setup.mutate(
       { setupCode: setupCode.trim(), username: username.trim(), password },
       { onSuccess: () => navigate("/", { replace: true }) },
@@ -62,11 +68,11 @@ export function SetupPage() {
   }
 
   const choice = (
-    <div className="segmented" role="group" aria-label="How to set up">
-      <button type="button" className="segmented__item" aria-pressed={mode === "create"} onClick={() => setMode("create")}>
+    <div className="seg signin__choice" role="group" aria-label="How to set up">
+      <button type="button" aria-pressed={mode === "create"} onClick={() => setMode("create")}>
         New installation
       </button>
-      <button type="button" className="segmented__item" aria-pressed={mode === "restore"} onClick={() => setMode("restore")}>
+      <button type="button" aria-pressed={mode === "restore"} onClick={() => setMode("restore")}>
         Restore from backup
       </button>
     </div>
@@ -115,7 +121,7 @@ export function SetupPage() {
           />
         </div>
         <div className="field">
-          <label htmlFor="setup-user">User name</label>
+          <label htmlFor="setup-user">Username</label>
           <input
             id="setup-user"
             value={username}
@@ -138,6 +144,7 @@ export function SetupPage() {
             required
           />
           <div id="setup-password-hint" className={tooShort ? "field__error" : "field__hint"}>
+            {tooShort ? <CircleAlert size={14} aria-hidden="true" /> : null}
             At least {minPassword} characters{password.length > 0 ? ` (${password.length} so far)` : ""}.
           </div>
         </div>
@@ -155,6 +162,7 @@ export function SetupPage() {
           />
           {mismatch ? (
             <div id="setup-repeat-error" className="field__error">
+              <CircleAlert size={14} aria-hidden="true" />
               The passwords differ.
             </div>
           ) : null}

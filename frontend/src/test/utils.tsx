@@ -3,6 +3,7 @@ import { render } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { vi } from "vitest";
+import { ViewPrefsProvider } from "../components/ViewPrefsProvider";
 
 export interface RecordedRequest {
   method: string;
@@ -66,11 +67,13 @@ export function renderAt(ui: ReactElement, { path, route }: { path: string; rout
   });
   const rendered = render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[route]}>
-        <Routes>
-          <Route path={path} element={ui} />
-        </Routes>
-      </MemoryRouter>
+      <ViewPrefsProvider>
+        <MemoryRouter initialEntries={[route]}>
+          <Routes>
+            <Route path={path} element={ui} />
+          </Routes>
+        </MemoryRouter>
+      </ViewPrefsProvider>
     </QueryClientProvider>,
   );
   return { ...rendered, client };

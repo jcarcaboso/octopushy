@@ -71,15 +71,15 @@ the container. A version is kept only when its entry is: the store is filtered b
 
 The manifest lists the keys left out, and the restore
 answers with them. Each one keeps its last version number, as a deleted key does, so a value entered again never takes
-a number the old value had. After restoring such a backup, enter the secrets again on the Variables page and the Git
-credential on the Repository page, enroll the agents again, set the webhook again, and expect each guest's next
+a number the old value had. After restoring such a backup, enter the secrets again in the Vault and the Git
+credential on the Repository tab of System, enroll the agents again, set the webhook again, and expect each guest's next
 provision plan to give it a new access key.
 
 A backup is encrypted either way. OpenTofu state, password hashes and plain variables are sensitive too.
 
 ## Taking a backup
 
-**From the web interface**, open **Settings**, the Backup tab (`/settings?tab=backup`), and pick **This computer** under
+**From the web interface**, open **System**, the Backup tab (`/system/backup`), and pick **This computer** under
 Where backups go. Choose a passphrase of at least 12 characters, choose **Download backup** and type your password when
 asked. The download is
 `octopushy-<UTC date and time>.opyb`. Keep the passphrase apart from the file: nobody can open the file without it,
@@ -110,7 +110,7 @@ on while it is written. A run that is not settled is listed in the manifest's `u
 
 Octopushy can take a backup by itself, on a schedule, and write it to a directory, such as a share on a NAS, or to a
 bucket of an S3-compatible object store, so a lost disk or host does not take the backups with it. Set it up on the
-Backup tab of **Settings** (`/settings?tab=backup`): **The plan** at the top holds what is the same wherever backups go
+Backup tab of **System** (`/system/backup`): **The plan** at the top holds what is the same wherever backups go
 (when, how many are kept, the passphrase, secrets), and **Where backups go** below lists the S3 bucket, the NAS directory
 and this computer. A scheduled backup is the same file as a download, encrypted the same way, and restores the same way.
 
@@ -457,7 +457,7 @@ Once an account exists the endpoint answers 404. A missing or wrong setup code a
 As in [the recovery rehearsal](recovery-rehearsal.md#3-reconcile-what-happened-after-the-backup), look at what happened
 after the backup before letting anything run:
 
-1. **Revoke operator tokens** that were revoked after the backup, or any you do not recognise, under **Operator access**.
+1. **Revoke operator tokens** that were revoked after the backup, or any you do not recognise, on the **Tokens** tab of System.
 2. **Rotate passwords** that may have leaked since the backup was taken: the restored hash is the one the backup holds.
    Octopushy cannot change a password yet, so this step waits for that; until then, keep a backup file and its
    passphrase as safe as the passwords in it.

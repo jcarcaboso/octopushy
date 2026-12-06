@@ -1,17 +1,19 @@
-import { ExternalLink } from "lucide-react";
+import { ChevronRight, ExternalLink } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { isNotFound } from "../api/client";
 import { useChange, useDismissChange, useRun } from "../api/queries";
 import type { Change, RunSummary } from "../api/types";
-import { StatusBadge } from "../components/Badge";
 import { Callout } from "../components/Callout";
-import { Card } from "../components/Card";
 import { KeyValue } from "../components/KeyValue";
+import { KindTile } from "../components/KindTile";
 import { Commit } from "../components/Mono";
-import { PageHeader } from "../components/PageHeader";
+import { DetailSection } from "../components/panel/Section";
 import { RelativeTime } from "../components/RelativeTime";
+import { StateMark } from "../components/StateMark";
 import { ErrorMessage, NotFound, PageSkeleton } from "../components/States";
+import { useDocumentTitle } from "../components/useDocumentTitle";
 import { operationLabel } from "../lib/format";
+import { paths } from "../lib/paths";
 import { StepTimeline } from "./run/StepTimeline";
 
 const kindLabels: Record<string, string> = {
@@ -19,7 +21,7 @@ const kindLabels: Record<string, string> = {
   upgrade: "Upgrade",
   remove: "Removal",
   detach: "Detach",
-  "create-guest": "New guest",
+  "create-guest": "New machine",
   "create-service": "New service",
 };
 
@@ -87,9 +89,10 @@ function Progress({ change }: { change: Change }) {
   );
 }
 
-/** The resource's page; a new guest or service has none until its revision is loaded. */
+/** The resource's panel on its list; a new machine or service has none until its revision is loaded. */
 function resourcePath(change: Change): string | null {
-  return change.resourceId ? `/${change.resourceKind === "service" ? "services" : "guests"}/${change.resourceId}` : null;
+  if (!change.resourceId) return null;
+  return change.resourceKind === "service" ? paths.servicePeek(change.resourceId) : paths.machinePeek(change.resourceId);
 }
 
 function ResourceLink({ change }: { change: Change }) {
@@ -109,7 +112,7 @@ function Facts({ change }: { change: Change }) {
       items={[
         { term: "Kind", value: kindLabels[change.kind] ?? change.kind },
         {
-          term: change.resourceKind === "service" ? "Service" : "Guest",
+          term: change.resourceKind === "service" ? "Service" : "Machine",
           value: <ResourceLink change={change} />,
         },
         ...(change.vmid ? [{ term: "VMID", value: <span className="mono">{change.vmid}</span> }] : []),
@@ -188,21 +191,19 @@ function Facts({ change }: { change: Change }) {
 function ChangeRun({ summary }: { summary: RunSummary }) {
   const { data, error } = useRun(summary.id);
   return (
-    <Card
-      title={
-        <span className="inline-group">
-          <Link to={`/runs/${summary.id}`}>Run #{summary.number}</Link>
-          <span>{operationLabel(summary.operation)}</span>
-        </span>
-      }
-      actions={<StatusBadge status={data?.run.status ?? summary.status} />}
-    >
+    <section className="change-run" aria-label={`Run #${summary.number}`}>
+      <div className="change-run__head">
+        <h2>
+          <Link to={paths.run(summary.id)}>Run #{summary.number}</Link>
+        </h2>
+        <span className="change-run__what">{operationLabel(summary.operation)}</span>
+        <StateMark status={data?.run.status ?? summary.status} />
+      </div>
       {data ? <StepTimeline detail={data} /> : error ? <ErrorMessage error={error} /> : <PageSkeleton rows={2} />}
-    </Card>
+    </section>
   );
 }
 
-/** A change made in a form, from its commit to the end of the runs it proposed. Polls until it is finished. */
 /** Settles a change whose push is unsettled, after asking: a person says it will not arrive. */
 function Unsettled({ change }: { change: Change }) {
   const dismiss = useDismissChange();
@@ -226,37 +227,40 @@ function Unsettled({ change }: { change: Change }) {
   );
 }
 
+/** A change made in a form, from its commit to the end of the runs it proposed. Polls until it is finished. */
 export function ChangePage() {
   const { id = "" } = useParams();
   const { data: change, error, isPending } = useChange(id);
+  useDocumentTitle(change ? `Change · ${change.address}` : undefined);
 
   if (isPending) return <PageSkeleton rows={3} />;
   if (!change) return isNotFound(error) ? <NotFound what="change" /> : <ErrorMessage error={error} title="The change could not be loaded" />;
   // The API says when a change can no longer move; a dismissed one can, so it is still followed.
   const live = !change.final;
+  const service = change.resourceKind === "service";
   return (
-    <>
-      <PageHeader
-        eyebrow={
-          <>
-            <ResourceLink change={change} /> / Change
-          </>
-        }
-        title={change.message}
-        documentTitle={`Change · ${change.address}`}
-        meta={
-          <span className="inline-group">
-            <StatusBadge status={change.status} />
-            {change.detail ? <span>{change.detail}</span> : null}
-            {live ? (
-              <span className="muted small">
-                <span className="live-dot" aria-hidden="true" /> Updating
-              </span>
-            ) : null}
+    <div className="rpage change-page">
+      <nav className="crumbs" aria-label="Breadcrumb">
+        <Link to={service ? paths.services : paths.machines}>{service ? "Services" : "Machines"}</Link>
+        <ChevronRight size={14} aria-hidden="true" />
+        <ResourceLink change={change} />
+        <ChevronRight size={14} aria-hidden="true" />
+        <span aria-current="page">Change</span>
+      </nav>
+      <header className="detail-head rpage__head">
+        <KindTile kind={service ? "service" : "machine"} size="xl" />
+        <h1>{change.message}</h1>
+      </header>
+      <div className="detail-sub rpage__sub">
+        <StateMark status={change.status} />
+        {change.detail ? <span>{change.detail}</span> : null}
+        {live ? (
+          <span className="verdict__live">
+            <span className="live-dot" aria-hidden="true" /> Updating
           </span>
-        }
-      />
-      <div className="stack stack--large">
+        ) : null}
+      </div>
+      <div className="change-page__body">
         {error ? <ErrorMessage error={error} title="Showing the last data; refreshing failed" /> : null}
         {change.status === "superseded" && change.supersededBy ? (
           <Callout kind="info" title="Superseded: a later commit set this otherwise before it was applied">
@@ -305,30 +309,35 @@ export function ChangePage() {
           </Callout>
         ) : null}
         <Progress change={change} />
-        <div className="columns columns--main-side">
-          <div className="stack stack--large">
-            {change.runs.length === 0 && change.commit ? (
-              <Card title="Runs">
-                <p className="muted">
-                  {change.status === "committed"
-                    ? "Waiting for the revision to be read."
-                    : change.status === "no-change"
-                      ? "The revision proposes no run: nothing a run is built from changed."
-                      : change.status === "superseded"
-                        ? "None: the runs of the later commit are its own change's, not this one's."
-                        : (change.detail ?? "No run yet.")}
-                </p>
-              </Card>
-            ) : null}
-            {change.runs.map((run) => (
-              <ChangeRun key={run.id} summary={run} />
-            ))}
-          </div>
-          <Card title="Change">
+      </div>
+      <div className="detail change-page__cols">
+        <div className="detail__col">
+          {change.runs.length === 0 && change.commit ? (
+            <section className="change-run" aria-label="Runs">
+              <div className="change-run__head">
+                <h2>Runs</h2>
+              </div>
+              <p className="change-run__none">
+                {change.status === "committed"
+                  ? "Waiting for the revision to be read."
+                  : change.status === "no-change"
+                    ? "The revision proposes no run: nothing a run is built from changed."
+                    : change.status === "superseded"
+                      ? "None: the runs of the later commit are its own change's, not this one's."
+                      : (change.detail ?? "No run yet.")}
+              </p>
+            </section>
+          ) : null}
+          {change.runs.map((run) => (
+            <ChangeRun key={run.id} summary={run} />
+          ))}
+        </div>
+        <div className="detail__col">
+          <DetailSection title="Change">
             <Facts change={change} />
-          </Card>
+          </DetailSection>
         </div>
       </div>
-    </>
+    </div>
   );
 }

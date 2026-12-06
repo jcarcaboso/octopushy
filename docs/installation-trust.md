@@ -12,7 +12,7 @@ is in the [safety boundary](safety-boundary.md).
 
 1. Configure and sync the lab repository. Revisions are loaded, validated and
    turned into runs as soon as they are fetched.
-2. A new installation shows **Needs trust** in the inventory. Its runs and
+2. A new installation's node shows **Needs trust** on Nodes. Its runs and
    observations wait with the reason *Waiting for trust* and receive no
    credentials.
 3. On the installation's page, check the listed endpoints and choose **Trust

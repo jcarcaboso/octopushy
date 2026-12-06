@@ -1,3 +1,4 @@
+import { paths } from "./paths";
 export function shortCommit(commit: string | null | undefined, length = 7): string {
   return commit ? commit.slice(0, length) : "—";
 }
@@ -60,13 +61,13 @@ export function reasonLabel(reason: string): string {
 export function runResourcePath(run: { resourceKind: string; resourceId: string }): string {
   switch (run.resourceKind) {
     case "guest":
-      return `/guests/${run.resourceId}`;
+      return paths.machine(run.resourceId);
     case "installation":
-      return `/installations/${run.resourceId}`;
+      return paths.node(run.resourceId);
     case "service":
       return `/services/${run.resourceId}`;
     default:
-      return "/inventory";
+      return paths.machines;
   }
 }
 

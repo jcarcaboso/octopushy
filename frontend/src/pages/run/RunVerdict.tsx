@@ -1,19 +1,20 @@
 import type { ReactNode } from "react";
 import type { RunDetail, Step } from "../../api/types";
-import { StatusMark } from "../../components/Badge";
+import { useRunFailure } from "../../components/panel/useRunFailure";
 import { RelativeTime } from "../../components/RelativeTime";
+import { StateMark } from "../../components/StateMark";
 import { useNow } from "../../components/useNow";
 import { WaitingNote } from "../../components/WaitingNote";
 import { statusStyle } from "../../components/status";
 import type { Tile } from "../../lib/changes";
 import { humanize } from "../../lib/format";
 import { headlineImage, imageChanges } from "../../lib/images";
-import { elapsed, formatDuration } from "../../lib/time";
+import { elapsed, formatClock, formatDuration } from "../../lib/time";
 import { ApprovalPanel } from "./ApprovalPanel";
 import { ApprovalSummary } from "./ApprovalSummary";
 import { approvalProps } from "./approval";
 import { Emphasized, LevelChip } from "./RunChanges";
-import { decisionNote, lastSegment, stepTitle } from "./steps";
+import { blockTone, decisionNote, lastSegment, stepTitle } from "./steps";
 
 const doneTitles: Record<string, string> = {
   pipeline: "Deployed",
@@ -25,7 +26,7 @@ const doneTitles: Record<string, string> = {
 
 function verdictTitle(status: string, operation: string): string {
   if (status === "succeeded") return doneTitles[operation] ?? statusStyle(status).label;
-  if (status === "awaiting-approval") return "Waiting for your approval";
+  if (status === "awaiting-approval") return "Waiting for you";
   return statusStyle(status).label;
 }
 
@@ -151,18 +152,38 @@ function Meta({ detail, waitingStep }: { detail: RunDetail; waitingStep: Step | 
   );
 }
 
-/** The failed step, its detail and the error of its last attempt. */
-function Failure({ step }: { step: Step }) {
+/**
+ * Why the run stopped, in words: the first line of the failed attempt's error large, where it failed, the step's own
+ * detail, the whole error when it runs longer, and the last lines of its log.
+ */
+function Failure({ step, run }: { step: Step; run: RunDetail["run"] }) {
   const attempt = [...step.attempts].sort((a, b) => a.number - b.number).at(-1);
   const error = attempt?.error ?? null;
+  const tail = useRunFailure(run);
+  // The step's own sentence reads better than a tool's error, which follows it word for word.
+  const cause = step.detail ?? run.detail ?? error?.trim().split("\n")[0] ?? "The step failed without saying why.";
   return (
-    <div className="verdict__failure">
-      <strong>{stepTitle(step)}</strong>
-      {step.detail && step.detail !== error ? <p>{step.detail}</p> : null}
-      {error ? <pre className="verdict__error">{error}</pre> : null}
-    </div>
+    <>
+      <p className={cause.length > 70 ? "verdict__cause verdict__cause--long" : "verdict__cause"}>{cause}</p>
+      <p className="verdict__where">
+        Failed at <strong>{stepTitle(step)}</strong>
+      </p>
+      {error && error.trim() !== cause ? <pre className="verdict__error">{error.trim()}</pre> : null}
+      {tail && tail.lines.length > 0 ? (
+        <pre className="verdict__log" aria-label="The log's last lines">
+          {tail.lines.map((line) => (
+            <span key={line.sequence} className={line.stream === "stderr" ? "verdict__err" : undefined}>
+              <span className="verdict__time">{formatClock(line.unixMs)}</span> {line.text}
+              {"\n"}
+            </span>
+          ))}
+        </pre>
+      ) : null}
+    </>
   );
 }
+
+
 
 /** The run names its current step by name only; a stage tells apart steps of the same name. */
 function currentStepTitle(steps: Step[], name: string): string {
@@ -183,40 +204,42 @@ interface Props {
 /** The top of a run's page: how it ended or where it stands, the change it makes, and what can be done. */
 export function RunVerdict({ detail, tiles, live, notice, actions }: Props) {
   const run = detail.run;
-  const tone = statusStyle(run.status).tone;
+  const block = blockTone(run.status);
   const steps = [...detail.steps].sort((a, b) => Number(a.ordinal) - Number(b.ordinal));
   const waitingStep = steps.find((s) => s.kind === "approval" && s.status === "awaiting-approval");
   const failedStep = run.status === "failed" ? steps.find((s) => s.status === "failed") : undefined;
   // A configure run waiting for approval says what moves in its chips, the headline's change among them.
   const chips = run.operation === "configure" && run.status === "awaiting-approval" && waitingStep !== undefined;
   return (
-    <section className={`verdict verdict--${tone}`} aria-label="Summary">
-      <div className="verdict__state">
-        <StatusMark status={run.status} size={18} decorative />
-        <span>{verdictTitle(run.status, run.operation)}</span>
+    <section
+      className={block ? `vblock verdict${block === "wait" ? " vblock--wait" : ""}` : "vpanel verdict"}
+      data-tone={block ?? statusStyle(run.status).state}
+      aria-label="Summary"
+    >
+      <div className="vblock__top">
+        <StateMark status={run.status} label={verdictTitle(run.status, run.operation)} />
         {run.currentStep && live && !waitingStep ? <span className="verdict__step">at {currentStepTitle(steps, run.currentStep)}</span> : null}
         {live ? (
-          <span className="verdict__live muted small">
+          <span className="verdict__live">
             <span className="live-dot" aria-hidden="true" /> Updating
           </span>
         ) : null}
       </div>
-      {chips ? null : <Headline detail={detail} tiles={tiles} />}
-      {/* The approval below prints the waiting step's detail, which is usually the run's too. */}
-      {run.detail && run.detail !== waitingStep?.detail ? <p className="verdict__text">{run.detail}</p> : null}
+      {failedStep ? <Failure step={failedStep} run={run} /> : chips ? null : <Headline detail={detail} tiles={tiles} />}
+      {/* The approval below prints the waiting step's detail, which is usually the run's too; a failure says its own. */}
+      {run.detail && run.detail !== waitingStep?.detail && !failedStep ? <p className="verdict__text">{run.detail}</p> : null}
       {run.waiting && run.waiting !== run.detail ? (
         <p className="verdict__text">
           <WaitingNote text={run.waiting} />
         </p>
       ) : null}
       <Meta detail={detail} waitingStep={waitingStep} />
-      {failedStep ? <Failure step={failedStep} /> : null}
       {notice}
       {waitingStep ? (
-        <div className="verdict__approval">
+        <>
           {chips ? <ApprovalSummary detail={detail} tiles={tiles} step={waitingStep} /> : null}
-          <ApprovalPanel {...approvalProps(detail, waitingStep)} overview={[]} />
-        </div>
+          <ApprovalPanel {...approvalProps(detail, waitingStep)} overview={[]} inBlock />
+        </>
       ) : null}
       {actions ? <div className="verdict__actions">{actions}</div> : null}
     </section>

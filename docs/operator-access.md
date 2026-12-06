@@ -6,8 +6,8 @@ The controller keeps only a SHA-256 hash of the token secret.
 
 ## Authorize once
 
-Sign into the normal console and open **Settings**, which shows the **Tokens**
-tab (`/settings`; the old `/operator-access` address leads there too). Choose
+Sign into the normal console and open **System**, its **Tokens** tab
+(`/system/tokens`; the old `/settings` and `/operator-access` addresses lead there too). Choose
 **New token**, give it a name and an expiry of 30, 90 or 365 days, and
 explicitly authorize it. Its secret is displayed once, with a copy button and the
 login command, until you choose **I saved it**. A token has the account's API

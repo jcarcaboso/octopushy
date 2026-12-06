@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import type { RunDetail, Step } from "../../api/types";
 import { useRetryStage } from "../../api/queries";
 import { ErrorMessage } from "../../components/States";
-import { StatusBadge } from "../../components/Badge";
+import { StateMark } from "../../components/StateMark";
 import { JsonBlock } from "../../components/CodeBlock";
 import { RelativeTime } from "../../components/RelativeTime";
 import { useNow } from "../../components/useNow";
@@ -15,6 +15,7 @@ import { AttemptList } from "./AttemptList";
 import { ConfigurePreviewView } from "./ConfigurePreview";
 import { PlanChanges } from "./PlanChanges";
 import { describe, stepName } from "./steps";
+import { paths } from "../../lib/paths";
 
 /**
  * What a step prints under its title: plan, preview, outputs, attempts with their logs, and Retry this stage.
@@ -59,20 +60,21 @@ export function StepBody({ step, detail, approvalAbove = false }: { step: Step; 
 
 function StepItem({ step, detail }: { step: Step; detail: RunDetail }) {
   const now = useNow();
-  const tone = statusStyle(step.status).tone;
+  const tone = statusStyle(step.status).state;
   const duration = step.kind === "approval" ? null : elapsed(step.startedAt, step.finishedAt, now);
   const quiet = step.status === "pending" || step.status === "skipped";
   const description = describe(step, detail.run.operation, detail.run.resourceKind);
+  // An approval that waits shows the yellow block below, which says Waiting for you: the header does not say it again.
+  const blockBelow = step.kind === "approval" && step.status === "awaiting-approval" && !step.approval?.decision;
   return (
-    <li className={`timeline__item timeline__item--${tone}${quiet ? " timeline__item--quiet" : ""}`}>
-      <span className="timeline__marker" aria-hidden="true" />
+    <li className={`timeline__item${quiet ? " timeline__item--quiet" : ""}`} data-tone={tone}>
       <div className="timeline__content">
         <div className="timeline__header">
           <h3 className="timeline__title">
             {step.stage ? <span className="mono timeline__stage">{step.stage}</span> : null}
             {stepName(step)}
           </h3>
-          <StatusBadge status={step.status} />
+          {blockBelow ? null : <StateMark status={step.status} />}
           <span className="muted small timeline__times">
             {step.startedAt ? (
               <>
@@ -89,7 +91,7 @@ function StepItem({ step, detail }: { step: Step; detail: RunDetail }) {
             {step.status === "blocked" ? (
               <>
                 {" "}
-                <Link to="/variables">Open Variables</Link>
+                <Link to={paths.vault}>Open Vault</Link>
               </>
             ) : null}
           </p>

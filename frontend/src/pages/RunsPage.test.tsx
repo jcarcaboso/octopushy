@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import type { RunSummary } from "../api/types";
 import { mockApi, problem, renderAt } from "../test/utils";
+import { runDetail } from "../test/runs";
 import { runProgress } from "../lib/runs";
 import { RunsPage } from "./RunsPage";
 
@@ -76,19 +77,35 @@ const show = (runs: RunSummary[], route = "/runs") => {
 it("sorts runs into sections, leaves out an empty one, and names the target instead of its path", async () => {
   show([waiting, service]);
   const needsYou = await screen.findByRole("list", { name: "Waiting for you" });
-  expect(within(needsYou).getByRole("link", { name: "#49 Provision" })).toHaveAttribute("href", "/runs/run-49");
-  expect(within(needsYou).getByText("Machine")).toBeInTheDocument();
-  expect(within(needsYou).getByText("bb")).toBeInTheDocument();
+  expect(within(needsYou).getByRole("link", { name: "#49 Provision bb" })).toHaveAttribute("href", "/runs/run-49");
+  expect(within(needsYou).getByRole("img", { name: "VM" })).toBeInTheDocument();
   expect(within(needsYou).getByText("pve01")).toBeInTheDocument();
+  // Review, then Reject before Approve.
+  expect(within(needsYou).getAllByRole("link").map((l) => l.textContent)).toContain("Review");
+  expect(within(needsYou).getAllByRole("button").map((b) => b.textContent)).toEqual(["Reject", "Approve"]);
   expect(within(needsYou).getByRole("img", { name: "Step 2 of 3: Approval, awaiting approval" })).toBeInTheDocument();
   expect(within(needsYou).getByText("1 to update")).toBeInTheDocument();
   expect(screen.queryByText("home/pve01/bb")).not.toBeInTheDocument();
   expect(screen.queryByRole("list", { name: "In progress" })).not.toBeInTheDocument();
 
   const earlier = screen.getByRole("list", { name: "Earlier" });
-  expect(within(earlier).getByText("Service")).toBeInTheDocument();
-  expect(within(earlier).getByText("on web")).toBeInTheDocument();
+  expect(within(earlier).getByRole("link", { name: "#41 Pipeline app" })).toBeInTheDocument();
+  expect(within(earlier).getByText("web")).toBeInTheDocument();
   expect(within(earlier).getByText("Manual")).toBeInTheDocument();
+});
+
+it("keeps Waiting for you to runs waiting for approval, as the top bar counts them, and puts blocked and uncertain runs under Needs attention", async () => {
+  const blocked = run(60, { status: "blocked", finishedAt: null, address: "home/pve01/web" });
+  const uncertain = run(61, { status: "uncertain", finishedAt: null, address: "home/pve01/db" });
+  show([uncertain, running, blocked, waiting, service]);
+  const needsYou = await screen.findByRole("list", { name: "Waiting for you" });
+  expect(within(needsYou).getAllByRole("listitem")).toHaveLength(1);
+  const attention = screen.getByRole("list", { name: "Needs attention" });
+  expect(within(attention).getAllByRole("link").map((l) => l.textContent)).toEqual(["#61 Provision db", "#60 Provision web"]);
+  expect(within(attention).getByText("Blocked")).toBeInTheDocument();
+  expect(within(attention).getByText("Uncertain")).toBeInTheDocument();
+  // Between the yellow block and In progress.
+  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Waiting for you", "Needs attention", "In progress", "Earlier"]);
 });
 
 it("approves a waiting run from the list with the step and fingerprint the list showed", async () => {
@@ -127,7 +144,7 @@ it("approves every waiting run shown, each with its own fingerprint, after one c
 
 it("approves only the waiting runs the filters show, and offers no Approve all for a single one", async () => {
   show([waiting, waitingToo], "/runs?q=dns");
-  expect(await screen.findByRole("link", { name: "#52 Provision" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "#52 Provision dns" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Approve all/ })).not.toBeInTheDocument();
 });
 
@@ -146,7 +163,7 @@ it("keeps going when one approval is refused and names the run that was not appr
 
 it("cancels a run in progress after a confirmation, and offers nothing for one that cannot be cancelled", async () => {
   const { requests } = show([running, run(51, { status: "running", finishedAt: null, canCancel: false })]);
-  const cancel = await screen.findAllByRole("button", { name: "Cancel" });
+  const cancel = await screen.findAllByRole("button", { name: /^Cancel / });
   expect(cancel).toHaveLength(1);
   await userEvent.click(cancel[0]);
   await userEvent.click(await screen.findByRole("button", { name: "Cancel the run" }));
@@ -154,31 +171,45 @@ it("cancels a run in progress after a confirmation, and offers nothing for one t
   expect(requests.filter((r) => r.method === "POST").map((r) => r.path)).toEqual(["/api/runs/run-50/cancel"]);
 });
 
+it("offers Force stop on a run in progress only where its agent can stop it, behind a confirmation", async () => {
+  const { requests } = mockApi({
+    "GET /api/runs": () => [running],
+    "GET /api/runs/run-50": () => ({ ...runDetail({ id: "run-50", number: 50, status: "running" }), canForceStop: true }),
+    "POST /api/runs/run-50/force-stop": () => undefined,
+  });
+  renderAt(<RunsPage />, { path: "/runs", route: "/runs" });
+  await userEvent.click(await screen.findByRole("button", { name: "Force stop Provision dns" }));
+  const dialog = await screen.findByRole("dialog", { name: "Force stop run #50?" });
+  expect(within(dialog).getByRole("button", { name: "Keep as is" })).toHaveFocus();
+  await userEvent.click(within(dialog).getByRole("button", { name: "Force stop the run" }));
+  await waitFor(() => expect(requests.filter((r) => r.method === "POST").map((r) => r.path)).toEqual(["/api/runs/run-50/force-stop"]));
+});
+
 it("shows only the latest 50 finished runs, and every run that waits", async () => {
   const finished = Array.from({ length: 60 }, (_, i) => run(200 - i, {}));
   show([waiting, ...finished]);
   const earlier = await screen.findByRole("list", { name: "Earlier" });
   expect(within(earlier).getAllByRole("listitem")).toHaveLength(50);
-  expect(within(earlier).getByRole("link", { name: "#200 Provision" })).toBeInTheDocument();
-  expect(within(earlier).queryByRole("link", { name: "#150 Provision" })).not.toBeInTheDocument();
+  expect(within(earlier).getByRole("link", { name: "#200 Provision bb" })).toBeInTheDocument();
+  expect(within(earlier).queryByRole("link", { name: "#150 Provision bb" })).not.toBeInTheDocument();
   expect(screen.getByText("The latest 50 are shown. Filter to find an older run.")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "#49 Provision" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "#49 Provision bb" })).toBeInTheDocument();
 });
 
 it("filters by type, node and name", async () => {
   show([waiting, running, service], "/runs?type=service");
-  expect(await screen.findByRole("link", { name: "#41 Pipeline" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "#49 Provision" })).not.toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "#41 Pipeline app" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "#49 Provision bb" })).not.toBeInTheDocument();
 
-  await userEvent.click(screen.getByRole("link", { name: "All" }));
+  await userEvent.click(screen.getByRole("button", { name: "All" }));
   await userEvent.selectOptions(screen.getByRole("combobox", { name: "Node" }), "korriban");
-  expect(screen.getByRole("link", { name: "#50 Provision" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "#49 Provision" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "#50 Provision dns" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "#49 Provision bb" })).not.toBeInTheDocument();
 
   await userEvent.selectOptions(screen.getByRole("combobox", { name: "Node" }), "");
   await userEvent.type(screen.getByRole("searchbox", { name: "Filter by machine or service" }), "web");
-  expect(screen.getByRole("link", { name: "#41 Pipeline" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "#50 Provision" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "#41 Pipeline app" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "#50 Provision dns" })).not.toBeInTheDocument();
 });
 
 it("adds up every plan a pipeline's approval covers, and says nothing when they change nothing", () => {
@@ -227,5 +258,5 @@ it("says what a succeeded run changed before its duration, and what a waiting ru
 
 it("names the action of a configure run in the list", async () => {
   show([run(43, { operation: "configure", action: "update-tools" })]);
-  expect(await screen.findByRole("link", { name: "#43 Update tools" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "#43 Update tools bb" })).toBeInTheDocument();
 });

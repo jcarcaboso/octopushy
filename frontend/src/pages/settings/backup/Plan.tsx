@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, CircleX, Clock, Info, KeyRound, Layers, Lock, Pencil, Play, TriangleAlert } from "lucide-react";
+import { Clock, KeyRound, Layers, Lock, Pencil, Play, TriangleAlert } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api, unwrap } from "../../../api/client";
 import { keys } from "../../../api/queries";
 import { Callout } from "../../../components/Callout";
 import { RelativeTime } from "../../../components/RelativeTime";
+import { StateMark } from "../../../components/StateMark";
 import { Spinner } from "../../../components/States";
 import {
   describeSchedule,
@@ -150,7 +151,7 @@ function Status({ schedule }: { schedule: BackupSchedule }) {
   if (lastRun.consecutiveFailures > 0 || failureIsLatest(lastRun))
     return (
       <div className="backup-plan__status" data-tone="danger">
-        <CircleX size={16} aria-hidden="true" />
+        <StateMark status="failed" iconOnly />
         <span className="stack stack--tiny">
           <span>
             <b>
@@ -173,7 +174,7 @@ function Status({ schedule }: { schedule: BackupSchedule }) {
   if (!schedule.enabled)
     return (
       <div className="backup-plan__status">
-        <Info size={15} aria-hidden="true" />
+        <StateMark status="cancelled" label="Off" />
         <span>
           Scheduled backups are off.{" "}
           {schedule.passphraseSet ? "Edit the plan to turn them on." : "Choose a place below, then set a passphrase here to turn them on."}
@@ -183,10 +184,7 @@ function Status({ schedule }: { schedule: BackupSchedule }) {
   if (successIsStale(schedule))
     return (
       <div className="backup-plan__status" data-tone="warning">
-        <TriangleAlert size={15} aria-hidden="true" />
-        <span>
-          <b>No recent backup.</b>
-        </span>
+        <StateMark status="slow" label="No recent backup" />
         {lastGood}
         <span>
           Goes to <b>{where}</b>
@@ -195,7 +193,7 @@ function Status({ schedule }: { schedule: BackupSchedule }) {
     );
   return (
     <div className="backup-plan__status">
-      <CircleCheck size={15} aria-hidden="true" />
+      <StateMark status="active" iconOnly label="Backed up" />
       <span>
         Last backup <b>{lastRun.successAt ? <RelativeTime value={lastRun.successAt} /> : "none yet"}</b>
       </span>

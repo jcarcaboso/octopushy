@@ -73,7 +73,7 @@ describe("SetupPage", () => {
     expect(screen.getByText("setup-code")).toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Setup code"), " abcd2345wxyz ");
-    await user.type(screen.getByLabelText("User name"), "ops");
+    await user.type(screen.getByLabelText("Username"), "ops");
     await user.type(screen.getByLabelText("Password"), "short");
     expect(screen.getByText(/At least 12 characters/)).toHaveClass("field__error");
 
@@ -97,11 +97,33 @@ describe("SetupPage", () => {
 
     renderAt(<SetupPage />, { path: "/setup", route: "/setup" });
     await user.type(await screen.findByLabelText("Setup code"), "CODE");
-    await user.type(screen.getByLabelText("User name"), "ops");
+    await user.type(screen.getByLabelText("Username"), "ops");
     await user.type(screen.getByLabelText("Password"), "a-long-password-1");
     await user.type(screen.getByLabelText("Repeat the password"), "a-long-password-2");
     expect(screen.getByText("The passwords differ.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Create the account" }));
+    expect(requests.filter((r) => r.method === "POST")).toHaveLength(0);
+    // The error is words with an icon, and submitting takes you to the field that stops it.
+    expect(screen.getByText("The passwords differ.").querySelector("svg")).not.toBeNull();
+    expect(screen.getByLabelText("Repeat the password")).toHaveFocus();
+  });
+
+  it("takes you to a short password when you submit, marked invalid with its error", async () => {
+    const user = userEvent.setup();
+    const { requests } = mockApi({
+      "GET /api/auth/state": () => ({ setupRequired: true, authenticated: false, username: null }),
+    });
+
+    renderAt(<SetupPage />, { path: "/setup", route: "/setup" });
+    await user.type(await screen.findByLabelText("Setup code"), "CODE");
+    await user.type(screen.getByLabelText("Username"), "ops");
+    await user.type(screen.getByLabelText("Password"), "short");
+    await user.click(screen.getByRole("button", { name: "Create the account" }));
+
+    const password = screen.getByLabelText("Password");
+    expect(password).toHaveFocus();
+    expect(password).toHaveAttribute("aria-invalid", "true");
+    expect(password).toHaveAccessibleDescription(/At least 12 characters/);
     expect(requests.filter((r) => r.method === "POST")).toHaveLength(0);
   });
 

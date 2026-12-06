@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { components } from "../../../api/schema";
-import { Badge } from "../../../components/Badge";
+import { StateMark } from "../../../components/StateMark";
 import { Callout } from "../../../components/Callout";
 import { RelativeTime } from "../../../components/RelativeTime";
 import { EmptyRow, Table } from "../../../components/Table";
@@ -9,9 +9,12 @@ import { formatBytes, plural } from "../../../lib/format";
 
 export type BackupSummary = components["schemas"]["BackupSummaryDto"];
 
+const toneStatus = { success: "active", warning: "slow", danger: "failed" } as const;
+
+/** Whether the place can take a backup now, as its state mark. */
 export function StateBadge({ schedule }: { schedule: BackupSchedule }) {
   const state = destinationState(schedule);
-  return <Badge tone={state.tone}>{state.label}</Badge>;
+  return <StateMark status={toneStatus[state.tone]} label={state.label} />;
 }
 
 /** Whether a backup holds secrets, and what leaving them out means, with the installation's counts once known. */
