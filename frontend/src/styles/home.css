@@ -1,0 +1,709 @@
+/* ---------- Home (pages/HomePage.tsx, pages/home/): Waiting, Down now, then the lab ---------- */
+
+.home {
+  max-width: 1360px;
+}
+
+.home > * + * {
+  margin-top: 24px;
+}
+
+.home > h1 + * {
+  margin-top: 0;
+}
+
+.home > * + .hsec--lab {
+  margin-top: 36px;
+}
+
+/* The top bar scrolls to these; they clear the sticky bar and take focus without a ring. */
+.home [id^="home-"] {
+  scroll-margin-top: calc(var(--bar-h) + 16px);
+}
+
+.home [id^="home-"]:focus {
+  outline: none;
+}
+
+.hsec__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  margin-bottom: 8px;
+}
+
+.hsec__head h2 {
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.hsec__n {
+  color: var(--text-3);
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.hsec__end {
+  margin-left: auto;
+}
+
+a.hsec__end {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+a.hsec__end:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.hsec--lab > .hsec__head {
+  margin-bottom: 12px;
+}
+
+.hsec__empty {
+  color: var(--text-2);
+}
+
+/* Waiting for you: the yellow block, the count large, one row per run with Review, Reject, Approve. */
+.hwait {
+  --ink: var(--wait-ink);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 36px;
+  align-items: center;
+  padding: 10px 20px 10px 24px;
+  border-radius: var(--r-l);
+  background: var(--wait-fill);
+  color: var(--wait-ink);
+}
+
+.hwait__n {
+  display: block;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 0.9;
+  letter-spacing: -0.06em;
+  font-kerning: normal;
+}
+
+.hwait__t {
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.hwait .wlist__row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 0;
+}
+
+.hwait .wlist__title {
+  font-size: 16px;
+}
+
+.hwait .wlist__sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hwait__rows {
+  min-width: 0;
+}
+
+.hwait .morelink {
+  margin: 0 0 4px;
+  color: var(--wait-ink);
+}
+
+.hwait .morelink:hover {
+  color: var(--wait-ink);
+  text-decoration: underline;
+}
+
+.hsec__more {
+  margin-top: 4px;
+}
+
+.hwait .wlist__actions .wbtn:first-child {
+  margin-right: 0;
+}
+
+/* Down now: on a wide page one line each, the cause beside since when and the state. */
+.hsec--down .qlist > li + li {
+  border-top-color: var(--line);
+}
+
+.hsec--down .qrow {
+  align-items: center;
+  padding: 6px 0;
+}
+
+.hsec--down .qrow--child {
+  padding-top: 4px;
+}
+
+@media (min-width: 900px) {
+  .hsec--down .qrow__main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 56px 116px;
+    column-gap: 14px;
+    align-items: center;
+  }
+
+  .hsec--down .qrow__top {
+    display: contents;
+  }
+
+  .hsec--down .qrow__name {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .hsec--down .qrow__cause {
+    grid-column: 1;
+    grid-row: 2;
+    margin-top: 0;
+    -webkit-line-clamp: 1;
+  }
+
+  .hsec--down .qrow__since {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin-left: 0;
+    text-align: right;
+  }
+
+  .hsec--down .qrow__top .st {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    font-size: 14px;
+  }
+
+  .hsec--down .qrow__act {
+    display: flex;
+    justify-content: flex-end;
+    min-width: 96px;
+  }
+}
+
+.calmline {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+}
+
+.calmline .st {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.calmline .st svg {
+  color: var(--ok);
+}
+
+/* A card whose name is its link: the link covers the card, and the controls sit above it. */
+.hcard {
+  position: relative;
+}
+
+.hcard__link {
+  color: inherit;
+}
+
+.hcard__link:hover {
+  color: inherit;
+  text-decoration: none;
+}
+
+.hcard__link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.hcard__link:focus-visible {
+  outline: none;
+}
+
+.hcard:has(> * > .hcard__link:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.hcard button,
+.hcard .icon-button,
+.hcard .stiles,
+.hcard .morelink {
+  position: relative;
+  z-index: 1;
+}
+
+/* Node cards: CPU and memory now, or Offline with Wake. */
+.hnodes {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.hnode {
+  display: grid;
+  align-content: start;
+  gap: 11px;
+  padding: 14px 16px 16px;
+  border-radius: var(--r-l);
+  background: var(--surface-1);
+  transition: background var(--fast);
+}
+
+.hnode:hover,
+.ltile:hover,
+.mapm:hover {
+  background: var(--hover);
+}
+
+.hnode__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  min-width: 0;
+}
+
+.hnode__name {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 620;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hnode__end {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.hnode__end .st {
+  font-size: 14px;
+}
+
+.hnode__down {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 42px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.hwake {
+  margin-left: auto;
+}
+
+.hnode__alloc {
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+/* A meter: its word, the bar in the node hue (caution from 85%), the figure. */
+.hmeter {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.hmeter b {
+  min-width: 84px;
+  color: var(--text);
+  font-weight: 560;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.hbar {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-3);
+}
+
+.hbar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--node);
+}
+
+.hbar[data-hot] i {
+  background: var(--caution);
+}
+
+/* In a middling window a node card stacks: word and figure, then the bar. */
+@media (min-width: 720px) and (max-width: 1180px) {
+  .hnodes .hmeter {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 10px;
+  }
+
+  .hnodes .hbar {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .hnodes .hmeter b {
+    min-width: 0;
+  }
+}
+
+/* The launcher: a service is its logo and name. Its state shows only when it is not fine. */
+.lgroup + .lgroup {
+  margin-top: 20px;
+}
+
+.lgroup__label {
+  margin-bottom: 8px;
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 450;
+}
+
+.launch {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ltile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  height: 58px;
+  padding: 0 6px 0 11px;
+  border-radius: var(--r-l);
+  background: var(--surface-1);
+  transition: background var(--fast);
+}
+
+.ltile__id {
+  flex: 1;
+  min-width: 0;
+}
+
+.ltile__name {
+  display: block;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ltile__st,
+.ltile__st .st {
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.ltile__st .st {
+  gap: 5px;
+}
+
+.ltile__st .st svg {
+  width: 15px;
+  height: 15px;
+}
+
+.ltile__st--quiet {
+  color: var(--text-3);
+}
+
+.ltile__ctl {
+  display: flex;
+  flex: none;
+}
+
+.ltile__ctl .icon-button {
+  width: 32px;
+  height: 32px;
+  color: var(--text-3);
+}
+
+.ltile:hover .ltile__ctl .icon-button {
+  color: var(--text-2);
+}
+
+.ltile .ltile__ctl .icon-button:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.launcher .morelink {
+  margin-top: 14px;
+}
+
+/* The lab as a map: a column per node, wrapping to rows of three, a card per machine, a named tile per service. */
+.labmap {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
+  gap: 28px 16px;
+  align-items: start;
+}
+
+.mapn {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mapn__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 6px;
+  border-radius: var(--r-m);
+  color: var(--text);
+}
+
+.mapn__head:hover {
+  background: var(--surface-1);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.mapn__name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mapn__head .st {
+  margin-left: auto;
+  font-size: 14px;
+}
+
+.mapn__meters {
+  display: grid;
+  gap: 6px;
+  padding: 0 6px 6px;
+}
+
+.mapn__meters .hmeter b {
+  min-width: 0;
+}
+
+.mapn .hnode__down {
+  min-height: 36px;
+  padding: 0 6px 6px;
+}
+
+.mapn__ticks {
+  padding: 0 6px 6px;
+}
+
+.mapn__machines {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mapn--off .mapm .tile,
+.mapn--off .mapm__name,
+.mapn--off .stile {
+  opacity: 0.6;
+}
+
+.mapm {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--r-l);
+  background: var(--surface-1);
+  transition: background var(--fast);
+}
+
+.mapm__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 26px;
+  padding: 0 2px;
+}
+
+.mapm__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 620;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mapm__head .st {
+  font-size: 13px;
+}
+
+.mapm__tech {
+  margin-top: -4px;
+  padding: 0 2px 0 34px;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stiles > li {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.stile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  min-width: 0;
+  padding: 0 8px 0 6px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 540;
+  transition: background var(--fast);
+}
+
+.stile:hover {
+  background: var(--surface-3);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.stile .tile {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  font-size: 11.5px;
+}
+
+.stile__n {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stile .st svg {
+  width: 15px;
+  height: 15px;
+}
+
+.stile[data-tone] {
+  box-shadow: inset 0 0 0 1.5px var(--edge-2);
+}
+
+.mapm__more {
+  justify-self: start;
+  margin: -2px 0 0 2px;
+}
+
+.mapu {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-l);
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.mapu .tile {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--edge-2);
+  color: var(--text-3);
+}
+
+.mapu__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mapu .st {
+  font-size: 13px;
+}
+
+@media (max-width: 719px) {
+  .hwait {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px 18px;
+  }
+
+  .hwait__head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .hwait .wlist__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hwait .wlist__sub {
+    display: -webkit-box;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .hnodes,
+  .labmap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .launch {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

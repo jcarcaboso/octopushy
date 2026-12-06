@@ -1,20 +1,18 @@
 import { ArrowLeft, Copy, Download, Eye, EyeOff, FolderInput, Lock, Maximize2, Minimize2, Pencil, Replace, Trash2, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { ApiError } from "../../api/client";
-import { useDeleteVariable, useDuplicateVariable, useMakeVariablePlain, useMoveVariable, useSetPurgeExclusion, useSetVariable, useStageVariable } from "../../api/queries";
+import { useDeleteVariable, useDuplicateVariable, useMakeVariablePlain, useMoveVariable, useSetPurgeExclusion, useSetVariable } from "../../api/queries";
 import type { Variable } from "../../api/types";
 import { Callout } from "../../components/Callout";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { CopyButton } from "../../components/CopyButton";
 import { RelativeTime } from "../../components/RelativeTime";
-import { ConflictNote } from "./ConflictNote";
+import { EditValue } from "./EditValue";
+import { useValueEdit } from "./useValueEdit";
 import { isValidStoreKey, lastSegment, parentFolder } from "./folders";
-import { FormatLine, ValueEditor, ValueViewer } from "./ValueText";
+import { ValueEditor, ValueViewer } from "./ValueText";
 import { VersionsTab } from "./VersionsTab";
 
 export type Tab = "value" | "versions" | "details";
-/** An edit keeps the version it started from: a refetch must not move what the save is checked against. */
-type Edit = { mode: "modify" | "update"; base?: string; text: string; version: number };
 type CopyAction = { mode: "duplicate" | "move"; target: string; version: number };
 
 interface Props {
@@ -94,8 +92,8 @@ export function EntryPane({ entry, existingKeys, backLabel, full, onToggleFull, 
   const multi = lines !== null && lines > 1;
 
   const [tab, setTab] = useState<Tab>("value");
-  const [edit, setEdit] = useState<Edit | null>(null);
-  const [note, setNote] = useState("");
+  const draft = useValueEdit(entry);
+  const { edit, changed } = draft;
   const [opening, setOpening] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [description, setDescription] = useState<string | null>(null);
@@ -104,8 +102,6 @@ export function EntryPane({ entry, existingKeys, backLabel, full, onToggleFull, 
   /** The plain value that replaces the secret, and the version it replaces, while that dialog is open. */
   const [plain, setPlain] = useState<{ text: string; version: number } | null>(null);
   const [plainNote, setPlainNote] = useState("");
-  const save = useSetVariable();
-  const stage = useStageVariable();
   const describe = useSetVariable();
   const remove = useDeleteVariable();
   const duplicate = useDuplicateVariable();
@@ -113,23 +109,14 @@ export function EntryPane({ entry, existingKeys, backLabel, full, onToggleFull, 
   const exclusion = useSetPurgeExclusion();
   const makePlain = useMakeVariablePlain();
 
-  const changed = edit ? (edit.base === undefined ? edit.text !== "" : edit.text !== edit.base) : false;
-  const stale = edit !== null && edit.version !== entry.version;
   const dirty = changed || (description !== null && description !== (entry.description ?? "")) || Boolean(plain?.text);
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
 
-  function stopEditing() {
-    setEdit(null);
-    setNote("");
-    save.reset();
-    stage.reset();
-  }
-
   async function modify() {
     setNotice(null);
     if (!secret) {
-      setEdit({ mode: "modify", base: entry.value ?? "", text: entry.value ?? "", version: entry.version });
+      draft.start("modify", entry.value ?? "");
       return;
     }
     let value = revealed;
@@ -138,7 +125,7 @@ export function EntryPane({ entry, existingKeys, backLabel, full, onToggleFull, 
       value = await onReveal();
       setOpening(false);
     }
-    if (typeof value === "string") setEdit({ mode: "modify", base: value, text: value, version: entry.version });
+    if (typeof value === "string") draft.start("modify", value);
   }
 
   function startMakePlain() {
@@ -187,37 +174,9 @@ export function EntryPane({ entry, existingKeys, backLabel, full, onToggleFull, 
     );
   }
 
-  function saved() {
-    stopEditing();
+  function saved(candidate: number | null) {
     onHide();
-  }
-
-  function saveActive() {
-    if (!edit || !changed || edit.text === "" || save.isPending || stale) return;
-    save.mutate(
-      {
-        key: entry.key,
-        value: edit.text,
-        visibility: entry.visibility,
-        description: entry.description,
-        note: note.trim() || null,
-        expectedCurrentVersion: edit.version,
-      },
-      { onSuccess: saved },
-    );
-  }
-
-  function saveCandidate() {
-    if (!edit || !changed || edit.text === "" || stage.isPending) return;
-    stage.mutate(
-      { key: entry.key, value: edit.text, description: entry.description },
-      {
-        onSuccess: (body) => {
-          saved();
-          setNotice(`Saved as v${body.version}, a candidate. Make it active from Versions.`);
-        },
-      },
-    );
+    if (candidate !== null) setNotice(`Saved as v${candidate}, a candidate. Make it active from Versions.`);
   }
 
   const tools = (
@@ -247,7 +206,7 @@ export function EntryPane({ entry, existingKeys, backLabel, full, onToggleFull, 
           className="button button--small"
           onClick={() => {
             setNotice(null);
-            setEdit({ mode: "update", text: "", version: entry.version });
+            draft.start("update");
           }}
         >
           <Replace size={14} aria-hidden="true" /> Update
@@ -302,103 +261,6 @@ export function EntryPane({ entry, existingKeys, backLabel, full, onToggleFull, 
           <button type="button" className="icon-button" onClick={onHide} aria-label={`Hide ${entry.key}`} title="Hide">
             <EyeOff size={14} aria-hidden="true" />
           </button>
-        ) : null}
-      </div>
-    );
-  }
-
-  function editor(current: Edit) {
-    const error = save.error || stage.error;
-    const pending = save.isPending || stage.isPending;
-    const blocked = !changed || current.text === "" || pending;
-    const conflict = error instanceof ApiError && error.status === 409 ? error.message : null;
-    return (
-      <div className="vars-edit">
-        <p className="muted small">
-          {current.mode === "modify" ? (
-            <>
-              <strong className="vars-strong">Modify.</strong> Starts from v{current.version}
-              {stale ? "" : ", the active value"}. Change the lines you need.
-            </>
-          ) : (
-            <>
-              <strong className="vars-strong">Update.</strong> Replaces the whole value. Paste it, or drop a file on the box.
-            </>
-          )}
-        </p>
-        <ValueEditor
-          label="Value"
-          value={current.text}
-          onChange={(text) => setEdit({ ...current, text })}
-          placeholder={current.mode === "update" ? "Paste the new value" : undefined}
-          minRows={multi ? 10 : 3}
-          autoFocus
-          describedBy="vars-edit-format"
-        />
-        <FormatLine id="vars-edit-format" value={current.text} base={current.base} />
-        <div className="vars-save">
-          <input
-            className="vars-save__note"
-            aria-label="Note, optional"
-            placeholder="Note, optional"
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            autoComplete="off"
-          />
-          <span className="vars-save__buttons">
-            {secret ? (
-              <button type="button" className="link-button small" onClick={saveCandidate} disabled={blocked}>
-                Save as a candidate
-              </button>
-            ) : null}
-            <button type="button" className="button" onClick={stopEditing} disabled={pending}>
-              Cancel
-            </button>
-            <button type="button" className="button button--primary" onClick={saveActive} disabled={blocked || stale}>
-              {save.isPending ? "Saving…" : "Save and make active"}
-            </button>
-          </span>
-        </div>
-        <p className="muted small">
-          Saved as v{entry.latestVersion + 1} and active right away.
-          {entry.usedBy.length > 0 ? " Guests and services that follow this key get a setup run." : null}
-        </p>
-        {stale ? (
-          <Callout
-            kind="warning"
-            title={conflict ?? `v${entry.version} became active while you were editing.`}
-            alert
-            actions={
-              <button
-                type="button"
-                className="button button--small"
-                onClick={() => {
-                  save.reset();
-                  stage.reset();
-                  setEdit({ ...current, version: entry.version });
-                }}
-              >
-                Continue from v{entry.version}
-              </button>
-            }
-          >
-            Your draft started from v{current.version} and holds nothing of what v{entry.version} changed. Continue only if it should replace
-            v{entry.version}.
-          </Callout>
-        ) : conflict !== null ? (
-          <ConflictNote
-            message={conflict}
-            onRefresh={() => {
-              save.reset();
-              stage.reset();
-              onRefresh();
-            }}
-          />
-        ) : null}
-        {error && conflict === null ? (
-          <Callout kind="danger" title={stage.error ? "The candidate could not be saved." : "The value could not be saved."} alert>
-            Try again or reload the page. Submitted values are not shown in error messages.
-          </Callout>
         ) : null}
       </div>
     );
@@ -484,7 +346,7 @@ export function EntryPane({ entry, existingKeys, backLabel, full, onToggleFull, 
             </Callout>
           ) : null}
           {edit ? (
-            editor(edit)
+            <EditValue entry={entry} draft={draft} onSaved={saved} onRefresh={onRefresh} />
           ) : (
             <>
               {value()}

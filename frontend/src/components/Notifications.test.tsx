@@ -13,7 +13,7 @@ const told = (id: number, title: string, extra: Partial<NotificationItem> = {}):
   runNumber: null, resourceAddress: null, agentName: null, ...extra,
 });
 
-describe("notifications", () => {
+describe("pop-ups of new events", () => {
   let items: NotificationItem[];
   let client: QueryClient;
 
@@ -40,59 +40,41 @@ describe("notifications", () => {
     items = [...more, ...items];
     return act(() => client.refetchQueries({ queryKey: keys.notifications }));
   };
-  const toasts = () => within(screen.getByRole("region", { name: "New notifications" }));
+  const toasts = () => within(screen.getByRole("region", { name: "New events" }));
 
-  it("counts what is unread on the bell, lists it with where it leads, and reading it clears the count", async () => {
-    const user = userEvent.setup();
-    const bell = await screen.findByRole("button", { name: "Notifications, 2 unread" });
-    // What was already there on load does not pop up.
+  /** The first answer is in: what it holds was there on load. */
+  const loaded = () => waitFor(() => expect(client.getQueryData(keys.notifications)).toBeDefined());
+
+  it("pops up nothing for what was there on load, and leads each pop-up to its run or resource", async () => {
+    await loaded();
     expect(toasts().queryByRole("listitem")).not.toBeInTheDocument();
-
-    await user.click(bell);
-    const list = within(screen.getByRole("region", { name: "Notifications" }));
-    expect(list.getByRole("link", { name: /jellyfin is down\s*\(unread\).*HTTP 502/ })).toHaveAttribute("href", "/services/svc-jellyfin");
-    expect(list.getByRole("link", { name: /Provision run failed/ })).toHaveAttribute("href", "/runs/failed");
-
-    await user.keyboard("{Escape}");
-    expect(screen.getByRole("button", { name: "Notifications" })).toHaveFocus();
-    expect(localStorage.getItem("octopushy.notifications.seen")).toBe("2");
-  });
-
-  it("leads to the inbox from the foot of its list, and following it closes the list and reads it", async () => {
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Notifications, 2 unread" }));
-    const all = within(screen.getByRole("region", { name: "Notifications" })).getByRole("link", { name: "All notifications" });
-    expect(all).toHaveAttribute("href", "/notifications");
-    await user.click(all);
-    expect(screen.queryByRole("region", { name: "Notifications" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Notifications" })).toBeVisible();
+    await arrive(told(3, "home/pve01/media/jellyfin is down", { body: "HTTP 502", resourceId: "svc-jellyfin", resourceKind: "service" }));
+    expect(await toasts().findByRole("link", { name: /jellyfin is down.*HTTP 502/ })).toHaveAttribute("href", "/services/svc-jellyfin");
+    // No bell: what is wrong now is Down now's, in the top bar.
+    expect(screen.queryByRole("button", { name: /^Notifications/ })).not.toBeInTheDocument();
   });
 
   it("pops up what arrives, three at most with the rest as one line, and each goes away by itself or by hand", async () => {
     const user = userEvent.setup();
-    await screen.findByRole("button", { name: "Notifications, 2 unread" });
+    await loaded();
 
     await arrive(told(3, "home/pve01/web/app is down"));
     expect(await toasts().findByText("home/pve01/web/app is down")).toBeVisible();
     await user.click(toasts().getByRole("button", { name: "Dismiss: home/pve01/web/app is down" }));
     expect(toasts().queryByRole("listitem")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Notifications, 3 unread" })).toBeVisible();
 
     await arrive(...[8, 7, 6, 5, 4].map((id) => told(id, `check ${id} is down`)));
     await toasts().findByText("check 8 is down");
     expect(toasts().getAllByText(/check \d is down/).map((e) => e.textContent)).toEqual(["check 8 is down", "check 7 is down", "check 6 is down"]);
-    await user.click(toasts().getByRole("button", { name: "2 more notifications" }));
-    // The line opens the list, which now holds them all, and the pop-ups go.
+    // The line leads to the event history, and the pop-ups go.
+    const more = toasts().getByRole("link", { name: "2 more events" });
+    expect(more).toHaveAttribute("href", "/system/events");
+    await user.click(more);
     expect(toasts().queryByRole("listitem")).not.toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "Notifications" })).getAllByRole("listitem")).toHaveLength(8);
-    // Escape closes it from wherever the focus is: the line that opened it is gone.
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("region", { name: "Notifications" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Notifications" })).toHaveFocus();
   });
 
   it("lets a pop-up go after a few seconds, but not while the pointer is on it", async () => {
-    await screen.findByRole("button", { name: "Notifications, 2 unread" });
+    await loaded();
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
@@ -116,7 +98,7 @@ describe("notifications", () => {
   });
 
   it("waits while the focus is in a pop-up though the pointer left, and one dismissed from the keyboard does not hold the next", async () => {
-    await screen.findByRole("button", { name: "Notifications, 2 unread" });
+    await loaded();
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });

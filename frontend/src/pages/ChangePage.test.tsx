@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Change, RunDetail } from "../api/types";
@@ -84,13 +84,16 @@ describe("ChangePage", () => {
     renderAt(<ChangePage />, route);
 
     expect(await screen.findByRole("heading", { name: "pve01-ai: memory 4096 → 8192" })).toBeInTheDocument();
-    expect(screen.getAllByText("Waiting for approval").length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: /on GitHub/ })).toHaveAttribute("href", `https://github.com/jcarcaboso/homelab-config/commit/${commit}`);
     expect(screen.getByText("Synced", { selector: "li *" }).closest("li")).toHaveClass("change-progress__step--done");
-    expect(screen.getByText("Approval", { selector: "li *" }).closest("li")).toHaveAttribute("aria-current", "step");
+    expect(screen.getByText("Approval", { selector: ".change-progress li *" }).closest("li")).toHaveAttribute("aria-current", "step");
     expect(screen.getByRole("link", { name: "Run #7" })).toHaveAttribute("href", "/runs/run-7");
+    // The approval step says Waiting for you once, in its yellow block, not again in its header.
+    const step = (await screen.findByRole("heading", { name: "Approval", level: 3 })).closest("li")!;
+    expect(within(step).getAllByText("Waiting for you")).toHaveLength(1);
 
     await user.click(await screen.findByRole("button", { name: "Approve" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Approve run #7?" })).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(requests.some((r) => r.method === "POST")).toBe(true));
     expect(requests.find((r) => r.method === "POST")!.body).toEqual({ planSha256: sha, note: null });
   });

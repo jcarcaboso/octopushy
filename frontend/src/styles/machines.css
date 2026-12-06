@@ -1,0 +1,167 @@
+/* ---------- Machines: the list, a machine's panel and page (pages/MachinesPage.tsx, pages/machines/) ---------- */
+
+/* A machine Octopushy does not manage: a quieter name. */
+.namecell[data-unmanaged] .row__title {
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+/* Services on a row: how many, and the worst one's mark. */
+.mcount {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Its services, each a chip that opens the service's panel. */
+.mchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  max-width: 100%;
+  padding: 4px 10px 4px 6px;
+  border-radius: var(--r-m);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mchip:hover {
+  background: var(--hover-2);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.mchip__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mchip .st {
+  font-size: 13px;
+}
+
+/* Size, disk, power and the rest: a term over its value, three to a line. */
+.mfacts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 20px;
+  margin: 0;
+}
+
+.mfacts dt {
+  margin-bottom: 2px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.mfacts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.mfacts__note {
+  display: block;
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.mfacts__line {
+  margin-top: 14px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.detail .mfacts {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+/* Schedules: the icon, the action and its cron, when next, the last firing. */
+.msched__icon {
+  flex: none;
+  color: var(--text-3);
+}
+
+.msched__last {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.msched__last:hover {
+  color: var(--text);
+}
+
+.msub {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.msetup__secrets {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A confirmation's list of what runs on the machine (components/topbar/actions.tsx). */
+.blast {
+  display: grid;
+  gap: 10px;
+}
+
+.blast__say {
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.blast__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.blast__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 5px;
+  border-radius: var(--r-m);
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+@media (max-width: 719px) {
+  .mfacts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.blast__warn {
+  color: var(--text);
+  font-weight: 600;
+}

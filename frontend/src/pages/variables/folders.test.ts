@@ -113,15 +113,15 @@ describe("folder paths", () => {
   });
 
   it("links to a folder, and to the folder that lists a key", () => {
-    expect(folderHref("proxmox/site-a")).toBe("/variables?folder=proxmox/site-a");
-    expect(folderHref("")).toBe("/variables?folder=");
-    expect(folderLink("proxmox/site-a/api-token")).toBe("/variables?folder=proxmox/site-a");
-    expect(folderLink("solo")).toBe("/variables?folder=");
+    expect(folderHref("proxmox/site-a")).toBe("/vault?folder=proxmox/site-a");
+    expect(folderHref("")).toBe("/vault?folder=");
+    expect(folderLink("proxmox/site-a/api-token")).toBe("/vault?folder=proxmox/site-a");
+    expect(folderLink("solo")).toBe("/vault?folder=");
   });
 
   it("links to an entry, with or without the folder being browsed", () => {
-    expect(entryHref("proxmox/site-a/api-token", "proxmox/site-a")).toBe("/variables?folder=proxmox/site-a&key=proxmox/site-a/api-token");
-    expect(entryHref("a&b", null)).toBe("/variables?key=a%26b");
+    expect(entryHref("proxmox/site-a/api-token", "proxmox/site-a")).toBe("/vault?folder=proxmox/site-a&key=proxmox/site-a/api-token");
+    expect(entryHref("a&b", null)).toBe("/vault?key=a%26b");
   });
 
   it("names the folder a key sits in", () => {
@@ -130,7 +130,7 @@ describe("folder paths", () => {
   });
 
   it("escapes what would break a query string", () => {
-    expect(folderHref("a&b#c")).toBe("/variables?folder=a%26b%23c");
+    expect(folderHref("a&b#c")).toBe("/vault?folder=a%26b%23c");
   });
 });
 

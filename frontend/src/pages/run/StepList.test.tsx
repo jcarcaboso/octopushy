@@ -23,11 +23,11 @@ it.each(views)("offers Variables on a blocked step in %s, whatever its words", (
   renderAt(view(blockedAt("A credential this step needs is not stored yet.")), { path: "/", route: "/" });
   const steps = screen.getByRole("list", { name: "Steps" });
   expect(within(steps).getByText(/A credential this step needs is not stored yet\./)).toBeInTheDocument();
-  expect(within(steps).getByRole("link", { name: "Open Variables" })).toHaveAttribute("href", "/variables");
+  expect(within(steps).getByRole("link", { name: "Open Vault" })).toHaveAttribute("href", "/vault");
 });
 
 it.each(views)("does not offer Variables on a failed step in %s, whatever its words", (_, view) => {
   mockApi({});
   renderAt(view(blockedAt("Blocked credentials: missing secret home/token.", "failed")), { path: "/", route: "/" });
-  expect(screen.queryByRole("link", { name: "Open Variables" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Open Vault" })).toBeNull();
 });

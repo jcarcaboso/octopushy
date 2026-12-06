@@ -2,12 +2,14 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { useUpdateAgent } from "../../api/queries";
 import type { Agent } from "../../api/types";
+import { MachineTile } from "../../components/KindTile";
 import { RelativeTime } from "../../components/RelativeTime";
 import { useNow } from "../../components/useNow";
 import { formatBytes, humanize, operationLabel, plural } from "../../lib/format";
 import { formatAbsolute, formatDuration, toDate } from "../../lib/time";
 import { ReachMark } from "./ReachMark";
 import { entryMark, entryName, entryState, kinds } from "./reach";
+import { paths } from "../../lib/paths";
 
 const hour = 3600 * 1000;
 const day = 24 * hour;
@@ -56,7 +58,7 @@ function Storage({ agent }: { agent: Agent }) {
         </div>
       ) : null}
       {storage.caches.length > 0 ? (
-        <div>
+        <div className="adv">
           <dt>Caches</dt>
           <dd>
             {storage.caches.map((c) => (
@@ -139,7 +141,7 @@ function Reaches({ agent }: { agent: Agent }) {
             <ReachMark mark={entryMark(entry)} />
             <span className="reach-line__main">
               <span>
-                {entry.resourceId ? <Link to={`/guests/${entry.resourceId}`}>{entryName(entry)}</Link> : <span>{entryName(entry)}</span>}{" "}
+                {entry.resourceId ? <Link to={paths.machinePeek(entry.resourceId)}>{entryName(entry)}</Link> : <span>{entryName(entry)}</span>}{" "}
                 <span className="muted">
                   {kinds[entry.kind] ?? humanize(entry.kind)}, {entry.context === "agent" ? "from the agent" : "from its tools"}
                 </span>
@@ -165,7 +167,7 @@ function Work({ agent }: { agent: Agent }) {
     <ul className="agent-detail__list" aria-label={`What ${agent.name} is working on`}>
       {agent.work.map((work) => (
         <li key={`${work.runId}|${work.step}`}>
-          <Link to={`/runs/${work.runId}`} className="work-line">
+          <Link to={paths.run(work.runId)} className="work-line">
             <span className="work-line__main">
               <span className="break">{work.address}</span>
               <span className="muted small">
@@ -212,7 +214,8 @@ export function AgentDetail({ agent, id }: { agent: Agent; id: string }) {
             <div>
               <dt>Runs on</dt>
               <dd>
-                <Link to={`/guests/${agent.guest.resourceId}`} className="break">
+                <Link to={paths.machinePeek(agent.guest.resourceId)} className="where break">
+                  <MachineTile size="s" />
                   {agent.guest.address}
                 </Link>
               </dd>
@@ -245,7 +248,7 @@ export function AgentDetail({ agent, id }: { agent: Agent; id: string }) {
           <Missing agent={agent} />
           <Storage agent={agent} />
           {agent.toolRuntime ? (
-            <div>
+            <div className="adv">
               <dt>Runtime</dt>
               <dd>{agent.toolRuntime}</dd>
             </div>

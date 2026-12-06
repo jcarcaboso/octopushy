@@ -1,18 +1,39 @@
 import { useState } from "react";
 import type { ServiceSummary } from "../api/types";
+import { knownMark, measureMark, type Mark } from "../lib/appearance";
+import { KindTile, type TileSize } from "./KindTile";
 
-/** The icon Octopushy serves for a service, else the first letter of its name. */
-export function ServiceIcon({ service, large = false }: { service: Pick<ServiceSummary, "name" | "icon">; large?: boolean }) {
+interface Props {
+  service: Pick<ServiceSummary, "name" | "icon">;
+  /** A kind tile's size: 22, 28, 40 or 56px. */
+  size?: TileSize;
+  /** The older form: "l" when set, else "s". `size` wins. */
+  large?: boolean;
+}
+
+/**
+ * A service's icon in a kind tile's place: the picture the server gives (docs/service-icons.md) on a plate ringed in
+ * the service hue, else its first letter on the solid service tile. The plate is light behind a dark mark and dark
+ * behind a light one, measured in the browser once per picture; neutral until then.
+ */
+export function ServiceIcon({ service, size, large = false }: Props) {
   const src = service.icon?.url ?? null;
-  // Keyed by the source, so a new icon gets its own try.
+  const tile = size ?? (large ? "l" : "s");
+  // Keyed by the source, so a new icon gets its own try and its own measure.
   const [failed, setFailed] = useState<string | null>(null);
-  const className = large ? "service-icon service-icon--large" : "service-icon";
-  if (!src || failed === src) {
-    return (
-      <span className={`${className} service-icon--letter`} aria-hidden="true">
-        {service.name.slice(0, 1).toUpperCase()}
-      </span>
-    );
-  }
-  return <img className={className} src={src} alt="" loading="lazy" onError={() => setFailed(src)} />;
+  const [measured, setMeasured] = useState<{ src: string; mark: Mark } | null>(null);
+  if (!src || failed === src) return <KindTile kind="service" size={tile} letter={service.name || "?"} />;
+  const mark = (measured?.src === src ? measured.mark : knownMark(src)) ?? "mid";
+  return (
+    <span className={`tile tile--${tile} tile--logo`} data-kind="service" data-mark={mark} aria-hidden="true">
+      <img
+        src={src}
+        alt=""
+        loading="lazy"
+        draggable={false}
+        onLoad={(e) => setMeasured({ src, mark: measureMark(e.currentTarget, src) })}
+        onError={() => setFailed(src)}
+      />
+    </span>
+  );
 }

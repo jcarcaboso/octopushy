@@ -1,0 +1,991 @@
+/* The top bar's global controls, from Deck (prototypes/redesign/deck/deck.css): search or run, sync, Running,
+   Waiting, Down now, Simple or Advanced with the view popover, and their popovers. components/topbar/. */
+
+/* ---------- Search or run ---------- */
+.cmdk {
+  flex: 0 1 300px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 6px 0 10px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: var(--surface-1);
+  color: var(--text-3);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--fast), color var(--fast);
+}
+
+.cmdk span {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.cmdk:hover {
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+
+.kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font: 500 12px/1 var(--sans);
+}
+
+.cmdk:hover .kbd {
+  background: var(--surface-3);
+}
+
+/* The command bar: a modal box near the top, on a dimmed page. */
+.cmd {
+  width: calc(100% - 32px);
+  max-width: 600px;
+  margin: 12vh auto auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--overlay-line);
+  border-radius: var(--r-l);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.cmd::backdrop {
+  background: var(--pop-scrim);
+}
+
+.cmd__in {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 54px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--overlay-line);
+  color: var(--text-3);
+}
+
+/* The box is the field: no edge or ring of its own, the caret says where typing goes. */
+.cmd__in input:not([type="radio"]):not([type="checkbox"]),
+.cmd__in input:focus-visible {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+}
+
+.cmd__in input::placeholder {
+  color: var(--text-3);
+}
+
+.cmd .kbd {
+  background: var(--surface-4, var(--surface-3));
+}
+
+.cmd__list {
+  max-height: 392px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.cmd__list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 0 10px;
+  border-radius: var(--r-m);
+  cursor: pointer;
+}
+
+.cmd__list li[aria-selected="true"] {
+  background: var(--surface-4, var(--surface-3));
+}
+
+.cmd__list .tile[data-kind="plain"] {
+  background: none;
+  color: var(--text-2);
+}
+
+.cmd__label {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 560;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cmd__hint {
+  flex: none;
+  max-width: 45%;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cmd__list .cmd__none {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.cmd__foot {
+  display: flex;
+  gap: 18px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--overlay-line);
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.cmd__foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ---------- Sync: commit and age, Sync, and the four phases in place while it runs ---------- */
+.sync {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  border-radius: var(--r-m);
+  color: var(--text-2);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.sync__info,
+.sync__go {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background var(--fast), color var(--fast);
+}
+
+a.sync__info:hover {
+  text-decoration: none;
+}
+
+.sync__info:hover,
+.sync__go:hover:not(:disabled),
+.sync__info[aria-expanded="true"] {
+  background: var(--surface-1);
+  color: var(--text);
+}
+
+.sync__go:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.sync__commit {
+  font-size: 13.5px;
+}
+
+.sync__age {
+  color: var(--text-3);
+}
+
+.sync__go {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.sync[data-state="running"] {
+  gap: 9px;
+  min-width: 204px;
+  padding: 0 12px;
+  background: var(--surface-1);
+  color: var(--text);
+}
+
+.sync[data-state="running"] > svg {
+  color: var(--live);
+}
+
+.sync__phase {
+  min-width: 78px;
+  font-weight: 600;
+}
+
+.sync .track {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: auto;
+}
+
+.sync .track__segment {
+  width: 14px;
+  height: 5px;
+  border-radius: 2px;
+}
+
+.sync .track__segment--success {
+  background: var(--ok);
+}
+
+.sync .track__segment--now {
+  background: var(--live);
+}
+
+.sync .track__segment--todo {
+  background: var(--surface-3);
+}
+
+.sync[data-state="failed"] .sync__info {
+  color: var(--fail);
+  font-weight: 600;
+}
+
+/* ---------- The counts: Running, Waiting, Down. Absent, or quiet, when there is nothing ---------- */
+.gctl {
+  display: contents;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px 0 9px;
+  border: 0;
+  border-radius: 15px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--fast), color var(--fast);
+}
+
+.pill b {
+  font-weight: 700;
+}
+
+.pill--wait {
+  background: var(--wait-fill, var(--wait));
+  color: var(--wait-ink, var(--ink));
+}
+
+.pill--wait:hover,
+.pill--wait[aria-expanded="true"] {
+  background: var(--wait-hover);
+}
+
+.pill--down {
+  background: var(--fail);
+  color: var(--ink);
+}
+
+.pill--down:hover,
+.pill--down[aria-expanded="true"] {
+  background: var(--fail-hover);
+}
+
+.pill--down[data-tone="caution"] {
+  background: var(--caution);
+}
+
+.pill--calm {
+  padding: 0 9px;
+  background: none;
+  color: var(--text-2);
+  font-weight: 450;
+}
+
+.pill--calm svg {
+  color: var(--ok);
+}
+
+.pill--calm:hover,
+.pill--calm[aria-expanded="true"] {
+  background: var(--surface-1);
+  color: var(--text);
+}
+
+.pill--run {
+  padding: 0 10px 0 9px;
+  background: none;
+  color: var(--text);
+}
+
+.pill--run svg {
+  color: var(--live);
+}
+
+.pill--run b {
+  font-weight: 650;
+}
+
+.pill--run:hover,
+.pill--run[aria-expanded="true"] {
+  background: var(--surface-1);
+}
+
+/* ---------- Simple or Advanced, and the view popover's button ---------- */
+.viewctl {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.viewctl__more {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-m);
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.viewctl__more:hover,
+.viewctl__more[aria-expanded="true"] {
+  background: var(--surface-1);
+  color: var(--text);
+}
+
+.viewctl__more.is-on {
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+
+/* ---------- Popovers ---------- */
+.pop-scrim {
+  position: fixed;
+  inset: var(--bar-h) 0 0 0;
+  z-index: 14;
+  background: var(--pop-scrim);
+}
+
+.pop {
+  position: fixed;
+  z-index: 15;
+  width: 420px;
+  max-width: calc(100vw - 16px);
+  overflow-y: auto;
+  padding: 16px;
+  border: 1px solid var(--overlay-line);
+  border-radius: var(--r-l);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 14px;
+  white-space: normal;
+  outline: none;
+}
+
+.pop__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin-bottom: 6px;
+}
+
+.pop__head h2 {
+  font-size: 16px;
+}
+
+.pop__n {
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+.pop__aside {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.pop__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.pop__link:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.pop__label {
+  margin: 14px 0 4px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 560;
+}
+
+.pop__note {
+  margin: 10px 0 0;
+  color: var(--text-2);
+}
+
+.pop__commit {
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
+
+.pop__commit .mono {
+  margin-right: 6px;
+  color: var(--text-2);
+  font-weight: 400;
+}
+
+.pop__log {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--r-m);
+  background: var(--log-bg);
+  color: var(--log-text);
+  font: 12.5px/1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pop__foot {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.pop__calm {
+  padding: 6px 0 2px;
+}
+
+.pop .button:not(.button--primary, .button--ghost, .wbtn) {
+  background: var(--surface-4, var(--surface-3));
+}
+
+.pop .button:not(.button--primary, .wbtn):hover:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.pop__list,
+.qlist,
+.plist,
+.wlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Down now rows: the tile, what and its state, since when, the cause on up to two lines, one action. */
+.qlist > li + li {
+  border-top: 1px solid var(--overlay-line);
+}
+
+.qrow {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+}
+
+.qrow > .tile {
+  margin-top: 1px;
+}
+
+.qrow--child {
+  margin-left: 20px;
+  padding-top: 6px;
+}
+
+.qrow__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.qrow__top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.qrow__name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 620;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.qrow__name:hover {
+  color: var(--text);
+}
+
+.qrow__top .st {
+  flex: none;
+  gap: 5px;
+  font-size: 13px;
+}
+
+.qrow__top .st svg {
+  width: 15px;
+  height: 15px;
+}
+
+.qrow__since {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.qrow__cause {
+  display: -webkit-box;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.qrow__act {
+  flex: none;
+  align-self: center;
+}
+
+.qrow__act:empty {
+  display: none;
+}
+
+.pop--down {
+  width: 470px;
+}
+
+/* Run rows: Running, and what a sync led to. */
+.prow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 0;
+}
+
+.plist > li + li,
+.pop__list > li + li {
+  border-top: 1px solid var(--overlay-line);
+}
+
+.prow__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  color: var(--text);
+}
+
+.prow__main:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.prow__main:hover .prow__title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.prow__title {
+  font-weight: 600;
+}
+
+.prow__sub {
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prow__actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.prow__stop {
+  color: var(--fail);
+}
+
+.pop--running {
+  width: 460px;
+}
+
+.pop--sync {
+  width: 480px;
+}
+
+/* Waiting for you: the yellow popover, ink on yellow, Review, Reject, Approve in that order. */
+.pop--waiting {
+  --ink: var(--wait-ink, #151515);
+  width: 420px;
+  border-color: var(--wait-fill, var(--wait));
+  background: var(--wait-fill, var(--wait));
+  color: var(--ink);
+}
+
+.pop--waiting .pop__n {
+  color: var(--ink);
+  opacity: 0.75;
+}
+
+.wlist__row {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0;
+}
+
+.wlist__row + .wlist__row {
+  border-top: 1.5px solid var(--on-colour-line);
+}
+
+.wlist__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.wlist__main:hover {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.wlist__main:hover .wlist__title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.wlist__title {
+  font-size: 15.5px;
+  font-weight: 650;
+}
+
+.wlist__sub {
+  color: var(--ink);
+  font-size: 13.5px;
+  opacity: 0.82;
+  overflow-wrap: anywhere;
+}
+
+.wlist__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.wlist__actions .wbtn:first-child {
+  margin-right: auto;
+}
+
+.wbtn {
+  background: var(--on-colour);
+  color: var(--ink);
+}
+
+.wbtn:hover:not(:disabled) {
+  background: var(--on-colour-hover);
+  color: var(--ink);
+}
+
+.wbtn--ink {
+  background: var(--ink);
+  color: var(--wait-on-ink, var(--text));
+}
+
+.wbtn--ink:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--wait-on-ink, var(--text));
+  opacity: 0.88;
+}
+
+/* The view popover: the four toggles, then the themes. */
+.pop--view {
+  width: 300px;
+  padding: 6px;
+}
+
+.pop__head--small {
+  min-height: 0;
+  margin: 0;
+  padding: 8px 10px 4px;
+}
+
+.pop__head--small h2 {
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.pop__view {
+  display: none;
+  padding: 6px 4px 8px;
+}
+
+.pop__view .seg {
+  display: flex;
+}
+
+.pop__view .seg button {
+  flex: 1;
+  justify-content: center;
+}
+
+.menu__switch,
+.menu__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu__switch {
+  justify-content: space-between;
+}
+
+.menu__item {
+  height: 36px;
+}
+
+.menu__item svg {
+  color: var(--text-3);
+}
+
+.menu__switch:hover,
+.menu__item:hover {
+  background: var(--surface-3);
+}
+
+.menu__sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--overlay-line);
+}
+
+/* A switch drawn on a checkbox, as on Appearance: a track in --edge with a knob; on, the track in --text. */
+.pop--view .switch {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border: 1.5px solid var(--edge);
+  border-radius: 10px;
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: background var(--fast);
+}
+
+.pop--view .switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--text-2);
+  transition: transform var(--fast);
+}
+
+.pop--view .switch:checked {
+  border-color: var(--text);
+  background: var(--text);
+}
+
+.pop--view .switch:checked::after {
+  background: var(--on-text, var(--ink));
+  transform: translateX(16px);
+}
+
+/* Theme swatches: each a small square in its own theme's ground and text; the chosen one has a tick and a ring. */
+.tswatches {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  padding: 2px 0 4px;
+}
+
+.tswatch {
+  --ring: var(--text);
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 5px 2px 4px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tswatch__n {
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.tswatch[aria-checked="true"] .tswatch__n {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tswatch__art {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  background: var(--ground);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1.5px var(--surface-1), inset 0 0 0 3px var(--line);
+}
+
+.tswatch__art i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.tswatch:hover .tswatch__art {
+  box-shadow: inset 0 0 0 1.5px var(--edge);
+}
+
+.tswatch[aria-checked="true"] .tswatch__art {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ---------- Narrower: the counts lose their words, then the bar keeps marks and counts ---------- */
+@media (max-width: 1240px) {
+  .pill__w {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .cmdk {
+    flex: none;
+    width: 34px;
+    justify-content: center;
+    padding: 0;
+    background: none;
+    color: var(--text-2);
+  }
+
+  .cmdk span,
+  .cmdk .kbd,
+  .sync__go span,
+  .sync__info .sync__commit,
+  .sync__info .sync__age {
+    display: none;
+  }
+
+  .sync__info,
+  .sync__go {
+    padding: 0 7px;
+  }
+
+  /* A failed fetch or a missing repository keeps its mark; the words are its name, and in its popover and Down now. */
+  .sync[data-state="failed"] .sync__info span,
+  .sync[data-state="none"] .st > span {
+    display: none;
+  }
+
+  .sync[data-state="running"] {
+    min-width: 0;
+  }
+
+  .sync[data-state="running"] .track {
+    display: none;
+  }
+
+  .pill {
+    padding: 0 9px 0 8px;
+  }
+
+  .pill--calm span {
+    display: none;
+  }
+
+  .pop-scrim {
+    inset: 0;
+  }
+}
+
+/* On a phone Simple or Advanced moves into the view popover, which stays in the bar. */
+@media (max-width: 720px) {
+  .viewctl__seg {
+    display: none;
+  }
+
+  .pop__view {
+    display: block;
+  }
+
+  .qrow__since {
+    display: none;
+  }
+
+  .qrow--child {
+    margin-left: 6px;
+  }
+
+  .cmd {
+    margin-top: 8px;
+  }
+}

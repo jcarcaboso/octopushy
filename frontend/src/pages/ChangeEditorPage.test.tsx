@@ -60,7 +60,7 @@ function preview(overrides: Partial<ChangePreview> = {}): ChangePreview {
   };
 }
 
-const route = { path: "/guests/:id/change", route: "/guests/guest-1/change" };
+const route = { path: "/machines/:id/change", route: "/machines/guest-1/change" };
 
 describe("ChangeEditorPage", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -106,7 +106,7 @@ describe("ChangeEditorPage", () => {
       "GET /api/changes/form/guest-1": () => form({ host: "pve01", hosts: ["pve01", "pve02"], observedHost: "pve02" }),
       "POST /api/changes/preview": () => preview({ subject: "pve01-worker: host pve01 → pve02" }),
     });
-    const first = renderAt(<ChangeEditorPage />, { ...route, route: "/guests/guest-1/change?host=pve02" });
+    const first = renderAt(<ChangeEditorPage />, { ...route, route: "/machines/guest-1/change?host=pve02" });
 
     const host = await screen.findByLabelText("Host");
     expect(host).toHaveValue("pve02");
@@ -118,7 +118,7 @@ describe("ChangeEditorPage", () => {
 
     // A host the installation does not list is not taken from a link.
     mockApi({ "GET /api/changes/form/guest-1": () => form({ host: "pve01", hosts: ["pve01", "pve02"], observedHost: null }) });
-    renderAt(<ChangeEditorPage />, { ...route, route: "/guests/guest-1/change?host=elsewhere" });
+    renderAt(<ChangeEditorPage />, { ...route, route: "/machines/guest-1/change?host=elsewhere" });
     expect(await screen.findByLabelText("Host")).toHaveValue("pve01");
   });
 
@@ -190,7 +190,7 @@ describe("ChangeEditorPage", () => {
       "POST /api/changes": () => ({ id: "change-1" }),
       "GET /api/changes/change-1": () => new Response(null, { status: 404 }),
     });
-    renderAt(<ChangeEditorPage />, { ...route, route: "/guests/guest-1/change?mode=detach" });
+    renderAt(<ChangeEditorPage />, { ...route, route: "/machines/guest-1/change?mode=detach" });
 
     expect(await screen.findByRole("heading", { name: "Detach pve01-worker" })).toBeInTheDocument();
     expect(await screen.findByText(/no retire run, nothing sent to Proxmox/)).toBeInTheDocument();

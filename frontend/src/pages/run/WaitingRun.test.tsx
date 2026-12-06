@@ -20,6 +20,7 @@ it("shows what the waiting run changes and approves it with the fingerprint show
   expect(await within(panel).findByRole("group", { name: "What changes" })).toBeInTheDocument();
   expect(panel).toHaveClass("wait--danger");
   await userEvent.click(within(panel).getByRole("button", { name: "Approve" }));
+  await userEvent.click(within(await screen.findByRole("dialog", { name: "Approve run #12?" })).getByRole("button", { name: "Approve" }));
   await waitFor(() => expect(requests.find((r) => r.method === "POST")?.body).toEqual({ planSha256: sha, note: null }));
 });
 

@@ -1,0 +1,1466 @@
+/* Runs, one run and the change pages, in Deck's language (prototypes/redesign/deck/07-runs.html and 08-run.html).
+   The inbox: Waiting for you as the yellow block, then In progress and Earlier as flat rows. The run: its verdict as a
+   solid block in the state's colour, then what changes, the steps opening in place, the details at the foot. */
+
+/* ---------- Runs ---------- */
+.runs-page .filters__end .runs-search {
+  width: 220px;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 15px;
+  background: var(--surface-1);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.runs {
+  display: grid;
+  gap: 40px;
+}
+
+.rsec__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  margin-bottom: 8px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.rsec__head::-webkit-details-marker {
+  display: none;
+}
+
+.rsec__head h2 {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.rsec__n {
+  color: var(--text-3);
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.rsec__chevron {
+  flex: none;
+  margin-left: -4px;
+  color: var(--text-3);
+  transition: transform 120ms;
+}
+
+.rsec[open] > .rsec__head .rsec__chevron {
+  transform: rotate(90deg);
+}
+
+.rsec__action {
+  margin-left: auto;
+}
+
+.rsec__more {
+  margin-top: 10px;
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+/* Waiting for you: the yellow block, with its own ink in every theme. */
+.rsec--wait {
+  --ink: var(--wait-ink);
+  --on-ink: var(--wait-on-ink);
+  padding: 14px 24px 12px;
+  border-radius: var(--r-l);
+  background: var(--wait-fill);
+  color: var(--wait-ink);
+}
+
+.rsec--wait > .rsec__head {
+  margin-bottom: 4px;
+}
+
+.rsec--wait .rsec__n,
+.rsec--wait .rsec__chevron,
+.rsec--wait .rsec__more {
+  color: var(--wait-ink);
+  opacity: 0.75;
+}
+
+/* Needs attention: blocked and uncertain runs, flat rows under a heading in the caution tone. */
+.rsec--attention .rsec__icon {
+  flex: none;
+  color: var(--caution);
+}
+
+.rlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rlist > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.rsec--wait .rlist > li + li {
+  border-top-color: var(--on-colour-line);
+}
+
+/* A click anywhere on a row opens its run; the row's text stays selectable. */
+.rrow {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) minmax(150px, 210px) 96px auto;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 64px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+
+.rrow:hover .rrow__title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rrow__main {
+  min-width: 0;
+}
+
+.rrow__title {
+  display: block;
+  overflow: hidden;
+  color: inherit;
+  font-size: 16px;
+  font-weight: 620;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rrow__num {
+  color: var(--text-3);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.rrow__sub {
+  display: flex;
+  align-items: center;
+  gap: 2px 12px;
+  min-width: 0;
+  margin-top: 3px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.rrow__sub .where {
+  flex: none;
+}
+
+.rrow__sub .tile--s {
+  width: 18px;
+  height: 18px;
+}
+
+.rrow__note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rrow__reason {
+  flex: none;
+  color: var(--text-3);
+}
+
+.rrow__state {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.rrow__state .st {
+  max-width: 100%;
+  font-size: 14px;
+}
+
+.rrow__state .st > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rrow__when {
+  color: var(--text-3);
+  font-size: 14px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rrow__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rrow__actions:empty {
+  display: none;
+}
+
+/* In the yellow block everything is in its ink. */
+.rsec--wait .rrow__num,
+.rsec--wait .rrow__sub,
+.rsec--wait .rrow__reason,
+.rsec--wait .rrow__when,
+.rsec--wait .rrow .where,
+.rsec--wait .rrow__state .st {
+  color: var(--wait-ink);
+}
+
+.rsec--wait .rrow__num,
+.rsec--wait .rrow__when,
+.rsec--wait .rrow__reason {
+  opacity: 0.78;
+}
+
+/* The stage track: a finished step solid, the one the run is at in its state's colour, one to come hollow. */
+.rtrack {
+  display: flex;
+  gap: 3px;
+}
+
+.rtrack__seg {
+  width: 28px;
+  height: 5px;
+  border-radius: 2.5px;
+  background: var(--text-3);
+}
+
+.rtrack__seg[data-tone="todo"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--text-3);
+}
+
+.rtrack__seg[data-tone="success"] { background: var(--ok); }
+.rtrack__seg[data-tone="info"] { background: var(--live); }
+.rtrack__seg[data-tone="attention"] { background: var(--wait); }
+.rtrack__seg[data-tone="warning"],
+.rtrack__seg[data-tone="uncertain"] { background: var(--caution); }
+.rtrack__seg[data-tone="danger"] { background: var(--fail); }
+.rtrack__seg[data-tone="muted"],
+.rtrack__seg[data-tone="neutral"] { background: var(--text-3); }
+
+.rsec--wait .rtrack__seg {
+  background: var(--wait-ink);
+  opacity: 0.55;
+}
+
+.rsec--wait .rtrack__seg[data-tone="attention"] {
+  opacity: 1;
+}
+
+.rsec--wait .rtrack__seg[data-tone="todo"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--wait-ink);
+}
+
+/* Force stop: red words on the quiet button, never filled, so it is not taken for the way forward. */
+.button--stop,
+.button--stop:hover:not(:disabled) {
+  color: var(--fail);
+}
+
+.approve-all {
+  display: grid;
+  gap: 4px;
+  max-height: 16rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 14px;
+}
+
+@media (max-width: 1100px) {
+  .rrow {
+    grid-template-columns: 28px minmax(0, 1fr) minmax(130px, 180px) auto;
+  }
+
+  .rrow__when {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .runs-page .filters__end {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
+  .runs-page .filters__end .runs-search {
+    flex: 1;
+    width: auto;
+  }
+
+  .rsec--wait {
+    padding: 12px 16px 10px;
+  }
+
+  .rrow {
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 8px 12px;
+    align-items: start;
+  }
+
+  .rrow__title {
+    white-space: normal;
+  }
+
+  .rrow__sub {
+    flex-wrap: wrap;
+  }
+
+  .rrow__note {
+    flex-basis: 100%;
+  }
+
+  .rrow__state {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+  }
+
+  .rrow__actions {
+    grid-column: 1 / -1;
+    justify-content: stretch;
+  }
+
+  .rrow__actions .button {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
+/* ---------- One run ---------- */
+.rpage {
+  max-width: 880px;
+}
+
+.rpage__head h1 {
+  min-width: 0;
+  font-size: 36px;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+.rpage__sub {
+  gap: 4px 16px;
+  margin: 12px 0 32px;
+}
+
+.rpage__gap {
+  height: 24px;
+}
+
+.rpage__address {
+  color: var(--text-3);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.rpage__address:hover {
+  color: var(--text);
+}
+
+/* The verdict: a solid block in the state's colour, or a quiet panel when nothing needs anyone. */
+.vblock,
+.vpanel {
+  display: grid;
+  gap: 16px;
+  padding: 28px 32px;
+  border-radius: var(--r-l);
+  overflow-wrap: anywhere;
+}
+
+.vblock {
+  --c: var(--fail);
+  background: var(--c);
+  color: var(--ink);
+}
+
+.vblock[data-tone="caution"] { --c: var(--caution); }
+
+.vblock--wait {
+  --c: var(--wait-fill);
+  --ink: var(--wait-ink);
+  --on-ink: var(--wait-on-ink);
+  color: var(--wait-ink);
+}
+
+.vblock--small {
+  gap: 12px;
+  padding: 18px 20px 20px;
+}
+
+.vpanel {
+  background: var(--surface-1);
+  color: var(--text);
+}
+
+.vpanel[data-tone="live"] {
+  box-shadow: inset 5px 0 0 var(--live);
+}
+
+.vblock__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.vblock__top .st {
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.vblock .st {
+  color: var(--ink);
+}
+
+/* The dark button on a block: its words in --on-ink, which the yellow block sets to its own (Paper's --text is dark). */
+.vblock .button--ink,
+.vblock .button--ink:hover:not(:disabled) {
+  color: var(--on-ink);
+}
+
+.verdict__step {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.vblock .verdict__step {
+  color: var(--ink);
+  opacity: 0.8;
+}
+
+.verdict__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.vblock .verdict__live {
+  color: var(--ink);
+}
+
+.vblock .live-dot {
+  background: var(--ink);
+}
+
+.rpage__sub .verdict__live {
+  margin-left: 0;
+}
+
+/* What changes, large: 1.32.7 → 1.33.2, or 32 → 64 GiB. */
+.verdict__headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.verdict__bump {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 14px;
+  min-width: 0;
+  font-family: var(--sans);
+  font-size: 44px;
+  font-weight: 650;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-kerning: normal;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.verdict__bump--long {
+  font-size: 30px;
+}
+
+.verdict__old {
+  opacity: 0.55;
+}
+
+.verdict__old--gone {
+  text-decoration: line-through;
+}
+
+.verdict__arrow {
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.verdict__new {
+  font-weight: 500;
+}
+
+.verdict__new b {
+  font-weight: 700;
+}
+
+.verdict__unit {
+  font-size: 0.5em;
+  opacity: 0.7;
+}
+
+.verdict__what {
+  font-size: 16px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.vpanel .verdict__what,
+.vpanel .verdict__old {
+  color: var(--text-2);
+  opacity: 1;
+}
+
+.vblock .badge {
+  background: var(--on-colour);
+  color: var(--ink);
+}
+
+.verdict__text {
+  max-width: 64ch;
+  font-size: 16px;
+}
+
+.verdict__meta {
+  font-size: 14px;
+  opacity: 0.8;
+}
+
+.vpanel .verdict__meta {
+  color: var(--text-2);
+  opacity: 1;
+}
+
+/* A failure: the cause in words, large; where it failed; the log's last lines under it. */
+.verdict__cause {
+  max-width: 30ch;
+  font-size: 36px;
+  font-weight: 650;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  font-kerning: normal;
+}
+
+.verdict__cause--long {
+  max-width: none;
+  font-size: 26px;
+  letter-spacing: -0.015em;
+}
+
+.verdict__notice {
+  display: grid;
+  gap: 10px;
+  max-width: 64ch;
+  font-size: 16px;
+}
+
+.verdict__notice .verdict__cause {
+  font-size: 30px;
+}
+
+.verdict__where {
+  font-size: 16px;
+}
+
+.verdict__error,
+.verdict__log {
+  max-height: 220px;
+  margin: 0;
+  padding: 12px 16px;
+  overflow: auto;
+  border-radius: var(--r-m);
+  background: var(--log-bg);
+  color: var(--log-text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.verdict__time {
+  color: var(--log-time);
+}
+
+.verdict__err {
+  color: var(--log-stderr-text);
+}
+
+.verdict__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.verdict__actions:empty {
+  display: none;
+}
+
+.verdict__actions .button,
+.approval__actions .button {
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: 16px;
+  font-weight: 620;
+}
+
+.vblock--small .approval__actions .button {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 15px;
+}
+
+.verdict__actions .error,
+.verdict__actions .callout {
+  flex-basis: 100%;
+}
+
+/* The decision on a waiting step, inside the yellow block. */
+.approval {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.approval__say {
+  max-width: 64ch;
+  font-size: 16px;
+}
+
+.vblock--small .approval__say {
+  font-size: 15px;
+}
+
+.approval__print {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 14px;
+}
+
+.approval__print > span:first-child {
+  opacity: 0.8;
+}
+
+.approval__missing {
+  font-weight: 650;
+}
+
+.approval__note {
+  display: grid;
+  gap: 6px;
+  max-width: 560px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.approval__optional {
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+.approval__note textarea {
+  min-height: 0;
+  border: 0;
+  border-radius: var(--r-m);
+  background: var(--on-colour);
+  color: var(--ink);
+  font-weight: 400;
+}
+
+.approval__note textarea:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.approval__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.vblock .plan-counts__item,
+.vblock .plan-counts__item .strong,
+.vblock .plan-counts__item--zero {
+  color: var(--ink);
+}
+
+.vblock .plan-counts__item--zero {
+  opacity: 0.65;
+}
+
+.vblock .hash,
+.vblock .icon-button {
+  color: var(--ink);
+}
+
+/* The configure run's chips, on the yellow block. */
+.vblock .approval-chips__chip {
+  background: var(--on-colour);
+  color: var(--ink);
+}
+
+.vblock .approval-chips__chip {
+  border-color: var(--on-colour-line);
+}
+
+.vblock .approval-chips__bound,
+.vblock .approval-chips__bound code {
+  color: var(--ink);
+}
+
+/* Under Reject and Approve, Cancel run stays a smaller, quieter way out. */
+.vblock--wait .verdict__actions .button {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+.vblock .approval-chips__chip--quiet {
+  opacity: 0.75;
+}
+
+.vblock .approval-chips__add,
+.vblock .approval-chips__del {
+  color: var(--ink);
+}
+
+.vblock .overview-tile {
+  border-color: var(--on-colour-line);
+  background: var(--on-colour);
+  color: var(--ink);
+}
+
+.vblock .overview-tile__label,
+.vblock .overview-tile__sub,
+.vblock .overview-tile__old,
+.vblock .overview-tile__arrow,
+.vblock .overview-tile__unit,
+.vblock .overview__honest,
+.vblock .overview__panel,
+.vblock .overview-row__old,
+.vblock .overview-row__note {
+  color: var(--ink);
+}
+
+/* Signs and words carry add and remove on the block; the hues would not read on yellow. */
+.vblock .overview-tile__value,
+.vblock .overview--add,
+.vblock .overview--remove,
+.vblock .overview-row__new,
+.vblock .overview-row__name,
+.vblock .overview__heading,
+.vblock .overview__more {
+  color: var(--ink);
+}
+
+.vblock .overview__panel {
+  border-color: var(--on-colour-line);
+  background: var(--on-colour);
+}
+
+.vblock .decision {
+  border: 0;
+  padding: 0;
+  background: none;
+}
+
+/* The waiting run on a machine's or service's page. */
+.vblock .wait__title {
+  color: inherit;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.wait__open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--wait-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.wait__open:hover {
+  color: var(--wait-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Sections under the verdict. */
+.run-section,
+.rpage > .run-foot {
+  margin-top: 48px;
+}
+
+.run-section__title {
+  margin-bottom: 14px;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.run-section__note {
+  margin-top: 10px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.run-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.run-list > li {
+  border-radius: var(--r-m);
+  background: var(--surface-1);
+}
+
+.run-card {
+  padding: 14px 18px;
+  border-radius: var(--r-m);
+  background: var(--surface-1);
+}
+
+.run-card + .run-card,
+.run-card + .run-list {
+  margin-top: 4px;
+}
+
+/* A list inside a card is ruled, not stacked in tiles. */
+.run-card .run-list {
+  gap: 0;
+}
+
+.run-card .run-list > li {
+  border-radius: 0;
+  background: none;
+}
+
+.run-card .run-list > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.run-line__head.run-role__head {
+  grid-template-columns: minmax(6rem, 12rem) minmax(0, 1fr) 16px;
+  min-height: 40px;
+  padding-inline: 4px;
+  font-size: 14px;
+}
+
+.run-line__head,
+.step-row__head {
+  display: grid;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.run-line__head:hover,
+.step-row__head:hover {
+  background: var(--hover);
+}
+
+.run-line__head:focus-visible,
+.step-row__head:focus-visible {
+  outline-offset: -2px;
+}
+
+.run-chevron {
+  color: var(--text-3);
+  transition: transform 120ms;
+}
+
+[aria-expanded="true"] > .run-chevron {
+  transform: rotate(90deg);
+}
+
+/* What changes, one line per kind of change. */
+.run-line__head {
+  grid-template-columns: 18px 9rem minmax(0, 1fr) 16px;
+}
+
+.run-line__icon {
+  color: var(--text-2);
+}
+
+.run-line__label {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.run-line__summary {
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.run-line__sub {
+  color: var(--text-2);
+}
+
+.run-line[data-tone="quiet"] .run-line__label,
+.run-line[data-tone="quiet"] .run-line__summary {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.run-line[data-tone="add"] .run-line__summary { color: var(--ok); }
+.run-line[data-tone="remove"] .run-line__summary,
+.run-line[data-tone="danger"] .run-line__summary { color: var(--fail); }
+.run-line[data-tone="warn"] .run-line__summary { color: var(--caution); }
+
+.run-line__body {
+  overflow-x: auto;
+  padding: 2px 16px 16px 48px;
+}
+
+.run-line__source {
+  margin-top: 8px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.versions {
+  font-size: 14px;
+}
+
+.versions td {
+  padding-block: 4px;
+}
+
+.versions__service {
+  padding-right: 16px;
+}
+
+.versions__service .overview-row__name {
+  display: block;
+  padding: 0;
+}
+
+.versions__repository {
+  display: block;
+  color: var(--text-2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.versions .overview-row__new b {
+  font-weight: 650;
+}
+
+.versions__level {
+  padding-left: 8px;
+  font-family: var(--sans);
+}
+
+/* The steps, each opening in place to its plan, preview and log. */
+.step-row__head {
+  grid-template-columns: 20px 5rem minmax(0, 1fr) auto 4.5rem 16px;
+}
+
+.step-list--flat .step-row__head {
+  grid-template-columns: 20px minmax(0, 1fr) auto 4.5rem 16px;
+}
+
+.step-list--flat .step-row__stage {
+  display: none;
+}
+
+.step-row__stage {
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-row__name {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.step-row__title {
+  flex: none;
+  font-weight: 600;
+}
+
+.step-row__note {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-row__note--strong {
+  color: var(--text);
+  font-weight: 550;
+}
+
+.step-row[data-status="failed"] .step-row__note--strong {
+  color: var(--fail);
+}
+
+.step-row--quiet .step-row__title,
+.step-row--quiet .step-row__note {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.step-row__chips {
+  display: flex;
+  gap: 4px;
+}
+
+.step-row__time {
+  color: var(--text-2);
+  font-size: 14px;
+  text-align: right;
+}
+
+.step-row__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 2px 16px 16px 50px;
+}
+
+.step-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.step-row__body .stack > .button {
+  align-self: flex-start;
+}
+
+.step-row__detail {
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.step-row__detail--strong {
+  color: var(--text);
+  font-weight: 550;
+}
+
+/* The foot: one quiet line, and everything else behind All details. */
+.run-foot {
+  padding-bottom: 32px;
+}
+
+.run-foot__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.run-foot__part {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.run-foot__toggle {
+  margin-left: auto;
+  font-size: 14px;
+}
+
+.run-foot__details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 24px 32px;
+  margin-top: 12px;
+  padding: 20px 24px;
+  border-radius: var(--r-l);
+  background: var(--surface-1);
+}
+
+.run-foot__details > section:first-child {
+  grid-row: span 2;
+}
+
+.run-foot__heading {
+  margin-bottom: 8px;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Attempts and their logs inside a step. */
+.attempts {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attempt {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.attempt__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.attempt__title {
+  font-weight: 600;
+}
+
+.attempt__error {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--r-m);
+  background: var(--log-bg);
+  color: var(--log-stderr-text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- The change pages ---------- */
+.change-page__body {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 32px;
+}
+
+.change-page__cols {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
+
+.change-page.rpage,
+.change-editor.rpage {
+  max-width: 1180px;
+}
+
+.change-run {
+  min-width: 0;
+}
+
+.change-run__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-bottom: 12px;
+}
+
+.change-run__head h2 {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.change-run__what {
+  color: var(--text-2);
+}
+
+.change-run__none {
+  color: var(--text-2);
+}
+
+/* The way through the normal process, as a stage track with words. */
+.change-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.change-progress__step {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 5.5rem;
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+.change-progress__dot {
+  width: 100%;
+  height: 5px;
+  border-radius: 2.5px;
+  box-shadow: inset 0 0 0 1px var(--text-3);
+}
+
+.change-progress__step--done {
+  color: var(--text-2);
+}
+
+.change-progress__step--done .change-progress__dot {
+  background: var(--text-3);
+  box-shadow: none;
+}
+
+.change-progress__step--current {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.change-progress__step--current .change-progress__dot {
+  background: var(--live);
+  box-shadow: none;
+}
+
+.change-progress__step--failed {
+  color: var(--fail);
+  font-weight: 600;
+}
+
+.change-progress__step--failed .change-progress__dot {
+  background: var(--fail);
+  box-shadow: none;
+}
+
+/* The steps of a change's run, one after another. */
+.timeline {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* On a phone a plan's resource table scrolls in its own frame rather than squeezing its columns to a letter. */
+@media (max-width: 719px) {
+  .timeline .table--changes {
+    min-width: 520px;
+  }
+}
+
+.timeline__item {
+  min-width: 0;
+  padding: 14px 18px 16px;
+  border-radius: var(--r-m);
+  background: var(--surface-1);
+}
+
+.timeline__content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+
+.timeline__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.timeline__title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.timeline__stage {
+  margin-right: 8px;
+  color: var(--text-2);
+  font-weight: 400;
+}
+
+.timeline__item--quiet .timeline__title {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.timeline__times,
+.timeline__description,
+.timeline__detail {
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.timeline__detail--strong {
+  color: var(--text);
+  font-weight: 550;
+}
+
+/* The editor's form and review, flat sections on the first surface. */
+.ccard {
+  display: grid;
+  gap: 18px;
+  padding: 24px 28px;
+  border-radius: var(--r-l);
+  background: var(--surface-1);
+}
+
+.ccard__head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.ccard__title {
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.ccard__n {
+  color: var(--text-3);
+}
+
+@media (max-width: 900px) {
+  .change-page__cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .rpage__head h1 {
+    font-size: 28px;
+  }
+
+  .vblock,
+  .vpanel {
+    gap: 14px;
+    padding: 22px 20px;
+  }
+
+  .verdict__bump {
+    font-size: 34px;
+  }
+
+  .verdict__cause {
+    font-size: 28px;
+  }
+
+  .verdict__actions .button,
+  .approval__actions .button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .run-line__head {
+    grid-template-columns: 18px minmax(0, 1fr) 16px;
+  }
+
+  .run-line__summary {
+    grid-column: 2;
+  }
+
+  .run-line__head .run-chevron {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .run-line__body,
+  .step-row__body {
+    padding-left: 16px;
+  }
+
+  .step-row__head {
+    grid-template-columns: 20px 3.75rem minmax(0, 1fr) auto 16px;
+    gap: 10px;
+  }
+
+  .step-list--flat .step-row__head {
+    grid-template-columns: 20px minmax(0, 1fr) auto 16px;
+  }
+
+  .step-row__chips {
+    display: none;
+  }
+
+  .step-row__name {
+    flex-wrap: wrap;
+  }
+
+  .step-row__note {
+    flex-basis: 100%;
+  }
+
+  .versions tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+    padding-block: 4px;
+  }
+
+  .versions td {
+    width: auto;
+    padding: 0;
+  }
+
+  .versions__service {
+    flex-basis: 100%;
+  }
+
+  .ccard {
+    padding: 18px 16px;
+  }
+}

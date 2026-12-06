@@ -112,14 +112,3 @@ export function groupLinks(nodes: NodeEntry[]): LinkGroup[] {
   return [...groups.values()].sort((a, b) =>
     a.label === b.label ? 0 : a.label === null ? 1 : b.label === null ? -1 : a.label.localeCompare(b.label));
 }
-
-/** Match the section name or individual links by service, guest or host. */
-export function filterGroups(groups: LinkGroup[], text: string): LinkGroup[] {
-  const q = text.trim().toLowerCase();
-  if (!q) return groups;
-  return groups
-    .map((g) => g.label?.toLowerCase().includes(q) ? g : ({
-      ...g, links: g.links.filter((l) => [l.service.name, l.guest.name, l.host].some((v) => v.toLowerCase().includes(q))),
-    }))
-    .filter((g) => g.links.length > 0);
-}

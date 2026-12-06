@@ -41,10 +41,10 @@ function show(handlers: Parameters<typeof mockApi>[0]) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/notifications"]}>
+      <MemoryRouter initialEntries={["/system/events"]}>
         <Routes>
           <Route
-            path="/notifications"
+            path="/system/events"
             element={
               <>
                 <Notifications />
@@ -84,9 +84,9 @@ it("lists the month under a heading per day, one line per notification in fixed 
 
   const approval = today.getByRole("link", { name: /Provision run awaits approval/ });
   expect(approval).toHaveAttribute("href", "/runs/r49");
-  expect(approval).toHaveTextContent(/^14:48Provision run awaits approval\(unread\)home\/pve01\/bbRun #49$/);
+  expect(approval).toHaveTextContent(/^14:48Waiting for youProvision run awaits approval\(unread\)home\/pve01\/bbRun #49$/);
   const down = today.getByRole("link", { name: /jellyfin is down/ });
-  expect(down).toHaveAttribute("href", "/services/svc-jellyfin");
+  expect(down).toHaveAttribute("href", "/services?peek=svc-jellyfin");
   // Only the detail of a check that went down, not its URL; read, so no dot.
   expect(within(down).getByText("HTTP 502")).toBeVisible();
   expect(down).not.toHaveTextContent("https://");
@@ -94,7 +94,7 @@ it("lists the month under a heading per day, one line per notification in fixed 
   expect(within(down).getByText("Service")).toBeVisible();
 
   const agent = within(screen.getByRole("region", { name: "Yesterday" })).getByRole("link", { name: /Agent laptop is offline/ });
-  expect(agent).toHaveAttribute("href", "/agents");
+  expect(agent).toHaveAttribute("href", "/system/agents");
   expect(within(agent).getByText("laptop")).toHaveClass("chip");
 
   // A resource since removed leads nowhere.
@@ -179,15 +179,13 @@ it("loads older notifications a page at a time with before", async () => {
   expect(screen.getByText("Notifications are kept for 31 days.")).toBeVisible();
 });
 
-it("marks all read, and the bell's count goes at once", async () => {
+it("marks all read", async () => {
   const user = userEvent.setup();
   localStorage.setItem("octopushy.notifications.seen", "18");
   show({ "GET /api/notifications": () => page(month) });
 
-  expect(await screen.findByRole("button", { name: "Notifications, 2 unread" })).toBeVisible();
   expect(await screen.findByText("2 unread")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Mark all read" }));
-  expect(screen.getByRole("button", { name: "Notifications" })).toBeVisible();
   expect(screen.queryByText("2 unread")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Mark all read" })).toBeDisabled();
   expect(localStorage.getItem("octopushy.notifications.seen")).toBe("20");

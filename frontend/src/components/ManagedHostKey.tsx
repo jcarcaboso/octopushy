@@ -1,5 +1,4 @@
 import type { ManagedHostKey, ManagedHostKeyVersion } from "../api/types";
-import { Card } from "./Card";
 import { KeyValue } from "./KeyValue";
 import { RelativeTime } from "./RelativeTime";
 
@@ -13,10 +12,10 @@ function Fingerprint({ version }: { version: ManagedHostKeyVersion }) {
 }
 
 /**
- * The guest's SSH host key, when it is Octopushy's. Configure runs pin the version an apply delivered last; a plan
- * that makes a new machine carries a new one, which becomes the pin when that apply finishes.
+ * The guest's SSH host key, when it is Octopushy's: the pinned and the next version. Configure runs pin the version an
+ * apply delivered last; a plan that makes a new machine carries a new one, which becomes the pin when that apply finishes.
  */
-export function ManagedHostKeyCard({ hostKey }: { hostKey: ManagedHostKey }) {
+export function ManagedHostKeyDetails({ hostKey }: { hostKey: ManagedHostKey }) {
   const items = [
     {
       term: "Pinned",
@@ -34,9 +33,5 @@ export function ManagedHostKeyCard({ hostKey }: { hostKey: ManagedHostKey }) {
         </span>
       ),
     });
-  return (
-    <Card title="Host key" id="host-key">
-      <KeyValue items={items} />
-    </Card>
-  );
+  return <KeyValue items={items} />;
 }

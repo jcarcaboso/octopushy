@@ -145,6 +145,9 @@ it("shows what a configure run will do, and approves that preview", async () => 
   expect(screen.getByText(/Octopushy cannot show what it will change/)).toBeTruthy();
   expect(screen.getByText("Preview SHA-256")).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Approve" }));
+  // Nothing is sent before the confirmation.
+  expect(requests.some((r) => r.method === "POST")).toBe(false);
+  await userEvent.click(within(await screen.findByRole("dialog", { name: "Approve run #12?" })).getByRole("button", { name: "Approve" }));
   await waitFor(() => expect(requests.some((r) => r.method === "POST")).toBe(true));
   expect(requests.find((r) => r.method === "POST")?.path).toBe("/api/runs/run-1/steps/step-approval/approve");
 });
@@ -299,6 +302,7 @@ describe("the files a configure run's approval moves", () => {
     expect(ran.getByRole("list", { name: "Tasks of node" }).textContent).toBe("Install the packagesStart the service");
 
     await userEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Approve run #12?" })).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(requests.some((r) => r.method === "POST")).toBe(true));
     expect(requests.find((r) => r.method === "POST")?.body).toMatchObject({ planSha256: sha });
   });
@@ -367,7 +371,7 @@ describe("RunPage", () => {
     renderAt(<RunPage />, { path: "/runs/:id", route: "/runs/run-1" });
 
     expect(await screen.findByRole("heading", { level: 1, name: /krb-app-01/ })).toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Runs / Run #12");
+    expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(/Runs\s*Run #12/);
     await waitFor(() => expect(document.title).toBe("Run #12 · Octopushy"));
     expect(within(screen.getByRole("region", { name: "Resources" })).getByText("proxmox_virtual_environment_vm.this")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Plan/ }));
@@ -376,13 +380,16 @@ describe("RunPage", () => {
     expect(plan.getAllByText("Replace").length).toBeGreaterThan(0);
     expect(plan.getByText("OpenTofu 1.10.6")).toBeInTheDocument();
     for (const link of screen.getAllByRole("link", { name: "home/proxmox/korriban/guests/krb-app-01" })) {
-      expect(link).toHaveAttribute("href", "/guests/guest-1");
+      expect(link).toHaveAttribute("href", "/machines/guest-1");
     }
-    expect(screen.getByText("Your approval is needed")).toBeInTheDocument();
+    expect(screen.getByText(/Approving applies exactly this saved plan/)).toBeInTheDocument();
     expect(screen.getAllByTitle(sha).length).toBeGreaterThan(0);
 
     await user.type(screen.getByLabelText(/Note/), "Looks right");
     await user.click(screen.getByRole("button", { name: "Approve" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Approve run #12?" }));
+    expect(dialog.getByText("With your note: Looks right")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Approve" }));
 
     await waitFor(() => expect(requests.some((r) => r.method === "POST")).toBe(true));
     const approve = requests.find((r) => r.method === "POST")!;
@@ -400,6 +407,7 @@ describe("RunPage", () => {
 
     renderAt(<RunPage />, { path: "/runs/:id", route: "/runs/run-1" });
     await user.click(await screen.findByRole("button", { name: "Approve" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Approve" }));
     expect(await screen.findByText("The plan changed since it was shown; review the current plan.")).toBeInTheDocument();
   });
 
@@ -412,6 +420,10 @@ describe("RunPage", () => {
 
     renderAt(<RunPage />, { path: "/runs/:id", route: "/runs/run-1" });
     await user.click(await screen.findByRole("button", { name: "Reject" }));
+    const dialog = await screen.findByRole("dialog", { name: "Reject run #12?" });
+    // Keep as is has the focus, so Enter does not reject by accident.
+    expect(within(dialog).getByRole("button", { name: "Keep as is" })).toHaveFocus();
+    await user.click(within(dialog).getByRole("button", { name: "Reject the run" }));
     await waitFor(() => expect(requests.some((r) => r.method === "POST")).toBe(true));
     expect(requests.find((r) => r.method === "POST")!.body).toEqual({ planSha256: null, note: null });
   });
@@ -547,6 +559,38 @@ describe("RunPage for a service", () => {
     expect(step.getByRole("log", { name: "Attempt log" })).toBeInTheDocument();
     // A step that succeeded stays closed.
     expect(screen.getByRole("button", { name: /Preview/ })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("leads a failed service run with Run again, never Deploy again, and opens the service's panel", async () => {
+    const detail = serviceRun("failed", fleetImages);
+    detail.canRunAgain = true;
+    const { requests } = mockApi({
+      "GET /api/runs/run-1": () => detail,
+      "POST /api/runs/run-1/run-again": () => ({ runId: "run-2" }),
+      "GET /api/runs/run-2": () => runDetail({ id: "run-2", number: 13, status: "queued" }),
+    });
+    renderAt(<RunPage />, { path: "/runs/:id", route: "/runs/run-1" });
+    const summary = within(await screen.findByRole("region", { name: "Summary" }));
+    expect(summary.getByRole("link", { name: "Open fleet" })).toHaveAttribute("href", "/services?peek=svc-fleet");
+    expect(summary.queryByRole("button", { name: "Deploy again" })).toBeNull();
+    const again = summary.getByRole("button", { name: "Run again" });
+    // The first way forward on the red block is the dark one.
+    expect(again).toHaveClass("button--ink");
+    await userEvent.click(again);
+    await userEvent.click(screen.getByRole("button", { name: "Start a new run" }));
+    await waitFor(() => expect(requests.filter((r) => r.method === "POST").map((r) => r.path)).toEqual(["/api/runs/run-1/run-again"]));
+    expect(await screen.findByText(/Run #13/)).toBeInTheDocument();
+  });
+
+  it("offers no deploy for a failed removal of a service, and nothing the server does not allow", async () => {
+    const detail = serviceRun("failed", null);
+    detail.run.operation = "retire";
+    detail.canRunAgain = false;
+    mockApi({ "GET /api/runs/run-1": () => detail });
+    renderAt(<RunPage />, { path: "/runs/:id", route: "/runs/run-1" });
+    const summary = within(await screen.findByRole("region", { name: "Summary" }));
+    expect(summary.queryByRole("button", { name: "Deploy again" })).toBeNull();
+    expect(summary.queryByRole("button", { name: "Run again" })).toBeNull();
   });
 
   it("opens a step that succeeded on click, and keeps a closed step closed when the run refreshes", async () => {

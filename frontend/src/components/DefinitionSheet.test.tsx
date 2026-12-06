@@ -33,7 +33,7 @@ describe("DefinitionSheet", () => {
     expect(screen.getByText("Sized for builds.")).toBeInTheDocument();
     expect(screen.getByText("Cores").nextElementSibling).toHaveTextContent("4");
     expect(screen.getByText("8192 MiB")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "proxmox/pve01/bb/ssh-key" })).toHaveAttribute("href", "/variables?folder=proxmox/pve01/bb");
+    expect(screen.getByRole("link", { name: "proxmox/pve01/bb/ssh-key" })).toHaveAttribute("href", "/vault?folder=proxmox/pve01/bb");
     expect(screen.getByText("v2")).toBeInTheDocument();
     // Read, not shown: no line of YAML on the page.
     expect(screen.queryByText("memory")).toBeNull();

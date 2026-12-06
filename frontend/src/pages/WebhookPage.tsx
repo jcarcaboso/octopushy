@@ -1,17 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Save, Send, Trash2 } from "lucide-react";
+import { ChevronLeft, Pencil, Plus, Save, Send, Trash2, Webhook } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { api, unwrap } from "../api/client";
 import { keys, useDeleteWebhook, useTestWebhook, useWebhook } from "../api/queries";
-import type { Webhook } from "../api/types";
-import { Badge } from "../components/Badge";
+import type { Webhook as WebhookSettingsDto } from "../api/types";
 import { Callout } from "../components/Callout";
-import { Card } from "../components/Card";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { PageHeader } from "../components/PageHeader";
 import { RelativeTime } from "../components/RelativeTime";
+import { StateMark } from "../components/StateMark";
 import { ErrorMessage, PageSkeleton } from "../components/States";
+import { paths } from "../lib/paths";
+import { SysSection, TabHead } from "./system/TabHead";
 
 /** What each kind of notification is, as the operator chooses what the webhook sends. */
 const kindLabels: Record<string, string> = {
@@ -29,14 +29,34 @@ const kindLabels: Record<string, string> = {
   "backup-schedule-changed": "Someone changed the backup schedule",
 };
 
-function Status({ webhook }: { webhook: Webhook }) {
-  if (!webhook.configured) return <Badge tone="neutral">Not set</Badge>;
-  if (!webhook.enabled) return <Badge tone="danger">Stopped</Badge>;
-  return <Badge tone="success">Sending</Badge>;
+function Status({ webhook }: { webhook: WebhookSettingsDto }) {
+  if (!webhook.configured) return <StateMark status="unchecked" label="Not set" />;
+  if (!webhook.enabled) return <StateMark status="failed" label="Stopped" />;
+  return <StateMark status="active" label="Sending" />;
+}
+
+/** The webhook as one line at the top of History: where events go, whether they do, and the way to its settings. */
+export function WebhookLine() {
+  const { data } = useWebhook();
+  if (!data) return null;
+  return (
+    <div className="sys-line">
+      <Webhook className="sys-line__icon" size={18} aria-hidden="true" />
+      <span className="sys-line__main">
+        <span className="sys-line__title">Webhook</span>
+        <span className="sys-line__sub mono">{data.configured ? data.host : "Events are not posted anywhere"}</span>
+      </span>
+      <Status webhook={data} />
+      <Link to={paths.webhook} className="button button--small">
+        {data.configured ? <Pencil size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
+        {data.configured ? "Change" : "Set up"}
+      </Link>
+    </div>
+  );
 }
 
 /** How the last attempt went, the time of the last delivery and what was given up. */
-function LastDelivery({ webhook }: { webhook: Webhook }) {
+function LastDelivery({ webhook }: { webhook: WebhookSettingsDto }) {
   if (!webhook.lastAttemptAt) return <p className="muted">Nothing has been sent yet.</p>;
   return (
     <dl className="kv">
@@ -44,7 +64,7 @@ function LastDelivery({ webhook }: { webhook: Webhook }) {
       <dd>
         <RelativeTime value={webhook.lastAttemptAt} />
         {" · "}
-        {webhook.lastDelivered ? <Badge tone="success">Delivered</Badge> : <Badge tone="danger">Failed</Badge>}{" "}
+        {webhook.lastDelivered ? <StateMark status="succeeded" label="Delivered" /> : <StateMark status="failed" />}{" "}
         <span className="mono">{webhook.lastResult}</span>
       </dd>
       {webhook.lastDeliveredAt && !webhook.lastDelivered ? (
@@ -73,7 +93,7 @@ function LastDelivery({ webhook }: { webhook: Webhook }) {
   );
 }
 
-function WebhookCard({ webhook }: { webhook: Webhook }) {
+function WebhookSettings({ webhook }: { webhook: WebhookSettingsDto }) {
   const client = useQueryClient();
   const [url, setUrl] = useState("");
   // The kinds ticked here, until saved; the saved ones otherwise.
@@ -107,8 +127,8 @@ function WebhookCard({ webhook }: { webhook: Webhook }) {
   const toggle = (kind: string) => setDraft(kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind]);
 
   return (
-    <Card title="Endpoint" meta={<Status webhook={webhook} />}>
-      <div className="stack">
+    <SysSection title="Endpoint" end={<Status webhook={webhook} />}>
+      <div className="stack sys-measure">
         <p>
           Octopushy posts a small signed JSON event to one URL for each notification of the kinds chosen below. An event names what
           happened and links to its page. It never carries what a tool printed or a stored value.
@@ -159,7 +179,7 @@ function WebhookCard({ webhook }: { webhook: Webhook }) {
                 <label key={kind} className="checkbox">
                   <input type="checkbox" checked={kinds.includes(kind)} onChange={() => toggle(kind)} />
                   <span>
-                    {kindLabels[kind] ?? kind} <span className="muted mono small">{kind}</span>
+                    {kindLabels[kind] ?? kind} <span className="muted mono small adv">{kind}</span>
                   </span>
                 </label>
               ))}
@@ -180,7 +200,7 @@ function WebhookCard({ webhook }: { webhook: Webhook }) {
               {test.isPending ? "Sending…" : "Send a test event"}
             </button>
             {webhook.configured ? (
-              <button type="button" className="button button--danger" onClick={() => setRemoving(true)}>
+              <button type="button" className="button sys-danger-text" onClick={() => setRemoving(true)}>
                 <Trash2 size={15} aria-hidden="true" />
                 Remove
               </button>
@@ -221,16 +241,24 @@ function WebhookCard({ webhook }: { webhook: Webhook }) {
       >
         <p>Its URL and signing secret are deleted, and nothing more is sent. The notifications in the app are not affected.</p>
       </ConfirmDialog>
-    </Card>
+    </SysSection>
   );
 }
 
 export function WebhookPage() {
   const webhook = useWebhook();
   return (
-    <div className="stack">
-      <PageHeader eyebrow={<Link to="/notifications">Notifications</Link>} title="Webhook" />
-      {webhook.data ? <WebhookCard webhook={webhook.data} /> : webhook.error ? <ErrorMessage error={webhook.error} /> : <PageSkeleton />}
+    <div className="sys-webhook">
+      <TabHead
+        title="Webhook"
+        lead={
+          <Link to={paths.events} className="sys-back">
+            <ChevronLeft size={15} aria-hidden="true" />
+            History
+          </Link>
+        }
+      />
+      {webhook.data ? <WebhookSettings webhook={webhook.data} /> : webhook.error ? <ErrorMessage error={webhook.error} /> : <PageSkeleton />}
     </div>
   );
 }

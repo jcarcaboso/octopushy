@@ -1,19 +1,20 @@
-import { ArrowLeft, GitCommitHorizontal, RotateCcw, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronRight, GitCommitHorizontal, RotateCcw, Search, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { changeRefusal, errorMessage, isNotFound } from "../api/client";
 import { useChangeForm, useCommitChange, usePreviewChange } from "../api/queries";
 import type { ChangeForm, ChangePreview, ChangeRequest } from "../api/types";
 import { Callout } from "../components/Callout";
-import { Card } from "../components/Card";
 import { CodeBlock } from "../components/CodeBlock";
 import { DiffView } from "../components/DiffView";
 import { IssueList } from "../components/IssueList";
 import { Commit } from "../components/Mono";
-import { PageHeader } from "../components/PageHeader";
+import { KindTile } from "../components/KindTile";
+import { useDocumentTitle } from "../components/useDocumentTitle";
 import { SchemaForm, type FieldIssue } from "../components/SchemaForm";
 import { ErrorMessage, NotFound, PageSkeleton } from "../components/States";
 import { isObject, readUi, type JsonObject, type Schema } from "../lib/jsonSchema";
+import { paths } from "../lib/paths";
 
 type Mode = "edit" | "upgrade" | "remove" | "detach";
 
@@ -84,8 +85,9 @@ function Editor({ form, mode, host: wantedHost, reload, reloading }: {
   const [notice, setNotice] = useState<{ kind: "warning" | "danger" | "info"; title: string; text: string; stale?: boolean } | null>(null);
   const blocked = form.blockedReason;
   const disabled = Boolean(blocked) || preview.isPending || commit.isPending;
-  const kindLabel = form.resourceKind === "service" ? "service" : "guest";
-  const back = `/${form.resourceKind === "service" ? "services" : "guests"}/${form.resourceId}`;
+  const service = form.resourceKind === "service";
+  const kindLabel = service ? "service" : "machine";
+  const back = service ? paths.service(form.resourceId) : paths.machine(form.resourceId);
 
   const request = useCallback((): ChangeRequest => {
     if (mode === "remove" || mode === "detach") return { resourceId: form.resourceId, baseCommit: form.baseCommit!, kind: mode };
@@ -174,32 +176,36 @@ function Editor({ form, mode, host: wantedHost, reload, reloading }: {
   const title =
     mode === "remove" ? `Remove ${form.name}` : mode === "detach" ? `Detach ${form.name}`
       : mode === "upgrade" && target ? `Upgrade ${form.name} to ${target}` : `Edit ${form.name}`;
+  useDocumentTitle(title);
   return (
-    <>
-      <PageHeader
-        eyebrow={
-          <>
-            <Link to="/inventory">Inventory</Link> / <Link to={back}>{form.address}</Link> / {mode === "remove" ? "Remove" : mode === "detach" ? "Detach" : mode === "upgrade" ? "Upgrade" : "Edit"}
-          </>
-        }
-        title={title}
-        meta={
-          form.file ? (
-            <span className="inline-group">
-              <span className="mono small">{form.file}</span>
-              <span className="muted small">
-                loaded at <Commit commit={form.baseCommit} />
-              </span>
-            </span>
-          ) : undefined
-        }
-        actions={
+    <div className="rpage change-editor">
+      <nav className="crumbs" aria-label="Breadcrumb">
+        <Link to={service ? paths.services : paths.machines}>{service ? "Services" : "Machines"}</Link>
+        <ChevronRight size={14} aria-hidden="true" />
+        <Link to={back} className="mono">{form.address}</Link>
+        <ChevronRight size={14} aria-hidden="true" />
+        <span aria-current="page">{mode === "remove" ? "Remove" : mode === "detach" ? "Detach" : mode === "upgrade" ? "Upgrade" : "Edit"}</span>
+      </nav>
+      <header className="detail-head rpage__head">
+        <KindTile kind={service ? "service" : "machine"} size="xl" />
+        <h1>{title}</h1>
+        <div className="detail-head__actions">
           <Link to={back} className="button">
-            <ArrowLeft size={15} aria-hidden="true" />
+            <ArrowLeft size={16} aria-hidden="true" />
             Back to the {kindLabel}
           </Link>
-        }
-      />
+        </div>
+      </header>
+      {form.file ? (
+        <div className="detail-sub rpage__sub">
+          <span className="mono">{form.file}</span>
+          <span>
+            loaded at <Commit commit={form.baseCommit} />
+          </span>
+        </div>
+      ) : (
+        <div className="rpage__gap" />
+      )}
       <div className="stack stack--large">
         {blocked ? (
           <Callout kind="warning" title="This form is read-only">
@@ -226,7 +232,8 @@ function Editor({ form, mode, host: wantedHost, reload, reloading }: {
         ) : mode === "remove" || mode === "detach" ? (
           preview.isPending ? <PageSkeleton rows={2} /> : <ErrorMessage error={preview.error} />
         ) : (
-          <Card title="Definition">
+          <section className="ccard" aria-labelledby="change-definition">
+            <h2 id="change-definition" className="ccard__title">Definition</h2>
             <div className="stack stack--large">
               <div className="field">
                 <label htmlFor="change-workflow">Workflow</label>
@@ -276,10 +283,10 @@ function Editor({ form, mode, host: wantedHost, reload, reloading }: {
                 {yamlErrors.length > 0 ? <span className="field__error">Fix the YAML first.</span> : null}
               </div>
             </div>
-          </Card>
+          </section>
         )}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -288,7 +295,11 @@ function Review({ preview, mode, resourceKind, pending, onBack, onCommit }: { pr
   const remove = mode === "remove";
   const isService = resourceKind === "service";
   return (
-    <Card title="Review" meta={`${preview.files.length} file${preview.files.length === 1 ? "" : "s"}`}>
+    <section className="ccard" aria-labelledby="change-review">
+      <div className="ccard__head">
+        <h2 id="change-review" className="ccard__title">Review</h2>
+        <span className="ccard__n">{`${preview.files.length} file${preview.files.length === 1 ? "" : "s"}`}</span>
+      </div>
       <div className="stack stack--large">
         <p>
           {remove
@@ -323,6 +334,6 @@ function Review({ preview, mode, resourceKind, pending, onBack, onCommit }: { pr
           </button>
         </div>
       </div>
-    </Card>
+    </section>
   );
 }

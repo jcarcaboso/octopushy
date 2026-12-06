@@ -41,6 +41,22 @@ export function runTitle(run: Pick<RunSummary, "action" | "operation">): string 
 /** A finished run that compared what it would change with the last run and found the same. */
 export const foundNothingNew = (run: RunSummary) => run.status === "succeeded" && run.changes?.length === 0;
 
+/**
+ * Neighbouring runs of the same title and reason that found nothing new become one group, as scheduled plans make many;
+ * any other run is alone.
+ */
+export function foldNothingNew(runs: readonly RunSummary[]): RunSummary[][] {
+  const groups: RunSummary[][] = [];
+  for (const run of runs) {
+    const last = groups.at(-1);
+    const joins =
+      last !== undefined && foundNothingNew(run) && foundNothingNew(last[0]) && runTitle(last[0]) === runTitle(run) && last[0].reason === run.reason;
+    if (joins) last.push(run);
+    else groups.push([run]);
+  }
+  return groups;
+}
+
 /** How many changes a list names before it counts the rest. */
 export const namedChanges = 2;
 
@@ -53,11 +69,15 @@ export function changesText(changes: RunSummary["changes"]): string | null {
   return named.join(", ") + (rest > 0 ? ` +${rest}` : "");
 }
 
-export type RunSection = "waiting" | "progress" | "earlier";
+export type RunSection = "waiting" | "attention" | "progress" | "earlier";
 
-/** Where a run sits in the inbox: it needs the operator, it is moving on its own, or it has ended. */
+/**
+ * Where a run sits in the inbox: it waits for the operator's approval (what the top bar and Home count as waiting), it
+ * is stuck and needs a look, it is moving on its own, or it has ended.
+ */
 export function runSection(status: string): RunSection {
-  if (status === "awaiting-approval" || status === "blocked" || status === "uncertain") return "waiting";
+  if (status === "awaiting-approval") return "waiting";
+  if (status === "blocked" || status === "uncertain") return "attention";
   if (status === "queued" || status === "running") return "progress";
   return "earlier";
 }

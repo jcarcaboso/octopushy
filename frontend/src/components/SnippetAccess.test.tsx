@@ -30,7 +30,7 @@ const ready: SnippetAccess = {
 
 it("offers to make the upload key, and shows no command before there is one", async () => {
   const { requests } = mockApi({ "POST /api/installations/inst-1/snippets-key": () => ready });
-  renderAt(<SnippetAccessCard id="inst-1" snippets={none} />, { path: "/installations/:id", route: "/installations/inst-1" });
+  renderAt(<SnippetAccessCard id="inst-1" snippets={none} />, { path: "/nodes/:id", route: "/nodes/inst-1" });
   expect(screen.getByText("None yet")).toBeInTheDocument();
   expect(screen.queryByLabelText("Setup command")).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Create upload key" }));
@@ -39,7 +39,7 @@ it("offers to make the upload key, and shows no command before there is one", as
 });
 
 it("shows the command for a host and which pins are still missing", () => {
-  renderAt(<SnippetAccessCard id="inst-1" snippets={ready} />, { path: "/installations/:id", route: "/installations/inst-1" });
+  renderAt(<SnippetAccessCard id="inst-1" snippets={ready} />, { path: "/nodes/:id", route: "/nodes/inst-1" });
   expect(screen.getByLabelText("Setup command")).toHaveTextContent("OCTOPUSHY_SNIPPETS_KEY='ssh-ed25519 AAAAC3Nza");
   expect(screen.getByLabelText("Setup command")).toHaveTextContent("/deploy/proxmox/snippets.sh");
   expect(screen.getByRole("list", { name: "Hosts set up for uploads" })).toHaveTextContent("pve01 10.15.5.100:22, pinned to proxmox/pve01/ssh-host-key Key not set");

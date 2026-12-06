@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { GuestSummary, Inventory, RunSummary, ServiceSummary, UptimeCheck } from "../api/types";
 import {
-  attentionOf, buildTree, byHealth, counts, filterTree, formatPercent, healthOf, livenessOf, percentOf, proxmoxGuestUrl, rollUp, sortTree,
+  buildTree, byHealth, formatPercent, healthOf, livenessOf, percentOf, proxmoxGuestUrl, rollUp,
   type Deployed, type Health,
 } from "./inventory";
 
@@ -79,7 +79,7 @@ function tree(guests: GuestSummary[]) {
   return buildTree(inventory, undefined);
 }
 
-it("rolls a service's problem up to its machine and node, sorts, filters and counts by the combined state", () => {
+it("rolls a service's problem up to its machine and node", () => {
   const nodes = tree([
     guest("web", "in-sync"),
     guest("ai", "awaiting-approval"),
@@ -92,20 +92,6 @@ it("rolls a service's problem up to its machine and node, sorts, filters and cou
   expect(dns.state.health).toBe("fine");
   expect(dns.rolled).toEqual({ health: "problem", problem: 1, degraded: 0, waiting: 0 });
 
-  const [sorted] = sortTree(nodes);
-  expect(sorted.machines.map((m) => m.guest.name)).toEqual(["dns", "ai", "web"]);
-  expect(sorted.machines[0].services.map((s) => s.service.name)).toEqual(["technitium", "exporter"]);
-
-  // Problems keeps the failed service and the machine above it; waiting is not a problem.
-  const [problems] = filterTree(nodes, { text: "", problems: true });
-  expect(problems.machines.map((m) => m.guest.name)).toEqual(["dns"]);
-  expect(problems.machines[0].services.map((s) => s.service.name)).toEqual(["technitium"]);
-  expect(counts(nodes)).toMatchObject({ problems: 1, waiting: 1 });
-
-  expect(attentionOf(sortTree(nodes)).map((i) => [i.machine?.guest.name, i.service?.service.name ?? null, i.state.health])).toEqual([
-    ["dns", "technitium", "problem"],
-    ["ai", null, "waiting"],
-  ]);
 });
 
 it("rolls checks up: all up, all down, some of each, waiting, or nothing to check", () => {

@@ -1,7 +1,7 @@
 import { Cloud, Pencil, Save } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { api, unwrap } from "../../../api/client";
-import { Badge } from "../../../components/Badge";
+import { StateMark } from "../../../components/StateMark";
 import { Callout } from "../../../components/Callout";
 import {
   bucketSaved,
@@ -39,7 +39,7 @@ export function S3Pane({ schedule, inUse, ask, onSaved, sendHere, notes }: {
       <div className="backup-pane__head">
         <Cloud size={20} aria-hidden="true" />
         <h2>S3 bucket</h2>
-        {reporting ? <StateBadge schedule={schedule} /> : saved ? null : <Badge tone="muted">Not set up</Badge>}
+        {reporting ? <StateBadge schedule={schedule} /> : saved ? null : <StateMark status="unchecked" label="Not set up" />}
         <div className="button-row">
           {saved && !open ? (
             <button type="button" className="button button--small" onClick={() => setEditing(true)}>
@@ -80,7 +80,7 @@ function Connection({ s3 }: { s3: BackupSchedule["s3"] }) {
     ["Bucket and prefix", `${s3.bucket ?? ""}/${s3.prefix}`],
     ["Region", s3.region],
     ["Access key ID", s3.accessKeyId],
-    ["Secret key", s3.secretKeySet ? "stored" : <Badge tone="warning">Not set</Badge>],
+    ["Secret key", s3.secretKeySet ? "stored" : <StateMark status="not-set" />],
     ["Certificate", s3.certificateSha256 ? <span title={s3.certificateSha256}>pinned {s3.certificateSha256.slice(0, 11)}…</span> : "checked by its chain"],
     ["Old backups", s3.deleteOld ? "deleted beyond the number kept" : "left to lifecycle rules"],
   ];

@@ -10,6 +10,7 @@ export function approvalProps(detail: RunDetail, step: Step): ApprovalPanelProps
   const pipeline = operation === "pipeline" || detail.steps.some((s) => Boolean(s.stage));
   return {
     runId: detail.run.id,
+    runNumber: detail.run.number,
     step,
     plan: planStep?.plan && !pipeline ? summarizePlan(planStep.plan) : null,
     overview: step.status === "awaiting-approval" ? buildRunOverview(detail.steps) : [],

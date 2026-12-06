@@ -104,7 +104,7 @@ afterEach(() => {
 });
 
 function render() {
-  return renderAt(<BackupTab />, { path: "/settings", route: "/settings?tab=backup" });
+  return renderAt(<BackupTab />, { path: "/system/tokens", route: "/system/tokens?tab=backup" });
 }
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -181,7 +181,7 @@ describe("the plan", () => {
         fixture({ lastRun: { ...fixture().lastRun, successAt: hoursAgo(24 * 4), failureAt: null, failureCode: null, failureDetail: null } }),
     });
     render();
-    expect(await screen.findByText("No recent backup.")).toBeVisible();
+    expect(await screen.findByText("No recent backup")).toBeVisible();
   });
 
   it("keeps the stored passphrase by leaving it out, and sends a weekly preset as cron", async () => {

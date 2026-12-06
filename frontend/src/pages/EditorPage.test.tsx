@@ -88,9 +88,9 @@ describe("EditorPage", () => {
       "POST /api/repository/drafts": () => detail({}, { id: "d3", title: "New work" }),
       "GET /api/repository/drafts/d3": () => detail({}, { id: "d3", title: "New work" }),
     });
-    renderAt(<EditorPage />, { path: "/editor", route: "/editor" });
+    renderAt(<EditorPage />, { path: "/system/editor", route: "/system/editor" });
 
-    expect(await screen.findByRole("link", { name: "Tidy the lab" })).toHaveAttribute("href", "/editor/d1");
+    expect(await screen.findByRole("link", { name: "Tidy the lab" })).toHaveAttribute("href", "/system/editor/d1");
     expect(screen.getByText("Behind")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Published drafts" })).toHaveTextContent("Old");
 
@@ -125,7 +125,7 @@ describe("DraftPage", () => {
         return current;
       },
     });
-    renderAt(<DraftPage />, { path: "/editor/:id", route: "/editor/d1?file=labs/home/lab.yaml" });
+    renderAt(<DraftPage />, { path: "/system/editor/:id", route: "/system/editor/d1?file=labs/home/lab.yaml" });
 
     const content = await screen.findByLabelText("File content");
     expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
@@ -156,7 +156,7 @@ describe("DraftPage", () => {
       }),
       "POST /api/repository/drafts/d1/changes": () => problem(409, "The draft changed since it was loaded. Reload it and make the edit again."),
     });
-    renderAt(<DraftPage />, { path: "/editor/:id", route: "/editor/d1?file=octopushy.yaml" });
+    renderAt(<DraftPage />, { path: "/system/editor/:id", route: "/system/editor/d1?file=octopushy.yaml" });
     await userEvent.type(await screen.findByLabelText("File content"), "b");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The draft changed since it was loaded");

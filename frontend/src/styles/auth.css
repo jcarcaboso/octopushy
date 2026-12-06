@@ -1,0 +1,228 @@
+/* Sign-in and setup (pages/AuthFrame.tsx), as Deck's 11-sign-in.html: the logo large on a surface on the left, the name
+   and the form on the ground on the right; stacked under 900px. Replaces .center-screen > .auth-card and the old
+   form, input and callout looks on these two pages. */
+
+.signin {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+}
+
+/* The art stays in view while a long setup form scrolls. */
+.signin__art {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--surface-1);
+}
+
+.signin__art .logo {
+  width: 340px;
+  height: 340px;
+}
+
+.signin__form {
+  display: grid;
+  place-items: center;
+  padding: 32px 24px;
+}
+
+.signin__body {
+  width: 100%;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Setup says more and restores show a summary: a little more room. */
+.signin__body--wide {
+  max-width: 400px;
+}
+
+.signin__word {
+  margin: 0 0 14px;
+  color: var(--text);
+  font-size: 40px;
+  line-height: 1.05;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  font-kerning: normal;
+}
+
+.signin__word:has(+ .signin__title) {
+  margin-bottom: 0;
+}
+
+.signin__title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 650;
+}
+
+.signin__intro {
+  color: var(--text-2);
+  font-size: 14.5px;
+}
+
+.signin__intro p {
+  margin: 0;
+}
+
+.signin__choice {
+  display: flex;
+}
+
+.signin__choice button {
+  flex: 1;
+  justify-content: center;
+}
+
+/* The form, as Deck's .field, .input and .btn--primary.btn--l. */
+.signin .form {
+  gap: 18px;
+}
+
+.signin .field {
+  gap: 6px;
+}
+
+.signin .field > label {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.signin input:not([type="file"]) {
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-m);
+  background: var(--ground);
+  color: var(--text);
+  font-size: 15px;
+  transition: border-color var(--fast);
+}
+
+.signin input:not([type="file"]):hover {
+  border-color: var(--text-2);
+}
+
+.signin input:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 0;
+  border-color: var(--text);
+}
+
+.signin input[type="file"] {
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.signin input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 560;
+  cursor: pointer;
+}
+
+.signin .field__hint {
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+/* An error has an icon and words, and is in the state's hue. */
+.signin .field__error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fail);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.signin .field__error svg {
+  flex: none;
+}
+
+.signin [aria-invalid="true"] {
+  border-color: var(--fail) !important;
+}
+
+.signin .button--primary {
+  height: 46px;
+  margin-top: 6px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: var(--r-m);
+  font-size: 16px;
+}
+
+.signin :focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+  border-radius: var(--r-m);
+}
+
+.signin .callout {
+  padding: 12px 14px;
+  border: 0;
+  border-left: 3px solid var(--fail);
+  border-radius: var(--r-m);
+  background: var(--surface-1);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.signin .callout--danger .callout__icon,
+.signin .callout--danger .callout__title {
+  color: var(--fail);
+}
+
+.signin .callout--success {
+  border-left-color: var(--ok);
+}
+
+.signin .callout--success .callout__icon {
+  color: var(--ok);
+}
+
+/* A phone: the logo shrinks so the form is in view without scrolling past it. */
+@media (max-width: 900px) {
+  .signin {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+
+  .signin__art {
+    position: static;
+    height: auto;
+    padding: 28px 24px;
+  }
+
+  .signin__art .logo {
+    width: 180px;
+    height: 180px;
+  }
+
+  .signin__form {
+    place-items: start center;
+    padding: 32px 24px 40px;
+  }
+
+  .signin__word {
+    font-size: 30px;
+  }
+}

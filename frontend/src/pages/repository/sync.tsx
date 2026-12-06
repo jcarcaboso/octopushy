@@ -1,6 +1,6 @@
-import { Check, LoaderCircle } from "lucide-react";
 import type { RepositorySync } from "../../api/types";
 import { Commit } from "../../components/Mono";
+import { StateMark } from "../../components/StateMark";
 
 /** The steps of one sync, in order, as the server names them (RepositorySyncPhases). */
 const phases = [
@@ -56,15 +56,9 @@ export function SyncRow({ sync, done, nothingNew, branch }: { sync: RepositorySy
         <span className="muted small nowrap">{sync.commit ? "now" : "—"}</span>
         <span>
           {done ? (
-            <span className="sync-check sync-check--done">
-              <Check size={14} aria-hidden="true" />
-              Up to date
-            </span>
+            <StateMark status="in-sync" label="Up to date" />
           ) : (
-            <span className="sync-check">
-              <LoaderCircle size={14} aria-hidden="true" className="spin" />
-              {sync.phase === "fetch" ? "Fetching" : sync.phase === "apply" ? "Applying" : "Validating"}
-            </span>
+            <StateMark status="running" label={sync.phase === "fetch" ? "Fetching" : sync.phase === "apply" ? "Applying" : "Validating"} />
           )}
         </span>
       </div>

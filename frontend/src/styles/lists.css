@@ -1,0 +1,416 @@
+/* ---------- Lists: a head, filter chips, a flat sortable table (components/list/) ---------- */
+
+.list-page {
+  max-width: 1360px;
+}
+
+.list-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  margin-bottom: 24px;
+}
+
+.list-head h1 {
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.list-head__n {
+  color: var(--text-3);
+  font-size: 30px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.list-head__actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.filters__end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.fchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 15px;
+  background: var(--surface-1);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--fast), color var(--fast);
+}
+
+.fchip:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.fchip[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--ground);
+}
+
+.fchip__n {
+  font-weight: 450;
+  opacity: 0.75;
+}
+
+select.fchip {
+  appearance: none;
+  min-height: 0;
+  width: auto;
+  padding: 0 30px 0 12px;
+  border: 0;
+  background-color: var(--surface-1);
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+}
+
+select.fchip[data-on] {
+  background-color: var(--surface-2);
+  color: var(--text);
+}
+
+/* The table: CSS grid rows, the tracks from the columns (--cols), fewer on a phone (--cols-phone). */
+.dl {
+  --dl-gap: 14px;
+}
+
+.dl__head,
+.dl__row {
+  display: grid;
+  grid-template-columns: var(--cols);
+  gap: var(--dl-gap);
+  align-items: center;
+  margin: 0 -12px;
+  padding: 0 12px;
+}
+
+.dl__head {
+  padding-bottom: 6px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.dl__h {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.dl__h--end {
+  justify-self: end;
+}
+
+.dl__h button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.dl__h button:hover,
+.dl__h[aria-sort="ascending"] button,
+.dl__h[aria-sort="descending"] button {
+  color: var(--text);
+}
+
+.dl__row {
+  position: relative;
+  min-height: 56px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  border-radius: var(--r-m);
+  transition: background var(--fast);
+}
+
+.dl__row + .dl__row::before {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 0;
+  height: 1px;
+  background: var(--line);
+}
+
+.dl__row[data-clickable] {
+  cursor: pointer;
+}
+
+.dl__row[data-clickable]:hover,
+.dl__row:focus-within {
+  background: var(--surface-1);
+}
+
+.dl__row[data-selected] {
+  background: var(--surface-2);
+}
+
+.dl__row:hover::before,
+.dl__row:hover + .dl__row::before,
+.dl__row[data-selected]::before,
+.dl__row[data-selected] + .dl__row::before {
+  background: transparent;
+}
+
+.dl__c {
+  min-width: 0;
+}
+
+.dl__c--end {
+  justify-self: end;
+}
+
+.dl__grouphead {
+  display: block;
+  margin: 28px 0 4px;
+}
+
+.dl__headgroup + .dl__group .dl__grouphead {
+  margin-top: 12px;
+}
+
+.dl__groupcell {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 620;
+}
+
+.dl__groupcell .n {
+  color: var(--text-3);
+  font-weight: 450;
+}
+
+.dl__fold {
+  display: none;
+}
+
+/* The name cell: the logo or tile, the name as the row's link, the cause under it. */
+.namecell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.namecell__main {
+  min-width: 0;
+}
+
+.row__title {
+  display: block;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 620;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.row__title:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.dl__link:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.row__sub {
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-dim {
+  display: block;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-dim.mono {
+  font-size: 13px;
+}
+
+a.cell-link:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cell-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cell-strip .uptime-strip {
+  flex: 1;
+  min-width: 0;
+}
+
+.row-ctl {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.row-ctl .icon-button {
+  width: 32px;
+  height: 32px;
+}
+
+.ctl-gap {
+  display: inline-block;
+  flex: none;
+  width: 32px;
+}
+
+/* A refusal from a row's menu, under its controls. */
+.row-alert {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 5;
+  width: max-content;
+  max-width: 320px;
+  padding: 8px 12px;
+  border-radius: var(--r-m);
+  background: var(--fail);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 560;
+}
+
+.morelink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.morelink:hover {
+  color: var(--text);
+}
+
+/* A middling width: columns marked wideOnly drop. */
+@media (min-width: 720px) and (max-width: 1279px) {
+  .dl__head,
+  .dl__row {
+    grid-template-columns: var(--cols-mid);
+  }
+
+  .dl [data-wide] {
+    display: none;
+  }
+}
+
+/* A phone: the head goes, secondary columns fold under the name or drop. */
+@media (max-width: 719px) {
+  .list-head h1,
+  .list-head__n {
+    font-size: 24px;
+  }
+
+  .list-head {
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+
+  /* Several actions (the Vault's Keys tab) go onto more lines rather than past the edge. */
+  .list-head__actions {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .dl__head {
+    display: none;
+  }
+
+  .dl__row {
+    grid-template-columns: var(--cols-phone);
+    gap: 10px;
+  }
+
+  .dl__c[data-phone="fold"],
+  .dl__c[data-phone="hide"] {
+    display: none;
+  }
+
+  /* Under the name, past its tile (28px and the 12px gap); a page whose first cell differs sets --fold-indent. */
+  .dl__fold {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    margin-top: 2px;
+    padding-left: var(--fold-indent, 40px);
+  }
+
+  .dl__fold .cell-dim {
+    font-size: 13px;
+  }
+
+  .dl__c--state .st span:not(.visually-hidden) {
+    font-size: 14px;
+  }
+
+  /* Beside a wide state word the name column is narrow: the cause gets two lines rather than being cut at one. */
+  .namecell .row__sub {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

@@ -1,14 +1,17 @@
-import { Activity, Bell, CheckCheck, ChevronDown, ChevronRight, Search, Webhook } from "lucide-react";
+import { Activity, Bell, CheckCheck, ChevronDown, ChevronRight, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useNotificationInbox, useNotifications } from "../api/queries";
+import { WebhookLine } from "./WebhookPage";
+import { TabHead } from "./system/TabHead";
 import type { NotificationItem } from "../api/types";
-import { StatusMark } from "../components/Badge";
-import { PageHeader } from "../components/PageHeader";
+import { Filters, FilterChip } from "../components/list";
+import { StateMark } from "../components/StateMark";
 import { EmptyState, ErrorMessage, PageSkeleton, Spinner } from "../components/States";
 import { plural } from "../lib/format";
 import { byDay, clockTime, foldChecks, kindGroups, markSeen, marks, pathOf, targetLabel, useSeen, type KindGroup } from "../lib/notifications";
 import { formatAbsolute } from "../lib/time";
+import { paths } from "../lib/paths";
 
 const groups: { value: KindGroup | null; label: string }[] = [
   { value: null, label: "All" },
@@ -30,8 +33,26 @@ function Time({ value }: { value: string }) {
   );
 }
 
+/** Deck's state for each kind: a check is Down or Up, an agent Offline or Connected; the rest as the toasts mark them. */
+const states: Record<string, string> = {
+  ...marks,
+  "check-down": "down",
+  "check-up": "up",
+  "agent-offline": "offline",
+  "agent-online": "connected",
+};
+
+/** Where a line leads: a run to its page, a machine, service or node to its panel on its list, an agent to Agents. */
+function peekOf(item: NotificationItem): string | null {
+  if (item.runId || !item.resourceId) return pathOf(item);
+  if (item.resourceKind === "guest") return paths.machinePeek(item.resourceId);
+  if (item.resourceKind === "service") return paths.servicePeek(item.resourceId);
+  if (item.resourceKind === "installation") return paths.nodePeek(item.resourceId);
+  return pathOf(item);
+}
+
 function Row({ item, unread }: { item: NotificationItem; unread: boolean }) {
-  const path = pathOf(item);
+  const path = peekOf(item);
   const label = targetLabel(item);
   // A check that went down says why after its URL.
   const split = item.kind === "check-down" && item.body ? item.body.indexOf(" · ") : -1;
@@ -40,7 +61,7 @@ function Row({ item, unread }: { item: NotificationItem; unread: boolean }) {
   const content = (
     <>
       <Time value={item.createdAt} />
-      <StatusMark status={marks[item.kind] ?? item.kind} decorative />
+      <StateMark status={states[item.kind] ?? item.kind} iconOnly />
       <span className="inbox-row__what">
         <span className="inbox-row__title">{item.title}</span>
         {unread ? (
@@ -98,7 +119,9 @@ function Fold({ run, seen }: { run: NotificationItem[]; seen: number }) {
         onClick={() => setOpen(!open)}
       >
         <Time value={newest.createdAt} />
-        <Activity className="status-mark status-mark--warning" size={15} strokeWidth={2.25} aria-hidden="true" />
+        <span className="st" data-tone="caution" title="Went down and up">
+          <Activity size={17} strokeWidth={2} aria-hidden="true" />
+        </span>
         <span className="inbox-row__what">
           <span className="inbox-row__title">
             {address} went down {downs} times
@@ -203,54 +226,47 @@ export function NotificationsPage() {
 
   return (
     <div className="inbox">
-      <PageHeader
-        title="Notifications"
-        meta={latestUnread > 0 ? <strong className="inbox__unread">{more ? `${latestUnread}+` : latestUnread} unread</strong> : null}
+      <TabHead
+        title="History"
+        lead={latestUnread > 0 ? <strong className="inbox__unread">{more ? `${latestUnread}+` : latestUnread} unread</strong> : "Everything Octopushy told, newest first."}
         actions={
-          <>
-            <button type="button" className="button" disabled={newest <= seen} onClick={() => markSeen(newest)}>
-              <CheckCheck size={15} aria-hidden="true" />
-              Mark all read
-            </button>
-            <Link to="/notifications/webhook" className="button button--ghost">
-              <Webhook size={15} aria-hidden="true" />
-              Webhook
-            </Link>
-          </>
+          <button type="button" className="button" disabled={newest <= seen} onClick={() => markSeen(newest)}>
+            <CheckCheck size={15} aria-hidden="true" />
+            Mark all read
+          </button>
         }
       />
+      <WebhookLine />
 
-      <div className="inbox__toolbar">
-        <div className="segmented" role="group" aria-label="Kind">
-          {groups.map((g) => (
-            <button
-              key={g.label}
-              type="button"
-              className="segmented__item"
-              aria-pressed={group === g.value}
-              onClick={() => set("kind", g.value)}
-            >
-              {g.label}
-            </button>
-          ))}
-        </div>
-        <label className="inbox__check">
+      <Filters
+        label="Kind"
+        end={
+          <>
+            {inbox.isFetching && inbox.isPlaceholderData ? <Spinner label="Loading notifications" /> : null}
+            <label className="sys-search">
+              <Search size={15} aria-hidden="true" />
+              <input
+                type="search"
+                aria-label="Search notifications"
+                placeholder="Address or agent"
+                value={text}
+                maxLength={200}
+                onChange={(event) => setText(event.target.value)}
+              />
+            </label>
+          </>
+        }
+      >
+        {groups.map((g) => (
+          <FilterChip key={g.label} pressed={group === g.value} onClick={() => set("kind", g.value)}>
+            {g.label}
+          </FilterChip>
+        ))}
+        <label className="sys-check">
           <input type="checkbox" checked={unreadOnly} onChange={(event) => set("unread", event.target.checked ? "1" : null)} />
           Unread only
         </label>
-        {inbox.isFetching && inbox.isPlaceholderData ? <Spinner label="Loading notifications" /> : null}
-        <label className="inbox__search">
-          <Search size={15} aria-hidden="true" />
-          <input
-            type="search"
-            aria-label="Search notifications"
-            placeholder="Address or agent"
-            value={text}
-            maxLength={200}
-            onChange={(event) => setText(event.target.value)}
-          />
-        </label>
-      </div>
+      </Filters>
 
       {inbox.isPending ? (
         <PageSkeleton rows={2} />

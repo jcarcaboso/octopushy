@@ -2,7 +2,7 @@ import { screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import type { ManagedAccess } from "../api/types";
 import { renderAt } from "../test/utils";
-import { ManagedAccessCard } from "./ManagedAccess";
+import { ManagedAccessDetails } from "./ManagedAccess";
 
 const key = {
   version: 1,
@@ -26,7 +26,7 @@ const access: ManagedAccess = {
 };
 
 const render = (value: ManagedAccess) =>
-  renderAt(<ManagedAccessCard id="guest-1" access={value} />, { path: "/guests/:id", route: "/guests/guest-1" });
+  renderAt(<ManagedAccessDetails id="guest-1" access={value} />, { path: "/machines/:id", route: "/machines/guest-1" });
 
 it("shows the public key, and that it has not been used yet", () => {
   render(access);

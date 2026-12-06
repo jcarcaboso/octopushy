@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
 import {
   useDeleteVariableVersion,
@@ -137,13 +137,25 @@ function ValuePanel({
  * Every version with its metadata and usage. A version's value is read only when asked, through the logged endpoint, and kept in
  * this tab's state alone, to see it or compare it with another version.
  */
-export function VersionsTab({ entry, onRefresh }: { entry: Variable; onRefresh: () => void }) {
+export function VersionsTab({
+  entry,
+  onRefresh,
+  affected,
+  initialAction = null,
+}: {
+  entry: Variable;
+  onRefresh: () => void;
+  /** A version's Make active or Revoke form open from the start, for a control outside the tab. */
+  initialAction?: Action | null;
+  /** What a version change or a revoke reaches, named, in place of the general sentence. */
+  affected?: { promote: ReactNode; revoke: ReactNode };
+}) {
   const versions = useVariableVersions(entry.key);
   const promote = usePromoteVariable();
   const revoke = useRevokeVariable();
   const reveal = useRevealVariableVersion();
   const remove = useDeleteVariableVersion();
-  const [action, setAction] = useState<Action | null>(null);
+  const [action, setAction] = useState<Action | null>(initialAction);
   const [note, setNote] = useState("");
   /** The versions shown, each with the version it is compared with, or null to show the value alone. */
   const [shown, setShown] = useState<Record<number, number | null>>({});
@@ -244,12 +256,13 @@ export function VersionsTab({ entry, onRefresh }: { entry: Variable; onRefresh: 
         {promoting ? (
           <p className="muted small">
             v{version.version} replaces v{entry.version} for runs that have not been given their values yet. Runs that have keep theirs.
-            {entry.usedBy.length > 0 ? " Guests and services that follow this key get a setup run." : null}
+            {affected ? affected.promote : entry.usedBy.length > 0 ? " Guests and services that follow this key get a setup run." : null}
           </p>
         ) : (
           <Callout kind="warning" title="What revoking does">
             Revocation blocks future assignments of this version. It cannot retract already delivered credentials and does not revoke the
             upstream provider token.
+            {affected?.revoke}
           </Callout>
         )}
         <div className="vars-version__form-row">

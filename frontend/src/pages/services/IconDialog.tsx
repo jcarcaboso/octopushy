@@ -78,7 +78,7 @@ export function IconDialog({ service, onClose }: { service: ServiceSummary; onCl
                 {matches.slice(0, shown).map((name) => (
                   <li key={name}>
                     <button type="button" className="icon-grid__item" aria-label={name} title={name} disabled={change.isPending} onClick={() => apply({ predefined: name })}>
-                      <img className="service-icon service-icon--large" src={`/api/icons/${encodeURIComponent(name)}`} alt="" loading="lazy" />
+                      <ServiceIcon service={{ name: withoutExtension(name), icon: { url: `/api/icons/${encodeURIComponent(name)}`, source: "predefined" } }} size="l" />
                       <span className="icon-grid__name small">{withoutExtension(name)}</span>
                     </button>
                   </li>

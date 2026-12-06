@@ -1,4 +1,3 @@
-import { plural } from "./format";
 import type {
   GuestSummary, InstallationSummary, Inventory, ObservedGuest, ObservedHost, RunSummary, ServiceSummary, Uptime, UptimeCheck,
 } from "../api/types";
@@ -8,12 +7,6 @@ export type Liveness = "up" | "degraded" | "down" | "pending" | "none";
 
 /** The span an uptime percentage covers. */
 export type UptimeWindow = "day" | "week" | "month";
-
-export const windows: { value: UptimeWindow; label: string }[] = [
-  { value: "day", label: "24h" },
-  { value: "week", label: "7d" },
-  { value: "month", label: "30d" },
-];
 
 /** One state for an item from its checks and its deploy status, worst first: see `healthRank`. */
 export type Health = "problem" | "degraded" | "waiting" | "fine";
@@ -176,39 +169,6 @@ export function byHealth<T>(items: T[], health: (item: T) => Health): T[] {
     .map((x) => x.item);
 }
 
-/** The tree with each column worst first: nodes and machines by what is under them too, services by their own state. */
-export function sortTree(nodes: NodeEntry[]): NodeEntry[] {
-  return byHealth(nodes, (n) => n.rolled.health).map((n) => ({
-    ...n,
-    machines: byHealth(n.machines, (m) => m.rolled.health).map((m) => ({ ...m, services: byHealth(m.services, (s) => s.state.health) })),
-  }));
-}
-
-/** One item that needs a look, with the way to it. */
-export interface AttentionItem {
-  key: string;
-  node: NodeEntry;
-  machine: MachineEntry | null;
-  service: ServiceEntry | null;
-  state: HealthState;
-}
-
-/** Every node, machine and service whose own state is not fine, worst first, then in the tree's order. */
-export function attentionOf(nodes: NodeEntry[]): AttentionItem[] {
-  const items: AttentionItem[] = [];
-  for (const node of nodes) {
-    items.push({ key: node.key, node, machine: null, service: null, state: node.state });
-    for (const machine of node.machines) {
-      items.push({ key: machine.key, node, machine, service: null, state: machine.state });
-      for (const service of machine.services) items.push({ key: service.key, node, machine, service, state: service.state });
-    }
-  }
-  return byHealth(
-    items.filter((i) => i.state.health !== "fine"),
-    (i) => i.state.health,
-  );
-}
-
 /** The lowest percentage of the checks over the window: the one a person would want to know about. Null without answers. */
 export function percentOf(checks: UptimeCheck[], window: UptimeWindow): number | null {
   const values = checks.map((c) => c.uptime[window]).filter((v): v is number => v !== null && v !== undefined);
@@ -233,6 +193,12 @@ export function proxmoxGuestUrl(endpoint: string, kind: string, vmid: number): s
 export function proxmoxTab(node: NodeEntry): string {
   return `proxmox-${`${node.installation.address}-${node.host.name}`.replace(/[^A-Za-z0-9-]/g, "-")}`;
 }
+
+/**
+ * What a link into a node's Proxmox carries: its named tab, and no referrer. Never rel="noopener" or "noreferrer": either
+ * makes the browser open a new tab each time instead of going back to the named one.
+ */
+export const proxmoxLink = (node: NodeEntry) => ({ target: proxmoxTab(node), referrerPolicy: "no-referrer" as const });
 
 export function nodeEndpoint(node: NodeEntry): string | null {
   return node.host.endpoint ?? node.installation.endpoint;
@@ -296,88 +262,15 @@ export function buildTree(inventory: Inventory, uptime: Uptime | undefined): Nod
   return nodes;
 }
 
-/** What the installation is waiting for, in a word or two, for a node's row; null when nothing. */
-export function installationNote(installation: InstallationSummary): string | null {
-  if (!installation.valid) return "Invalid";
-  if (installation.valid && installation.trust.untrusted.length > 0) return "Needs trust";
-  if (installation.issueCount > 0) return plural(installation.issueCount, "error");
-  if (!installation.managed) return "Observed only";
-  return null;
-}
-
 /** Whether something is wrong: a problem or degraded. Waiting for the operator is not a problem. */
 export const isProblem = (health: Health) => health === "problem" || health === "degraded";
 
-export interface Filters {
-  /** Lower-case words that must all appear. */
-  text: string;
-  problems: boolean;
-  /** Guest statuses to keep, with the nodes above them; empty keeps every guest. */
-  statuses?: string[];
-}
-
-const words = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean);
-
-function matches(haystack: (string | number | null | undefined)[], text: string): boolean {
-  const all = haystack.filter((h) => h !== null && h !== undefined).join(" ").toLowerCase();
-  return words(text).every((w) => all.includes(w));
-}
-
-export const nodeText = (n: NodeEntry) => [n.host.name, n.installation.name, n.installation.address, nodeEndpoint(n)];
-export const machineText = (m: MachineEntry) => [m.guest.name, m.guest.address, m.guest.accessAddress, m.guest.vmid, m.guest.workflow?.reference];
 /** A service's check, of an http(s) link or a tcp:// one. */
 export const isServiceCheck = (c: UptimeCheck) => c.kind === "service-http" || c.kind === "service-tcp";
 export const isMachineCheck = (c: UptimeCheck) => c.kind === "guest-ssh" || c.kind === "guest-http";
 
 /** A link people can open in a browser: a tcp:// link is only checked. */
 export const opensInBrowser = (link: string) => link.startsWith("http://") || link.startsWith("https://");
-
-export const serviceText = (s: ServiceEntry) => [s.service.name, s.service.address, ...s.service.links];
-export const unmanagedText = (u: UnmanagedEntry) => [u.guest.name, u.guest.vmid, u.guest.status, ...u.guest.tags];
-
-/**
- * The tree as the filters leave it. Something stays when it matches or something below it does; what matches keeps
- * everything below it, so a node found by name still shows its machines. Problems keep only what is wrong by its own
- * state (see `isProblem`), and the nodes and machines above it. Statuses keep only the machines in one of them, and their nodes.
- */
-export function filterTree(nodes: NodeEntry[], filters: Filters): NodeEntry[] {
-  const text = filters.text.trim();
-  const statuses = filters.statuses ?? [];
-  if (!text && !filters.problems && statuses.length === 0) return nodes;
-  const result: NodeEntry[] = [];
-  for (const node of nodes) {
-    const nodeHit = !text || matches(nodeText(node), text);
-    const machines: MachineEntry[] = [];
-    for (const machine of node.machines) {
-      if (statuses.length > 0 && !statuses.includes(machine.guest.status)) continue;
-      const machineHit = nodeHit || matches(machineText(machine), text);
-      const found = machine.services.filter((s) => machineHit || matches(serviceText(s), text));
-      if (!machineHit && found.length === 0) continue;
-      const services = filters.problems ? found.filter((s) => isProblem(s.state.health)) : found;
-      if (filters.problems && !isProblem(machine.state.health) && services.length === 0) continue;
-      machines.push({ ...machine, services });
-    }
-    const unmanaged = filters.problems || statuses.length > 0 ? [] : node.unmanaged.filter((u) => nodeHit || matches(unmanagedText(u), text));
-    const keepNode =
-      statuses.length > 0
-        ? machines.length > 0
-        : filters.problems
-          ? isProblem(node.state.health) || machines.length > 0
-          : nodeHit || machines.length > 0 || unmanaged.length > 0;
-    if (keepNode) result.push({ ...node, machines, unmanaged });
-  }
-  return result;
-}
-
-/** How many of each, for the summary: problems are what is wrong, waiting what waits for the operator. */
-export function counts(nodes: NodeEntry[]) {
-  const machines = nodes.flatMap((n) => n.machines);
-  const services = machines.flatMap((m) => m.services);
-  const all = [...nodes, ...machines, ...services];
-  const problems = all.filter((x) => isProblem(x.state.health)).length;
-  const waiting = all.filter((x) => x.state.health === "waiting").length;
-  return { nodes: nodes.length, machines: machines.length, services: services.length, problems, waiting };
-}
 
 /** The mean of the checks' daily percentages, oldest day first; null for a day nothing answered. */
 export function dailyMean(checks: UptimeCheck[], days = 30): (number | null)[] {

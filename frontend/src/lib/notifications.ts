@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { NotificationItem } from "../api/types";
 import { runResourcePath } from "./format";
+import { paths } from "./paths";
 
 /** Each kind borrows the mark of the status it reads as; a kind this build does not know gets the plain dot. */
 export const marks: Record<string, string> = {
@@ -32,7 +33,7 @@ export type KindGroup = keyof typeof kindGroups;
 export function pathOf(item: NotificationItem): string | null {
   if (item.runId) return `/runs/${item.runId}`;
   if (item.resourceId && item.resourceKind) return runResourcePath({ resourceKind: item.resourceKind, resourceId: item.resourceId });
-  if (item.agentId) return "/agents";
+  if (item.agentId) return paths.agents;
   return null;
 }
 
@@ -41,13 +42,13 @@ const resourceWords: Record<string, string> = { service: "Service", guest: "Mach
 /** What `pathOf` leads to, in a word or two, or null when nothing. */
 export function targetLabel(item: NotificationItem): string | null {
   if (item.runId) return item.runNumber === null ? "Run" : `Run #${item.runNumber}`;
-  if (item.resourceId && item.resourceKind) return resourceWords[item.resourceKind] ?? "Inventory";
+  if (item.resourceId && item.resourceKind) return resourceWords[item.resourceKind] ?? "Machines";
   if (item.agentId) return "Agents";
   return null;
 }
 
-// What this browser has read: every notification up to this id. One store, so the bell and the page agree at once,
-// and other tabs follow through the storage event.
+// What this browser has read: every notification up to this id. One store, so the event history agrees across tabs
+// through the storage event.
 // ponytail: what was read is kept per browser; move it to the user's row if the count should follow them across devices.
 const SEEN_KEY = "octopushy.notifications.seen";
 const listeners = new Set<() => void>();
@@ -68,7 +69,7 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** Marks everything up to `id` read. Never moves back: a bell or a tab that knows less leaves it as it is. */
+/** Marks everything up to `id` read. Never moves back: a tab that knows less leaves it as it is. */
 export function markSeen(id: number) {
   if (id <= readSeen()) return;
   localStorage.setItem(SEEN_KEY, String(id));

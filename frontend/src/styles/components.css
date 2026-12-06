@@ -1,4 +1,93 @@
-/* Buttons */
+/* ---------- Deck primitives: kind tile and state mark (components/KindTile.tsx, StateMark.tsx) ---------- */
+
+/* Kind tile: a solid block in the kind's hue, its icon or letter in the ink colour. */
+.tile {
+  --k: var(--plain);
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-s);
+  background: var(--k);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.tile--s {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+}
+
+.tile--l {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-m);
+  font-size: 17px;
+}
+
+.tile--xl {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  font-size: 22px;
+}
+
+.tile[data-kind="node"] { --k: var(--node); }
+.tile[data-kind="machine"] { --k: var(--machine); }
+.tile[data-kind="service"] { --k: var(--service); }
+.tile[data-kind="run"] { --k: var(--run); }
+.tile[data-kind="variable"] { --k: var(--variable); }
+.tile[data-kind="agent"] { --k: var(--agent); }
+.tile[data-kind="repo"] { --k: var(--repo); }
+
+.tile[data-kind="plain"] {
+  color: var(--text);
+}
+
+/* State mark: an icon and a word in the state's tone. Solid is a chip, ink on the tone; quiet a grey word. */
+.st {
+  --c: var(--idle);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--c);
+  font-weight: 560;
+  white-space: nowrap;
+}
+
+.st--solid {
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border-radius: 14px;
+  background: var(--c);
+  color: var(--ink);
+  font-weight: 650;
+  font-size: 14px;
+}
+
+.st--quiet {
+  color: var(--text-2);
+  font-weight: 450;
+}
+
+.st--quiet svg {
+  color: var(--c);
+}
+
+.st[data-tone="ok"] { --c: var(--ok); }
+.st[data-tone="wait"] { --c: var(--wait); }
+/* A solid waiting chip is the yellow block: bright yellow with its own ink in every theme. */
+.st--solid[data-tone="wait"] { --c: var(--wait-fill); --ink: var(--wait-ink); }
+.st[data-tone="caution"] { --c: var(--caution); }
+.st[data-tone="fail"] { --c: var(--fail); }
+.st[data-tone="live"] { --c: var(--live); }
+.st[data-tone="idle"] { --c: var(--idle); }
+
+/* Buttons: flat fills, no outline. Primary is text-coloured with ink on it, as in Deck. */
 .button {
   display: inline-flex;
   align-items: center;
@@ -6,16 +95,16 @@
   gap: var(--space-2);
   min-height: 2rem;
   padding: 0.3rem 0.8rem;
-  border: 1px solid var(--border-strong);
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--surface-2);
   color: var(--text);
-  font-weight: 550;
+  font-weight: 600;
   font-size: var(--text-md);
   line-height: 1.2;
   white-space: nowrap;
   text-decoration: none;
-  box-shadow: var(--shadow-sm);
+  transition: background var(--fast), color var(--fast);
 }
 
 .button:hover:not(:disabled) {
@@ -25,43 +114,33 @@
 }
 
 .button:disabled {
-  opacity: 0.55;
+  opacity: 0.45;
 }
 
 .button--primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
+  background: var(--text);
+  color: var(--on-text);
 }
 
 .button--primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-  color: var(--accent-text);
+  background: var(--text-hover);
+  color: var(--on-text);
 }
 
 .button--danger {
-  background: var(--danger-fg);
-  border-color: var(--danger-fg);
-  color: #fff;
+  background: var(--fail);
+  color: var(--ink);
 }
 
 .button--danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger-fg) 85%, black);
-  color: #fff;
-}
-
-@media (prefers-color-scheme: dark) {
-  .button--danger,
-  .button--danger:hover:not(:disabled) {
-    background: #c43a36;
-    border-color: #c43a36;
-  }
+  background: var(--fail-hover);
+  color: var(--ink);
 }
 
 .button--danger-outline {
   color: var(--danger-fg);
   border-color: var(--danger-border);
+  background: transparent;
 }
 
 .button--danger-outline:hover:not(:disabled) {
@@ -72,7 +151,6 @@
 .button--ghost {
   background: transparent;
   border-color: transparent;
-  box-shadow: none;
 }
 
 .button--small {
@@ -248,11 +326,6 @@ input[type="checkbox"] {
   cursor: pointer;
 }
 
-.radio--disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
 .inline-form {
   display: flex;
   align-items: center;
@@ -311,9 +384,10 @@ a.badge:hover {
 }
 
 .badge--attention {
-  background: var(--attention-bg);
-  border-color: var(--attention-border);
-  color: var(--attention-fg);
+  /* What waits for the user is Deck's solid yellow, with ink on it. */
+  background: var(--wait-fill);
+  border-color: var(--wait-fill);
+  color: var(--wait-ink);
 }
 
 .badge--uncertain {
@@ -342,15 +416,6 @@ a.badge:hover {
   flex-shrink: 0;
 }
 
-.conn--on {
-  background: var(--success-fg);
-  box-shadow: 0 0 0 3px var(--success-bg);
-}
-
-.conn--off {
-  background: var(--border-strong);
-}
-
 .live-dot {
   display: inline-block;
   width: 0.5rem;
@@ -373,7 +438,6 @@ a.badge:hover {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
   min-width: 0;
 }
 
@@ -394,10 +458,6 @@ a.badge:hover {
   font-size: var(--text-lg);
   font-weight: 650;
   min-width: 0;
-}
-
-.card__title-link {
-  color: var(--text);
 }
 
 .card__meta {
@@ -427,23 +487,6 @@ a.badge:hover {
   padding: var(--space-8) var(--space-4);
 }
 
-.card--warning {
-  border-color: var(--warning-border);
-}
-
-.card--warning > .card__header {
-  background: var(--warning-bg);
-  color: var(--warning-fg);
-  border-bottom-color: var(--warning-border);
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-}
-
-.subhead {
-  font-size: var(--text-md);
-  font-weight: 650;
-  margin: var(--space-4) 0 var(--space-2);
-}
-
 /* Callouts */
 .callout {
   display: flex;
@@ -466,6 +509,8 @@ a.badge:hover {
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
+  /* Paths and addresses have no spaces to break at. */
+  overflow-wrap: anywhere;
 }
 
 .callout__title {
@@ -592,53 +637,8 @@ a.badge:hover {
   padding: var(--space-5) var(--space-3);
 }
 
-.table .row--selected > * {
-  background: var(--accent-soft);
-}
-
-.cell-actions {
-  text-align: right !important;
-  white-space: nowrap;
-}
-
-.cell-detail {
-  max-width: 28rem;
-}
-
-.cell-detail__step {
-  display: inline-block;
-  margin-right: var(--space-2);
-  font-weight: 550;
-}
-
-.cell-status__detail {
-  margin-top: 2px;
-  max-width: 26rem;
-}
-
 .cell-meter {
   min-width: 8.5rem;
-}
-
-.cell-value {
-  max-width: 18rem;
-}
-
-.value-preview {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.strong-link {
-  font-weight: 600;
-}
-
-.run-link {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
 }
 
 /* Key/value lists */
@@ -878,7 +878,7 @@ a.badge:hover {
 /* Logs */
 .log {
   position: relative;
-  border: 1px solid #222c38;
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--log-bg);
   color: var(--log-text);
@@ -891,22 +891,20 @@ a.badge:hover {
   justify-content: space-between;
   gap: var(--space-2);
   padding: 0.2rem 0.4rem 0.2rem var(--space-3);
-  border-bottom: 1px solid #222c38;
+  border-bottom: 1px solid var(--line);
   font-size: var(--text-xs);
-  color: #aab4c2;
+  color: var(--text-2);
   min-height: 2rem;
 }
 
 .log__bar .button {
-  background: #18212c;
-  border-color: #2f3b4a;
-  color: #d7dee8;
-  box-shadow: none;
+  background: var(--surface-1);
+  color: var(--text);
 }
 
 .log__bar .button:hover:not(:disabled) {
-  background: #222d3a;
-  color: #fff;
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .log__scroll {
@@ -954,7 +952,7 @@ a.badge:hover {
 .log__tag {
   flex-shrink: 0;
   padding: 0 0.3rem;
-  border: 1px solid #36507d;
+  border: 1px solid color-mix(in srgb, var(--log-agent-text) 45%, var(--log-bg));
   border-radius: 3px;
   color: var(--log-agent-text);
   font-size: 0.68rem;
@@ -965,13 +963,13 @@ a.badge:hover {
 
 .log__placeholder {
   padding: 0 var(--space-3);
-  color: #8995a6;
+  color: var(--text-3);
 }
 
 .log__error {
   padding: 0.3rem var(--space-3);
-  background: rgb(220 70 70 / 18%);
-  color: #ffc2bf;
+  background: var(--log-stderr-bg);
+  color: var(--log-stderr-text);
   font-size: var(--text-xs);
 }
 
@@ -979,7 +977,6 @@ a.badge:hover {
   position: absolute;
   right: var(--space-4);
   bottom: var(--space-3);
-  box-shadow: var(--shadow-lg);
 }
 
 .log-empty {
@@ -1057,17 +1054,14 @@ a.badge:hover {
   display: block;
   width: 100%;
   border-radius: var(--radius);
-  background: linear-gradient(90deg, var(--skeleton) 25%, var(--skeleton-shine) 37%, var(--skeleton) 63%);
-  background-size: 400% 100%;
-  animation: shimmer 1.4s ease infinite;
+  background: var(--skeleton);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
 }
 
-@keyframes shimmer {
-  from {
-    background-position: 100% 50%;
-  }
-  to {
-    background-position: 0 50%;
+/* Flat: the block steps between two greys instead of a sweeping gradient. */
+@keyframes skeleton-pulse {
+  50% {
+    background: var(--skeleton-shine);
   }
 }
 
@@ -1121,7 +1115,6 @@ a.badge:hover {
   border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--text);
-  box-shadow: var(--shadow-lg);
   width: min(34rem, calc(100vw - 2rem));
   max-height: calc(100vh - 4rem);
 }
@@ -1135,7 +1128,7 @@ a.badge:hover {
 }
 
 .dialog::backdrop {
-  background: rgb(10 15 22 / 55%);
+  background: var(--scrim);
 }
 
 .dialog__frame {
@@ -1291,53 +1284,6 @@ a.badge:hover {
   font-weight: 600;
 }
 
-/* A change's way through the normal process. */
-.change-progress {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-5);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--text-sm);
-}
-
-.change-progress__step {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-faint);
-}
-
-.change-progress__dot {
-  width: 0.7rem;
-  height: 0.7rem;
-  border-radius: 50%;
-  border: 2px solid currentcolor;
-}
-
-.change-progress__step--done {
-  color: var(--success-fg);
-}
-
-.change-progress__step--done .change-progress__dot {
-  background: currentcolor;
-}
-
-.change-progress__step--current {
-  color: var(--info-fg);
-  font-weight: 650;
-}
-
-.change-progress__step--failed {
-  color: var(--danger-fg);
-  font-weight: 650;
-}
-
-.change-progress__step--failed .change-progress__dot {
-  background: currentcolor;
-}
-
 .change-list {
   display: flex;
   flex-direction: column;
@@ -1360,148 +1306,10 @@ a.badge:hover {
   list-style: none;
 }
 
-/* The workflow wizard */
-.wizard-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-5);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--text-sm);
-}
-
-.wizard-steps__step {
-  color: var(--text-muted);
-}
-
-.wizard-steps__step--current {
-  color: var(--text);
-  font-weight: 650;
-}
-
-.wizard-steps__step--done {
-  color: var(--success-fg);
-}
-
-.workflow-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-}
-
-.workflow-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.workflow-card--selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-  background: var(--accent-soft);
-}
-
-.workflow-card--disabled {
-  opacity: 0.65;
-}
-
-.workflow-card__title {
-  font-weight: 650;
-}
-
 /* What a run changed, in a list of runs */
 .run-changes {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 2px var(--space-3);
   font-size: var(--text-sm);
-}
-
-.run-changes--none {
-  color: var(--text-faint);
-}
-
-.run-change {
-  display: inline-flex;
-  gap: 0.4em;
-  align-items: baseline;
-  white-space: nowrap;
-}
-
-.run-change__name {
-  font-weight: 550;
-}
-
-.run-change__value {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.run-change__value b {
-  font-weight: 400;
-  color: var(--text);
-}
-
-.run-change__value--gone {
-  text-decoration: line-through;
-  text-decoration-color: var(--danger-fg);
-}
-
-/* Runs that found nothing new, folded into one row */
-.table .row--fold > td {
-  padding: 0;
-}
-
-.run-fold {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  padding: var(--space-2) var(--space-4);
-  border: 0;
-  background: none;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: var(--text-sm);
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.run-fold:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-
-.run-fold:focus-visible {
-  outline-offset: -2px;
-}
-
-.run-fold__chevron {
-  flex: none;
-  color: var(--text-faint);
-  transition: transform 0.12s;
-}
-
-.run-fold[aria-expanded="true"] .run-fold__chevron {
-  transform: rotate(90deg);
-}
-
-.run-fold__range {
-  margin-left: auto;
-  padding-left: var(--space-4);
-  font-size: var(--text-xs);
-  color: var(--text-faint);
-}
-
-.table .row--folded > td {
-  background: var(--surface-2);
 }

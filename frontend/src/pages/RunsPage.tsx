@@ -1,18 +1,24 @@
-import { ChevronRight, HardDrive, Layers, Server, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, Hand, OctagonX, TriangleAlert, X } from "lucide-react";
 import { useState, type MouseEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { useApproveStep, useApproveSteps, useCancelRun, useRejectStep, useRuns } from "../api/queries";
+import { useApproveSteps, useRun, useRuns } from "../api/queries";
 import type { RunSummary } from "../api/types";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { PageHeader } from "../components/PageHeader";
+import { FilterChip, Filters, FilterSelect, ListHead } from "../components/list";
 import { RelativeTime } from "../components/RelativeTime";
+import { RunDecisionDialog } from "../components/RunDecision";
+import { StateMark } from "../components/StateMark";
 import { EmptyState, ErrorMessage, PageSkeleton, Spinner } from "../components/States";
 import { runStatuses, statusStyle } from "../components/status";
 import { useNow } from "../components/useNow";
+import { paths } from "../lib/paths";
+import type { RunDecisionKind } from "../lib/runDecisions";
 import { reasonShort, runProgress, runSection, runTarget, runTitle, type RunProgress, type RunSection, type RunTarget } from "../lib/runs";
+import { RunPlaces, RunTile } from "./run/subject";
 
 const sections: { id: RunSection; title: string }[] = [
   { id: "waiting", title: "Waiting for you" },
+  { id: "attention", title: "Needs attention" },
   { id: "progress", title: "In progress" },
   { id: "earlier", title: "Earlier" },
 ];
@@ -23,102 +29,113 @@ const types: { value: string | null; label: string; type?: RunTarget["type"] }[]
   { value: "service", label: "Services", type: "Service" },
 ];
 
-const typeIcons: Record<RunTarget["type"], LucideIcon | null> = { Machine: Server, Service: Layers, Node: HardDrive, Other: null };
-
 /** Finished runs shown at most; the list comes newest first, so these are the latest. */
 const earlierLimit = 50;
 
-type Decision = { kind: "approve" | "reject" | "cancel"; run: RunSummary; progress: RunProgress };
+type Decision = { kind: RunDecisionKind; run: RunSummary };
 
+/** The run's steps as segments, one per step that was not skipped, described in words for a screen reader. */
 function StageTrack({ progress }: { progress: RunProgress }) {
+  if (progress.segments.length === 0) return null;
   return (
-    <div className="run-progress">
-      {progress.segments.length > 0 ? (
-        <div className="track" role="img" aria-label={progress.description}>
-          {progress.segments.map((tone, i) => (
-            <span key={i} className={`track__segment track__segment--${tone}`} />
-          ))}
-        </div>
+    <span className="rtrack" role="img" aria-label={progress.description}>
+      {progress.segments.map((tone, i) => (
+        <span key={i} className="rtrack__seg" data-tone={tone} />
+      ))}
+    </span>
+  );
+}
+
+/** The state in its word: a run under way says the step it is at, a failed one where it failed. */
+function stateLabel(run: RunSummary, progress: RunProgress): string | undefined {
+  if (run.status === "running" || run.status === "failed") return progress.label;
+  return undefined;
+}
+
+/** Cancel where the run can be cancelled, Force stop where its agent can stop it, as on the run's page. */
+function ProgressActions({ run, name, onDecide }: { run: RunSummary; name: string; onDecide: (kind: RunDecisionKind) => void }) {
+  // Only the run's detail says whether it can be force stopped.
+  const { data } = useRun(run.id);
+  return (
+    <>
+      {run.canCancel ? (
+        <button type="button" className="button button--small" onClick={() => onDecide("cancel")} aria-label={`Cancel ${name}`}>
+          Cancel
+        </button>
       ) : null}
-      <div className="run-progress__text">
-        <span className={`run-progress__label run-progress__label--${progress.tone}`}>{progress.label}</span>
-        {progress.note ? (
-          <span className="run-progress__note" title={progress.note}>
-            {progress.note}
-          </span>
-        ) : null}
-      </div>
-    </div>
+      {data?.canForceStop ? (
+        <button type="button" className="button button--small button--stop" onClick={() => onDecide("stop")} aria-label={`Force stop ${name}`}>
+          <OctagonX size={15} aria-hidden="true" />
+          Force stop
+        </button>
+      ) : null}
+    </>
   );
 }
 
 function RunRow({ run, now, onDecide }: { run: RunSummary; now: number; onDecide: (decision: Decision) => void }) {
   const target = runTarget(run);
   const progress = runProgress(run, now);
-  const Icon = typeIcons[target.type];
-  const decide = (kind: Decision["kind"]) => onDecide({ kind, run, progress });
+  const name = `${runTitle(run)} ${target.name}`;
+  const decide = (kind: RunDecisionKind) => onDecide({ kind, run });
+  const section = runSection(run.status);
   const navigate = useNavigate();
   // The whole row opens the run, unless the click was on a control or ended a text selection.
   const open = (event: MouseEvent<HTMLLIElement>) => {
     if ((event.target as Element).closest("a, button") || window.getSelection()?.toString()) return;
-    navigate(`/runs/${run.id}`);
+    navigate(paths.run(run.id));
   };
+  const step = progress.approval;
   return (
-    <li className="runs-row" onClick={open}>
-      <Link to={`/runs/${run.id}`} className="runs-row__link">
-        <span className="runs-row__number">#{run.number}</span> {runTitle(run)}
-      </Link>
-      <span>
-        <span className={`run-chip run-chip--${target.type.toLowerCase()}`}>
-          {Icon ? <Icon size={12} aria-hidden="true" /> : null}
-          {target.type}
-        </span>
-      </span>
-      <span className="runs-row__target">
-        <span className="runs-row__name">{target.name}</span>
-        {target.host ? <span className="runs-row__host">on {target.host}</span> : null}
-      </span>
-      <span>{target.node ? <code className="run-chip run-chip--mono">{target.node}</code> : null}</span>
-      <StageTrack progress={progress} />
-      <span className="muted small">{reasonShort(run.reason)}</span>
-      <span className="small">
+    <li className="rrow" data-section={section} onClick={open}>
+      <RunTile run={run} />
+      <div className="rrow__main">
+        <Link to={paths.run(run.id)} className="rrow__title">
+          <span className="rrow__num">#{run.number}</span> {name}
+        </Link>
+        <div className="rrow__sub">
+          <RunPlaces run={run} />
+          {progress.note ? <span className="rrow__note" title={progress.note}>{progress.note}</span> : null}
+          <span className="adv rrow__reason">{reasonShort(run.reason)}</span>
+        </div>
+      </div>
+      <div className="rrow__state">
+        {/* In the yellow block a run that waits for approval needs no word to say so. */}
+        {step ? null : <StateMark status={run.status} label={stateLabel(run, progress)} variant={run.status === "succeeded" ? "quiet" : "plain"} />}
+        {/* A run that went through every step has nothing for the track to show. */}
+        {run.status === "succeeded" ? null : <StageTrack progress={progress} />}
+      </div>
+      <span className="rrow__when">
         <RelativeTime value={run.createdAt} />
       </span>
-      <span className="runs-row__actions">
-        {progress.approval ? (
+      <div className="rrow__actions">
+        {step ? (
           <>
-            <button type="button" className="button button--small" onClick={() => decide("reject")}>
+            <Link className="button button--small wbtn" to={paths.run(run.id)} aria-label={`Review ${name}`}>
+              Review
+            </Link>
+            <button type="button" className="button button--small wbtn" onClick={() => decide("reject")}>
+              <X size={15} aria-hidden="true" />
               Reject
             </button>
             <button
               type="button"
-              className="button button--small button--primary"
+              className="button button--small wbtn wbtn--ink"
               onClick={() => decide("approve")}
-              disabled={!progress.approval.planSha256}
-              title={progress.approval.planSha256 ? undefined : "The approval fingerprint is missing. Plan again."}
+              disabled={!step.planSha256}
+              title={step.planSha256 ? undefined : "The approval fingerprint is missing. Plan again."}
             >
+              <Check size={15} aria-hidden="true" />
               Approve
             </button>
           </>
-        ) : run.canCancel ? (
-          <button type="button" className="button button--small button--danger-outline" onClick={() => decide("cancel")}>
-            Cancel
-          </button>
+        ) : section === "progress" ? (
+          <ProgressActions run={run} name={name} onDecide={decide} />
         ) : null}
-      </span>
+      </div>
     </li>
   );
 }
-
-const decisionCopy = {
-  approve: { verb: "Approve", confirm: "Approve", body: "Approving applies what this run planned or previewed, exactly as recorded." },
-  reject: { verb: "Reject", confirm: "Reject the run", body: "The run is cancelled and nothing is applied." },
-  cancel: {
-    verb: "Cancel",
-    confirm: "Cancel the run",
-    body: "Steps that have not started are skipped. A change that is being applied is never interrupted.",
-  },
-} as const;
 
 export function RunsPage() {
   const [params, setParams] = useSearchParams();
@@ -130,12 +147,8 @@ export function RunsPage() {
   const now = useNow();
   const [closed, setClosed] = useState<Partial<Record<RunSection, boolean>>>({});
   const [decision, setDecision] = useState<Decision | null>(null);
-  const approve = useApproveStep();
-  const reject = useRejectStep();
-  const cancel = useCancelRun();
   const approveAll = useApproveSteps();
   const [approvingAll, setApprovingAll] = useState(false);
-  const mutation = decision ? { approve, reject, cancel }[decision.kind] : null;
 
   const set = (key: string, value: string | null) =>
     setParams(
@@ -147,15 +160,10 @@ export function RunsPage() {
       },
       { replace: true },
     );
-  const withType = (value: string | null) => {
-    const next = new URLSearchParams(params);
-    if (value) next.set("type", value);
-    else next.delete("type");
-    return `?${next}`;
-  };
 
   const runs = data ?? [];
   const nodes = [...new Set(runs.map((r) => runTarget(r).node).filter((n): n is string => n !== null))].sort();
+  if (node && !nodes.includes(node)) nodes.unshift(node);
   const wanted = types.find((t) => t.value === type)?.type;
   const text = search.trim().toLowerCase();
   const shown = runs.filter((run) => {
@@ -184,57 +192,13 @@ export function RunsPage() {
       { onSuccess: () => setApprovingAll(false) },
     );
 
-  const close = () => {
-    setDecision(null);
-    mutation?.reset();
-  };
-  const confirm = () => {
-    if (!decision) return;
-    const { kind, run, progress } = decision;
-    const done = { onSuccess: () => setDecision(null) };
-    if (kind === "cancel") cancel.mutate(run.id, done);
-    else {
-      const step = progress.approval!;
-      (kind === "approve" ? approve : reject).mutate({ runId: run.id, stepId: step.id, planSha256: step.planSha256, note: null }, done);
-    }
-  };
-
   return (
-    <>
-      <PageHeader
-        title="Runs"
-        actions={
-          <div className="runs-filters">
-            <nav className="segmented" aria-label="Filter runs by type">
-              {types.map((t) => (
-                <Link key={t.label} to={withType(t.value)} replace className="segmented__item" aria-current={type === t.value ? "page" : undefined}>
-                  {t.label}
-                </Link>
-              ))}
-            </nav>
-            <label className="runs-filter">
-              <span>Node</span>
-              <select value={node ?? ""} onChange={(e) => set("node", e.target.value || null)}>
-                <option value="">All</option>
-                {node && !nodes.includes(node) ? <option value={node}>{node}</option> : null}
-                {nodes.map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="runs-filter">
-              <span>Status</span>
-              <select value={status ?? ""} onChange={(e) => set("status", e.target.value || null)}>
-                <option value="">Any</option>
-                {runStatuses.map((s) => (
-                  <option key={s} value={s}>
-                    {statusStyle(s).label}
-                  </option>
-                ))}
-              </select>
-            </label>
+    <div className="list-page runs-page">
+      <ListHead kind="run" title="Runs" />
+      <Filters
+        end={
+          <>
+            {isFetching && isPlaceholderData ? <Spinner label="Loading runs" /> : null}
             <input
               type="search"
               className="runs-search"
@@ -243,10 +207,29 @@ export function RunsPage() {
               value={search}
               onChange={(e) => set("q", e.target.value || null)}
             />
-            {isFetching && isPlaceholderData ? <Spinner label="Loading runs" /> : null}
-          </div>
+          </>
         }
-      />
+      >
+        {types.map((t) => (
+          <FilterChip key={t.label} pressed={type === t.value} onClick={() => set("type", t.value)}>
+            {t.label}
+          </FilterChip>
+        ))}
+        <FilterSelect
+          label="Node"
+          value={node ?? ""}
+          idle=""
+          options={[["", "All nodes"] as const, ...nodes.map((n) => [n, n] as const)]}
+          onChange={(v) => set("node", v || null)}
+        />
+        <FilterSelect
+          label="Status"
+          value={status ?? ""}
+          idle=""
+          options={[["", "Any state"] as const, ...runStatuses.map((s) => [s, statusStyle(s).label] as const)]}
+          onChange={(v) => set("status", v || null)}
+        />
+      </Filters>
       {isPending ? (
         <PageSkeleton rows={1} />
       ) : !data ? (
@@ -256,73 +239,63 @@ export function RunsPage() {
           title={filtered ? "No runs match these filters" : "No runs yet"}
           actions={
             filtered ? (
-              <Link to="/runs" className="button button--small">
+              <Link to={paths.runs} className="button button--small">
                 Clear the filters
               </Link>
             ) : undefined
           }
         >
-          {filtered ? null : "Runs start when a revision changes a guest, or by hand with Plan now."}
+          {filtered ? null : "Runs start when a revision changes a machine or a service, or by hand with Plan now."}
         </EmptyState>
       ) : (
         <div className="runs">
-          <div className="runs__inner">
-            <div className="runs-head" aria-hidden="true">
-              <span>Run</span>
-              <span>Type</span>
-              <span>Target</span>
-              <span>Node</span>
-              <span>Progress</span>
-              <span>Reason</span>
-              <span>Created</span>
-            </div>
-            {sections.map((section) => {
-              const all = shown.filter((run) => runSection(run.status) === section.id);
-              if (all.length === 0) return null;
-              // Runs that need the operator or are still moving are always all shown; only the finished ones are cut.
-              const rows = section.id === "earlier" ? all.slice(0, earlierLimit) : all;
-              return (
-                <details
-                  key={section.id}
-                  className="runs-section"
-                  open={!closed[section.id]}
-                  onToggle={(e) => {
-                    const open = e.currentTarget.open;
-                    setClosed((current) => ({ ...current, [section.id]: !open }));
-                  }}
-                >
-                  <summary className="runs-section__summary">
-                    <ChevronRight className="runs-section__chevron" size={14} aria-hidden="true" />
-                    {section.title}
-                    <span className={section.id === "waiting" ? "runs-section__count runs-section__count--waiting" : "runs-section__count"}>
-                      {rows.length}
-                    </span>
-                    {section.id === "waiting" && approvable.length > 1 ? (
-                      <button
-                        type="button"
-                        className="button button--small runs-section__action"
-                        onClick={(e) => {
-                          // A click inside the summary would fold the section too.
-                          e.preventDefault();
-                          setApprovingAll(true);
-                        }}
-                      >
-                        Approve all {approvable.length}
-                      </button>
-                    ) : null}
-                  </summary>
-                  <ul className="runs-list" aria-label={section.title}>
-                    {rows.map((run) => (
-                      <RunRow key={run.id} run={run} now={now} onDecide={setDecision} />
-                    ))}
-                  </ul>
-                  {all.length > rows.length ? (
-                    <p className="runs-section__more muted small">The latest {rows.length} are shown. Filter to find an older run.</p>
+          {sections.map((section) => {
+            const all = shown.filter((run) => runSection(run.status) === section.id);
+            if (all.length === 0) return null;
+            // Runs that need the operator or are still moving are always all shown; only the finished ones are cut.
+            const rows = section.id === "earlier" ? all.slice(0, earlierLimit) : all;
+            const waiting = section.id === "waiting";
+            const attention = section.id === "attention";
+            return (
+              <details
+                key={section.id}
+                className={waiting ? "rsec rsec--wait" : attention ? "rsec rsec--attention" : "rsec"}
+                open={!closed[section.id]}
+                onToggle={(e) => {
+                  const open = e.currentTarget.open;
+                  setClosed((current) => ({ ...current, [section.id]: !open }));
+                }}
+              >
+                <summary className="rsec__head">
+                  <ChevronRight className="rsec__chevron" size={16} aria-hidden="true" />
+                  {waiting ? <Hand size={20} aria-hidden="true" /> : null}
+                  {attention ? <TriangleAlert className="rsec__icon" size={20} aria-hidden="true" /> : null}
+                  <h2>{section.title}</h2>
+                  <span className="rsec__n">{rows.length}</span>
+                  {waiting && approvable.length > 1 ? (
+                    <button
+                      type="button"
+                      className="button button--small wbtn wbtn--ink rsec__action"
+                      onClick={(e) => {
+                        // A click inside the summary would fold the section too.
+                        e.preventDefault();
+                        setApprovingAll(true);
+                      }}
+                    >
+                      <Check size={15} aria-hidden="true" />
+                      Approve all {approvable.length}
+                    </button>
                   ) : null}
-                </details>
-              );
-            })}
-          </div>
+                </summary>
+                <ul className="rlist" aria-label={section.title}>
+                  {rows.map((run) => (
+                    <RunRow key={run.id} run={run} now={now} onDecide={setDecision} />
+                  ))}
+                </ul>
+                {all.length > rows.length ? <p className="rsec__more">The latest {rows.length} are shown. Filter to find an older run.</p> : null}
+              </details>
+            );
+          })}
         </div>
       )}
       {data && error ? <ErrorMessage error={error} title="Showing the last data; refreshing failed" /> : null}
@@ -339,7 +312,7 @@ export function RunsPage() {
           <ul className="approve-all">
             {approvable.map(({ run, progress }) => (
               <li key={run.id}>
-                <Link to={`/runs/${run.id}`}>#{run.number}</Link>{" "}
+                <Link to={paths.run(run.id)}>#{run.number}</Link>{" "}
                 <strong>
                   {runTitle(run)} {runTarget(run).name}
                 </strong>
@@ -350,31 +323,7 @@ export function RunsPage() {
           <p>Each run applies what it planned or previewed, exactly as recorded. A run whose approval is refused stays waiting.</p>
         </ConfirmDialog>
       ) : null}
-      {decision ? (
-        <ConfirmDialog
-          open
-          title={`${decisionCopy[decision.kind].verb} run #${decision.run.number}?`}
-          confirmLabel={decisionCopy[decision.kind].confirm}
-          danger={decision.kind !== "approve"}
-          pending={mutation?.isPending}
-          error={mutation?.error}
-          onClose={close}
-          onConfirm={confirm}
-        >
-          <p>
-            <strong>
-              {runTitle(decision.run)} {runTarget(decision.run).name}
-            </strong>
-            {decision.kind !== "cancel" && decision.progress.note ? <>: {decision.progress.note}</> : null}
-          </p>
-          <p>{decisionCopy[decision.kind].body}</p>
-          {decision.kind === "approve" ? (
-            <p>
-              <Link to={`/runs/${decision.run.id}`}>Open the run</Link> to read it in full first.
-            </p>
-          ) : null}
-        </ConfirmDialog>
-      ) : null}
-    </>
+      {decision ? <RunDecisionDialog kind={decision.kind} run={decision.run} onClose={() => setDecision(null)} /> : null}
+    </div>
   );
 }
