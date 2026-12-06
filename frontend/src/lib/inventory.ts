@@ -20,6 +20,8 @@ export const worse = (a: Health, b: Health): Health => (healthRank[a] <= healthR
 export const problemStatuses: readonly string[] = ["failed", "blocked", "uncertain", "invalid", "missing"];
 /** The deploy status that waits for the operator. */
 export const waitingStatus = "awaiting-approval";
+/** Run and deploy statuses of work under way. */
+export const busyStatuses: readonly string[] = ["running", "assigned", "queued"];
 /** Deploy statuses whose run is where they are dealt with. */
 export const runProblemStatuses: readonly string[] = ["failed", "blocked", "uncertain"];
 
@@ -121,21 +123,22 @@ function runReason(run: RunSummary | null, status: string, statusDetail: string 
 const fine: HealthState = { health: "fine", cause: null, reason: null, since: null, check: null, run: null };
 
 /**
- * One state from what the checks answer and what the deploy status says: every check down, or a status in
- * `problemStatuses`, is a problem; some checks down is degraded; a run waiting for approval is waiting; the rest is fine.
+ * One state from what the checks answer and what the deploy status says: a status in `problemStatuses`, or every check
+ * down, is a problem; some checks down is degraded; a run waiting for approval is waiting; the rest is fine. The deploy
+ * status comes first, as on the Services and Machines lists: a failed deploy whose link is down says Failed, with its run.
  */
 export function healthOf(checks: UptimeCheck[], deployed?: Deployed | null): HealthState {
   const liveness = livenessOf(checks);
   const down = checks.find((c) => c.status === "down") ?? null;
-  if (liveness === "down" && down) {
-    return { health: "problem", cause: causes.down, reason: joined(down.url, down.detail), since: down.since, check: down, run: null };
-  }
   if (deployed && problemStatuses.includes(deployed.status)) {
     const run = [deployed.activeRun, deployed.lastRun].find((r) => r?.status === deployed.status) ?? null;
     return {
       health: "problem", cause: deployed.status, reason: runReason(run, deployed.status, deployed.statusDetail),
       since: run ? runTime(run) : null, check: null, run,
     };
+  }
+  if (liveness === "down" && down) {
+    return { health: "problem", cause: causes.down, reason: joined(down.url, down.detail), since: down.since, check: down, run: null };
   }
   if (liveness === "degraded" && down) {
     const answered = checks.filter((c) => c.status !== "pending").length;
@@ -194,11 +197,29 @@ export function proxmoxTab(node: NodeEntry): string {
   return `proxmox-${`${node.installation.address}-${node.host.name}`.replace(/[^A-Za-z0-9-]/g, "-")}`;
 }
 
+/** How a link opens another site: the tab it opens in, no referrer, and for an untrusted site no window.opener. */
+export interface OutsideLink {
+  target: string;
+  referrerPolicy: "no-referrer";
+  rel?: string;
+}
+
 /**
- * What a link into a node's Proxmox carries: its named tab, and no referrer. Never rel="noopener" or "noreferrer": either
- * makes the browser open a new tab each time instead of going back to the named one.
+ * What a link into a node's Proxmox carries. The endpoint comes from the repository, which is hostile input, and the
+ * page it opens could use `window.opener` to send this tab elsewhere; on plain HTTP, the usual LAN deployment, the
+ * browser ignores this app's Cross-Origin-Opener-Policy, so nothing else stops it. So only an endpoint the operator
+ * trusted (in the installation's endpoints and not among the untrusted ones) opens in the node's named tab, which a
+ * second press goes back to; that needs the opener kept, since rel="noopener" or "noreferrer" makes the browser open a
+ * new tab each time. Any other opens in a new tab with rel="noopener noreferrer".
  */
-export const proxmoxLink = (node: NodeEntry) => ({ target: proxmoxTab(node), referrerPolicy: "no-referrer" as const });
+export function proxmoxLink(node: NodeEntry): OutsideLink {
+  const endpoint = nodeEndpoint(node);
+  const { endpoints, untrusted } = node.installation.trust;
+  if (endpoint !== null && endpoints.includes(endpoint) && !untrusted.includes(endpoint)) {
+    return { target: proxmoxTab(node), referrerPolicy: "no-referrer" };
+  }
+  return { target: "_blank", referrerPolicy: "no-referrer", rel: "noopener noreferrer" };
+}
 
 export function nodeEndpoint(node: NodeEntry): string | null {
   return node.host.endpoint ?? node.installation.endpoint;

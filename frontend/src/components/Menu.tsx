@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { Link } from "react-router";
+import type { OutsideLink } from "../lib/inventory";
 
 const MenuContext = createContext<{ close: () => void } | null>(null);
 
@@ -160,8 +161,8 @@ export function MenuLink({ icon, children, to, external, target, danger }: {
   children: ReactNode;
   to: string;
   external?: boolean;
-  /** Another site in a named tab, which a second press goes back to (see lib/inventory's proxmoxLink). */
-  target?: { target: string; referrerPolicy: "no-referrer" };
+  /** Another site, opened as lib/inventory's proxmoxLink says. */
+  target?: OutsideLink;
   danger?: boolean;
 }) {
   const menu = useContext(MenuContext);

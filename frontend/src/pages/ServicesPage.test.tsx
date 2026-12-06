@@ -250,6 +250,34 @@ describe("Services", () => {
     await waitFor(() => expect(where()).toBe("/services"));
   });
 
+  it("conceals a revealed secret again when the panel moves to another service, by a click or by j and k", async () => {
+    const user = userEvent.setup();
+    const shared = variable("home/shared/admin_password", ["home/pve01/web/traefik", "home/pve01/web/app"]);
+    show("/services?peek=svc-traefik", inventory, {
+      "GET /api/variables": () => ({ ...variables, entries: [...variables.entries, shared] }),
+      "POST /api/variables/reveal": ({ body }) => ({ values: (body as { keys: string[] }).keys.map((key) => ({ key, value: `clear-${key.split("/").at(-1)}` })) }),
+    });
+    const traefik = await screen.findByRole("region", { name: "traefik" });
+    await user.click(await within(traefik).findByRole("button", { name: "Show Dashboard password" }));
+    await user.click(within(traefik).getByRole("button", { name: "Show Admin password" }));
+    expect(await within(traefik).findByText("clear-dashboard_password")).toBeInTheDocument();
+    expect(within(traefik).getByText("clear-admin_password")).toBeInTheDocument();
+
+    // A click on another row: the credential both use is concealed there.
+    await user.click(screen.getByRole("link", { name: "app" }));
+    const app = await screen.findByRole("region", { name: "app" });
+    expect(within(app).getByRole("button", { name: "Show Admin password" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByText(/^clear-/)).toBeNull();
+
+    // Back with the keyboard: what was shown on traefik is concealed too.
+    const order = names();
+    const step = order.indexOf("traefik") > order.indexOf("app") ? "j" : "k";
+    while (where() !== "/services?peek=svc-traefik") await user.keyboard(step);
+    const again = await screen.findByRole("region", { name: "traefik" });
+    expect(within(again).getByRole("button", { name: "Show Dashboard password" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByText(/^clear-/)).toBeNull();
+  });
+
   it("opens a row's panel from its name, then j and k follow the list's order and Escape closes it", async () => {
     const user = userEvent.setup();
     show();

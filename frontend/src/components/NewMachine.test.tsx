@@ -178,6 +178,24 @@ describe("New machine", () => {
     expect(within(screen.getByRole("radio", { name: /octopushy-worker/ }).closest("label")!).getByRole("img", { name: "VM" })).toBeInTheDocument();
   });
 
+  it("takes a memory size with a decimal as typed, and sends it in MiB", async () => {
+    const user = userEvent.setup();
+    const { requests } = api();
+    renderDialog({ size: { cores: 2, memoryGiB: 4 } });
+    const memory = await screen.findByLabelText("Memory, GiB");
+    for (const [typed, mib] of [["1.5", 1536], ["0.5", 512], ["2,5", 2560]] as const) {
+      await user.clear(memory);
+      await user.type(memory, typed);
+      expect(memory).toHaveValue(typed);
+      expect(screen.getByRole("region", { name: /^Room on/ })).toHaveTextContent(`Memory24 → ${24 + mib / 1024} of 128 GiB`);
+    }
+    await user.type(screen.getByLabelText("Name"), "w2");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Review" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Review" }));
+    await screen.findByText(/\+vmid: 311/);
+    expect((sentPreview(requests).hardware as { memory: number }).memory).toBe(2560);
+  });
+
   it("reviews the exact diff and deploys with approval, the size written into the form", async () => {
     const user = userEvent.setup();
     const { requests } = api();
@@ -203,6 +221,54 @@ describe("New machine", () => {
     const deployed = requests.find((r) => r.method === "POST" && r.path === "/api/deploy")!.body as Record<string, unknown>;
     expect(deployed).toMatchObject({ approveAtDeploy: true, name: "w2", vmid: 311, reviewedRelease: `octopushy-worker@1.1 at ${base}`,
       reviewDigest: "d".repeat(64) });
+  });
+
+  it("says the nodes could not be loaded instead of waiting for ever", async () => {
+    api({ "GET /api/inventory": () => new Response(JSON.stringify({ title: "The database is down." }), { status: 500, headers: { "content-type": "application/problem+json" } }) });
+    renderDialog();
+    expect(await screen.findByText("The nodes could not be loaded")).toBeInTheDocument();
+  });
+
+  it("follows a name or node changed after More options in what it generated, and keeps what was typed by hand", async () => {
+    const user = userEvent.setup();
+    const { requests } = api({
+      "GET /api/variables": () => ({ entries: [{ key: "shared/token" }, { key: "system/agent-ca/private-key" }], missing: [], system: [] }),
+    });
+    renderDialog();
+    await user.type(await screen.findByLabelText("Name"), "w2");
+    await user.click(screen.getByRole("button", { name: "More options" }));
+    const token = () => screen.getByRole("group", { name: /worker_enrollment_token/ });
+    expect(within(token()).getByLabelText("Agent name")).toHaveValue("w2");
+    expect(screen.getByLabelText("Host key, as a store key")).toHaveValue("proxmox/pve01/w2/host-key");
+    // The store key suggestions leave the server's own keys out.
+    const extra = screen.getByRole("group", { name: /worker_extra_key/ });
+    await user.click(within(extra).getByRole("radio", { name: /store/i }));
+    const options = [...document.querySelectorAll("datalist option")].map((o) => o.getAttribute("value"));
+    expect(options).toContain("shared/token");
+    expect(options).not.toContain("system/agent-ca/private-key");
+    await user.click(within(extra).getByRole("radio", { name: "Leave it out" }));
+
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.clear(screen.getByLabelText("Name"));
+    await user.type(screen.getByLabelText("Name"), "w3");
+    await user.click(screen.getByRole("radio", { name: /small/ }));
+    await user.click(screen.getByRole("button", { name: "More options" }));
+    expect(within(token()).getByLabelText("Agent name")).toHaveValue("w3");
+    expect(screen.getByLabelText("Host key, as a store key")).toHaveValue("proxmox/small/w3/host-key");
+
+    // Typed by hand, it stays through another change of name.
+    await user.clear(within(token()).getByLabelText("Agent name"));
+    await user.type(within(token()).getByLabelText("Agent name"), "builder");
+    await user.clear(screen.getByLabelText("Host key, as a store key"));
+    await user.type(screen.getByLabelText("Host key, as a store key"), "keys/w3-host");
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.type(screen.getByLabelText("Name"), "x");
+    await user.click(screen.getByRole("button", { name: "Review" }));
+    await waitFor(() =>
+      expect(sentPreview(requests)).toMatchObject({
+        name: "w3x", parent: "home/small", hostKey: "keys/w3-host",
+        secrets: { worker_enrollment_token: { generate: "agent-enrollment-token", name: "builder" } },
+      }));
   });
 
   it("keeps the whole form one click further: release and pin, VMID, template, inputs, secrets, access", async () => {

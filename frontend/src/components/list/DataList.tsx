@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { useViewPrefs, type ViewToggle } from "../../lib/viewPrefs";
 import { EmptyState } from "../States";
@@ -312,7 +312,9 @@ export function DataList<T>({ label, rows, columns, rowId, list, groupBy, groupO
         )}
         {footer}
       </div>
-      {peekRow !== undefined && panel ? panel(peekRow) : null}
+      {/* Keyed by the row: moving to another row starts a new panel, so nothing one row's panel holds (a revealed
+          secret, a failed request's message, an open confirmation) is carried to the next. */}
+      {peekRow !== undefined && panel ? <Fragment key={list.peek}>{panel(peekRow)}</Fragment> : null}
     </PanelContext.Provider>
   );
 }

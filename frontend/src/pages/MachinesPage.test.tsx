@@ -29,6 +29,8 @@ function lab(): Inventory {
   const inventory = inventoryOf([media, web]);
   const first = inventory.labs[0].installations[0];
   first.unmanagedGuests = [observed("haos", { vmid: 101 })];
+  // pve01's endpoint is trusted, so its Proxmox opens in the node's named tab.
+  first.trust = { endpoints: ["https://10.0.0.2:8006/"], untrusted: [], trustedAt: "2026-11-01T00:00:00Z", trustedBy: "ops", managementChanged: false };
   first.unmanagedCount = 1;
   inventory.labs[0].installations.push({
     ...first, id: "installation-korriban", address: "home/korriban", name: "korriban", endpoint: "https://10.0.0.3:8006/", guests: [nas], unmanagedGuests: [], unmanagedCount: 0,
@@ -58,7 +60,7 @@ function Where() {
 }
 const where = () => screen.getByTestId("where").textContent;
 
-function show(route = "/machines") {
+function show(route = "/machines", extra: Parameters<typeof mockApi>[0] = {}) {
   const api = mockApi({
     "GET /api/inventory": () => lab(),
     "GET /api/uptime": () => ({ checks: [] }),
@@ -66,6 +68,7 @@ function show(route = "/machines") {
     "GET /api/guests/guest-web": () => detailOf(web),
     "GET /api/guests/guest-nas": () => detailOf(nas),
     "GET /api/runs/run-44": () => new Response(null, { status: 404 }),
+    ...extra,
   });
   renderAt(
     <>
@@ -148,6 +151,39 @@ describe("Machines", () => {
     await table();
     expect(screen.queryByRole("combobox", { name: "Kind" })).toBeNull();
     expect(names()).toEqual(["media", "nas", "web"]);
+  });
+
+  it("conceals a revealed secret again when the panel moves to another machine, by a click or by j and k", async () => {
+    const user = userEvent.setup();
+    const secret = (key: string, usedBy: string[]) => ({
+      key, visibility: "secret", description: null, version: 1, updatedAt: "2026-11-01T00:00:00Z", value: null, usedBy, latestVersion: 1,
+      revoked: false, lines: 1, newerVersion: null, purgeExcluded: false, mustBePlain: false,
+    });
+    show("/machines?peek=guest-web", {
+      "GET /api/variables": () => ({
+        entries: [secret("machines/web/root_password", ["home/pve01/web"]), secret("machines/shared/ssh_key", ["home/pve01/web", "home/pve01/media"])],
+        missing: [], system: [],
+      }),
+      "POST /api/variables/reveal": ({ body }) => ({ values: (body as { keys: string[] }).keys.map((key) => ({ key, value: `clear-${key.split("/").at(-1)}` })) }),
+    });
+    const web = await screen.findByRole("region", { name: "web" });
+    await user.click(await within(web).findByRole("button", { name: "Show Root password" }));
+    await user.click(within(web).getByRole("button", { name: "Show SSH key" }));
+    expect(await within(web).findByText("clear-root_password")).toBeInTheDocument();
+    expect(within(web).getByText("clear-ssh_key")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: "media" }));
+    const media = await screen.findByRole("region", { name: "media" });
+    expect(await within(media).findByRole("button", { name: "Show SSH key" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByText(/^clear-/)).toBeNull();
+
+    // media, nas, web: j twice comes back to web.
+    await user.keyboard("j");
+    await user.keyboard("j");
+    expect(where()).toBe("/machines?peek=guest-web");
+    const again = await screen.findByRole("region", { name: "web" });
+    expect(await within(again).findByRole("button", { name: "Show Root password" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByText(/^clear-/)).toBeNull();
   });
 
   it("opens a failed machine's panel with why first, the run, its services and Escape back to the row", async () => {

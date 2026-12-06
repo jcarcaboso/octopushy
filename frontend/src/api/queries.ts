@@ -1,5 +1,5 @@
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, unwrap } from "./client";
 import type {
   AgentUpdate,
@@ -226,8 +226,9 @@ export function useInstallation(id: string) {
   });
 }
 
-export function useRuns(status: string | null, limit = 100) {
+export function useRuns(status: string | null, limit = 100, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: keys.runs(status),
     queryFn: () =>
       unwrap(api.GET("/api/runs", { params: { query: { status: status ?? undefined, limit } } })),
@@ -342,14 +343,21 @@ export function useSetup() {
   });
 }
 
+/**
+ * The session ended (signed out, or a 401): forget every query but the sign-in state, and every mutation, since a
+ * mutation holds what was sent (a value being set) and what came back.
+ */
+export function forgetSession(client: QueryClient) {
+  client.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.auth[0] });
+  client.getMutationCache().clear();
+  client.setQueryData(keys.auth, signedOut);
+}
+
 export function useLogout() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () => unwrap(api.POST("/api/auth/logout")),
-    onSettled: () => {
-      client.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.auth[0] });
-      client.setQueryData(keys.auth, signedOut);
-    },
+    onSettled: () => forgetSession(client),
   });
 }
 
@@ -696,20 +704,43 @@ export function useSetVariable() {
   });
 }
 
-/** Values come back in the response only: they are never kept in the query cache. */
-export function useRevealVariables() {
-  return useMutation({
-    gcTime: 0,
-    mutationFn: (keys: string[]) => unwrap(api.POST("/api/variables/reveal", { body: { keys } })),
-  });
+/**
+ * A request whose answer is a secret, shaped like a mutation (`mutateAsync`, `isPending`, `error`, `reset`) but kept out
+ * of TanStack Query altogether: a mutation keeps its response in the client's mutation cache for as long as anything
+ * observes it, so a value hidden again would still be there. Here the value goes only to the caller of `mutateAsync`,
+ * which decides how long to hold it; only whether a request is under way and the last error are kept.
+ */
+function useSecretRequest<TVariables, TData>(request: (variables: TVariables) => Promise<TData>) {
+  const [inFlight, setInFlight] = useState(0);
+  const [error, setError] = useState<Error | null>(null);
+  const mutateAsync = useCallback(async (variables: TVariables) => {
+    setInFlight((n) => n + 1);
+    try {
+      const data = await request(variables);
+      setError(null);
+      return data;
+    } catch (caught) {
+      setError(caught instanceof Error ? caught : new Error(String(caught)));
+      throw caught;
+    } finally {
+      setInFlight((n) => n - 1);
+    }
+  }, [request]);
+  const reset = useCallback(() => setError(null), []);
+  return { mutateAsync, isPending: inFlight > 0, error, reset };
 }
 
-/** One version's value, whatever its state, for comparing versions. Like a reveal, it is never kept in the query cache. */
+const revealVariables = (keys: string[]) => unwrap(api.POST("/api/variables/reveal", { body: { keys } }));
+const revealVariableVersion = (body: { key: string; version: number }) => unwrap(api.POST("/api/variables/versions/reveal", { body }));
+
+/** Values come back to the caller only: they are never kept in the query cache or the mutation cache. */
+export function useRevealVariables() {
+  return useSecretRequest(revealVariables);
+}
+
+/** One version's value, whatever its state, for comparing versions. Like a reveal, it is kept in neither cache. */
 export function useRevealVariableVersion() {
-  return useMutation({
-    gcTime: 0,
-    mutationFn: (body: { key: string; version: number }) => unwrap(api.POST("/api/variables/versions/reveal", { body })),
-  });
+  return useSecretRequest(revealVariableVersion);
 }
 
 export function useDeleteVariableVersion() {

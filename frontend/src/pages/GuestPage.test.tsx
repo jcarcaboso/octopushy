@@ -107,6 +107,30 @@ describe("GuestPage", () => {
     expect(within(panel).getByRole("button", { name: "Approve" })).toBeInTheDocument();
   });
 
+  it("shows a deleted folder's notice and the removal run that waits for approval together", async () => {
+    const run = { ...runDetail({ operation: "destroy" }).run, resourceId: "guest-1" };
+    mockApi({
+      "GET /api/guests/guest-1": () => detail({ missingSince: "2026-11-13T08:00:00Z", runs: [run] }, { status: "missing", activeRun: run }),
+      "GET /api/runs/run-1": () => runDetail({ operation: "destroy" }),
+    });
+    renderAt(<GuestPage />, route);
+    expect(await screen.findByRole("region", { name: "Folder deleted" })).toBeInTheDocument();
+    const waiting = await screen.findByRole("region", { name: /waits for your approval/ });
+    expect(await within(waiting).findByRole("button", { name: "Approve" })).toBeInTheDocument();
+  });
+
+  it("shows a machine to attach and its attach run that failed together", async () => {
+    const run = { ...runDetail({ operation: "attach", status: "failed", detail: "VMID 112 is not on pve01." }).run, resourceId: "guest-1" };
+    mockApi({
+      "GET /api/guests/guest-1": () => detail({ attachable: true, runs: [run] }, { status: "failed", lastRun: run }),
+      "GET /api/runs/run-1": () => runDetail({ operation: "attach", status: "failed", detail: "VMID 112 is not on pve01." }),
+    });
+    renderAt(<GuestPage />, route);
+    expect(await screen.findByRole("region", { name: "Not attached" })).toBeInTheDocument();
+    const failed = await screen.findByRole("region", { name: "Failed" });
+    expect(within(failed).getByRole("link", { name: /Open run/ })).toHaveAttribute("href", "/runs/run-1");
+  });
+
   it("shows its size, disks and power from what Proxmox reports and the definition, and in Advanced its SSH check", async () => {
     mockApi({
       "GET /api/guests/guest-1": () => detail({}, { observed }),
@@ -334,6 +358,25 @@ describe("GuestPage", () => {
     await screen.findByRole("heading", { name: "bb", level: 1 });
     await screen.findByText(/is running/);
     expect(screen.queryByRole("button", { name: "update-tools" })).toBeNull();
+  });
+
+  it("offers no action while setup is refused, and every action to a machine not observed, since they reach it over SSH", async () => {
+    const summary = { ...guest("bb", []), id: "guest-1", observed };
+    mockApi({
+      "GET /api/guests/guest-1": () => detail({ configuration: { ...configuration, refused: "Setup needs the host key home/bb/host-key." } }, summary),
+      "GET /api/inventory": () => inventoryOf([summary]),
+    });
+    const first = renderAt(<GuestPage />, route);
+    await screen.findByRole("heading", { name: "bb", level: 1 });
+    expect(await screen.findByText(/Setup needs the host key/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "update-tools" })).toBeNull();
+    first.unmount();
+
+    // Not observed, and the inventory could not be read either.
+    mockApi({ "GET /api/guests/guest-1": () => detail({ configuration }, { ...summary, observed: null }), "GET /api/inventory": () => problem(500, "Down.") });
+    renderAt(<GuestPage />, route);
+    expect(await screen.findByRole("button", { name: "update-tools" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "setup" })).toBeInTheDocument();
   });
 
   it("lists its services, each opening its panel, and its schedules with their next and last runs", async () => {

@@ -33,7 +33,8 @@ import { WorkflowLabel } from "../../components/WorkflowLabel";
 import { credentialsOf } from "../../lib/credentials";
 import { readDefinition, type DefinitionField, type DefinitionSection } from "../../lib/definition";
 import { humanize, machineNoun } from "../../lib/format";
-import { formatPercent, guestKind, nodeEndpoint, opensInBrowser, percentOf, proxmoxGuestUrl, proxmoxLink, runProblemStatuses } from "../../lib/inventory";
+import { busyStatuses, formatPercent, guestKind, nodeEndpoint, opensInBrowser, percentOf, proxmoxGuestUrl, proxmoxLink, runProblemStatuses } from "../../lib/inventory";
+import { machineCanTakeAction } from "../../lib/commands";
 import { paths } from "../../lib/paths";
 import { runTitle } from "../../lib/runs";
 import { formatClock, formatUptime } from "../../lib/time";
@@ -112,8 +113,11 @@ function ActionButtons({ model, actions, className }: { model: MachineModel; act
   );
 }
 
-/** The actions that can start now: none unless the machine can take one (its node answers, it runs, nothing else runs on it). */
-const runnable = (model: Pick<MachineModel, "row" | "detail">): Action[] => (model.row?.canRun ? (model.detail?.configuration?.actions ?? []) : []);
+/** The actions that can start now, by the rule the command bar uses too (lib/commands' machineCanTakeAction). */
+const runnable = ({ guest, row, detail }: Pick<MachineModel, "guest" | "row" | "detail">): Action[] => {
+  const configuration = detail?.configuration;
+  return configuration && machineCanTakeAction(guest, row?.node ?? null, configuration.refused) ? configuration.actions : [];
+};
 
 /**
  * The head's actions. The panel shows the workflow's actions but setup, then Change; setup and Plan are in its menu.
@@ -153,7 +157,7 @@ export function MachineActions({ model, mode }: { model: MachineModel; mode: Mod
 /** What the menu reads from the machine's detail while it is open: the actions not shown as buttons, and Plan. */
 function DetailItems({ guest, row, mode, onAction, onPlan }: { guest: GuestSummary; row: MachineRow | null; mode: Mode | "row"; onAction: (a: Action) => void; onPlan: () => void }) {
   const { data: detail } = useGuest(guest.id);
-  const actions = runnable({ row, detail }).filter((a) => mode === "row" || a.id === "setup");
+  const actions = runnable({ guest: detail?.guest ?? guest, row, detail }).filter((a) => mode === "row" || a.id === "setup");
   return (
     <>
       {mode !== "page"
@@ -307,6 +311,25 @@ function Attach({ model }: { model: MachineModel }) {
   );
 }
 
+/**
+ * The machine's run, when it needs saying: one waiting for approval, one running, and with `failed` one that failed. A
+ * notice that does not end the story (a deleted folder, a machine to attach) shows it underneath.
+ */
+function runNow(model: MachineModel, failed: boolean) {
+  const { guest } = model;
+  const run = guest.activeRun;
+  if (run?.status === "awaiting-approval") return <WaitingRun run={run} />;
+  if (shownState(model).status === "running" || (run && busyStatuses.includes(run.status))) {
+    return (
+      <WhyNote status="running" actions={run ? <Link className="button button--small" to={paths.run(run.id)}>Open run</Link> : null}>
+        {run ? `${runTitle(run)} #${run.number} is running.` : guest.statusDetail}
+      </WhyNote>
+    );
+  }
+  if (failed && runProblemStatuses.includes(guest.status)) return <Failure model={model} />;
+  return null;
+}
+
 /** Why it is not fine, first: gone for good, folder deleted, not attached, waiting, running, node offline, failed, drift, down. */
 function Why({ model }: { model: MachineModel }) {
   const { row, guest, detail } = model;
@@ -330,6 +353,7 @@ function Why({ model }: { model: MachineModel }) {
     );
   }
   if (detail?.missingSince) {
+    // The notice and the removal run together: the run proposed for the deleted folder waits for approval here.
     return (
       <>
         <WhyBlock
@@ -355,19 +379,20 @@ function Why({ model }: { model: MachineModel }) {
           }
         />
         <ErrorMessage error={plan.error} />
+        {runNow(model, true)}
       </>
     );
   }
-  if (detail?.attachable) return <Attach model={model} />;
-  if (guest.activeRun?.status === "awaiting-approval") return <WaitingRun run={guest.activeRun} />;
-  if (s.status === "running") {
-    const run = guest.activeRun;
+  if (detail?.attachable) {
     return (
-      <WhyNote status="running" actions={run ? <Link className="button button--small" to={paths.run(run.id)}>Open run</Link> : null}>
-        {run ? `${runTitle(run)} #${run.number} is running.` : guest.statusDetail}
-      </WhyNote>
+      <>
+        <Attach model={model} />
+        {runNow(model, true)}
+      </>
     );
   }
+  const now = runNow(model, false);
+  if (now) return now;
   if (s.status === "node-offline" && row) {
     return (
       <WhyNote
@@ -579,7 +604,7 @@ function Credentials({ model }: { model: MachineModel }) {
         </Link>
       }
     >
-      <CredentialList credentials={list} label={`Credentials of ${model.guest.name}`} />
+      <CredentialList owner={model.guest.address} credentials={list} label={`Credentials of ${model.guest.name}`} />
     </DetailSection>
   );
 }

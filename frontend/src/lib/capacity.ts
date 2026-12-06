@@ -129,6 +129,9 @@ export function verdictOf(room: Room, best: boolean): Verdict {
   if (nodeOffline(node)) return { status: "offline", label: "Offline", fits: false, best: false };
   if (!node.installation.managed) return { status: "unmanaged", label: "Observed only", fits: false, best: false };
   if (!node.installation.valid) return { status: "invalid", label: "Invalid", fits: false, best: false };
+  // Managed and valid, and still refused: an endpoint to trust, or a host installation.yaml does not declare.
+  const refusal = machineRefusal(node);
+  if (refusal) return { status: node.installation.trust.untrusted.length > 0 ? "awaiting-approval" : "unmanaged", label: refusal, fits: false, best: false };
   if (!room.eligible) return { status: "unchecked", label: "Size not known", fits: false, best: false };
   if (!room.fits) return { status: "cancelled", label: `${room.short} GiB short`, fits: false, best: false };
   const fits = best ? "Best fit" : "Fits";

@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useSearchParams } from "react-router";
-import { nodeOffline } from "../../lib/downNow";
+import { nodeStateOf } from "../../lib/downNow";
 import type { NodeEntry } from "../../lib/inventory";
 import type { ServiceRow } from "../services/rows";
 
@@ -71,10 +71,8 @@ export const groupOrder = (a: string, b: string) => {
   return last(a) - last(b) || a.localeCompare(b);
 };
 
-/** The node's state when it is not fine: Offline, or what its checks say. */
-export function nodeStatus(node: NodeEntry): string | null {
-  if (nodeOffline(node)) return "offline";
-  if (node.state.health === "fine") return null;
-  // The cause is "down", "degraded" or the deploy status, each a status StateMark knows.
-  return node.state.cause ?? "failed";
+/** The node's state when something is wrong with it, as Nodes says it, word included; null when it is fine. */
+export function nodeStatus(node: NodeEntry): { status: string; label?: string } | null {
+  const said = nodeStateOf(node);
+  return said.wrong ? { status: said.status, label: said.label } : null;
 }

@@ -1,5 +1,5 @@
 import { ArrowLeft, GitCommitHorizontal, Plus, RotateCcw, Search, SlidersHorizontal, Wand2 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { changeRefusal, errorMessage } from "../api/client";
 import { useDeploy, useDeployTargets, useNextVmid, useObserveInstallation, usePreviewDeploy, useVariables, useWorkflows } from "../api/queries";
@@ -24,6 +24,7 @@ import { SchemaForm, type FieldIssue } from "./SchemaForm";
 import { StateMark } from "./StateMark";
 import { ErrorMessage, Skeleton } from "./States";
 import { FieldErrors, SecretField } from "./newMachine/fields";
+import { isSystemKey } from "../lib/credentials";
 import { labelsOf, schemaOf, secretNames, sizeFields, startingValue, type SecretState } from "./newMachine/form";
 
 /** A VM Octopushy did not create, offered for attaching from its node: where it is, and what Proxmox calls it. */
@@ -78,10 +79,13 @@ export function NewMachineDialog({ node, size, attach = null, service = false, o
   const lab = useDownNow();
   const [kind, setKind] = useState<"machine" | "service">(service && !attach ? "service" : "machine");
   const title = attach ? `Attach VM ${attach.vmid}` : kind === "service" ? "New service" : "New machine";
-  const loading = targets.isPending || workflows.isPending || !lab.ready;
+  // The inventory that failed is said at once; waiting for it would show the skeleton for ever.
+  const loading = targets.isPending || workflows.isPending || (!lab.ready && !lab.error);
   return (
     <Dialog open onClose={onClose} title={title} size="large">
-      {loading ? (
+      {lab.error ? (
+        <ErrorMessage error={lab.error} title="The nodes could not be loaded" />
+      ) : loading ? (
         <div className="stack">
           <Skeleton height={44} />
           <Skeleton height={120} />
@@ -201,8 +205,11 @@ function NewMachineForm({ targets, workflows, nodes, kind, setKind, attach, star
   const [yamlErrors, setYamlErrors] = useState<string[]>([]);
   const [secrets, setSecrets] = useState<Record<string, SecretState>>({});
   const [accessUser, setAccessUser] = useState(() => (initial ? (readDeployHints(initial.version.ui).accessUser ?? "") : ""));
-  const [hostKey, setHostKey] = useState("");
-  const [sshKey, setSshKey] = useState("");
+  // The access keys as typed by hand; null follows the name and the node.
+  const [typedHostKey, setHostKey] = useState<string | null>(null);
+  const [typedSshKey, setSshKey] = useState<string | null>(null);
+  /** Each secret's labels and agent name as last made from the form: one still equal to it was not typed by hand. */
+  const madeSecrets = useRef<Record<string, Pick<SecretState, "labels" | "agentName">>>({});
   const [approve, setApprove] = useState(false);
   const [issues, setIssues] = useState<FieldIssue[]>([]);
   const [reviewed, setReviewed] = useState<ChangePreview | null>(null);
@@ -217,6 +224,10 @@ function NewMachineForm({ targets, workflows, nodes, kind, setKind, attach, star
   const hardware = isObject(value.hardware) ? value.hardware : {};
   const cores = typeof hardware.cores === "number" ? hardware.cores : 0;
   const memoryMiB = typeof hardware.memory === "number" ? hardware.memory : 0;
+  // The memory as typed, while it still stands for the size in the form: formatting the number back would turn "1." into
+  // "1", so "1.5" could not be typed. A size set elsewhere (a workflow's defaults, the whole form) shows formatted.
+  const [memoryText, setMemoryText] = useState<{ text: string; mib: number } | null>(null);
+  const memoryShown = memoryText && memoryText.mib === memoryMiB ? memoryText.text : memoryMiB ? String(Math.round((memoryMiB / 1024) * 100) / 100) : "";
   const want: Want | null = fields.cores && fields.memory && cores > 0 && memoryMiB > 0 ? { cores, memoryGiB: memoryMiB / 1024 } : null;
 
   // Until a node is picked by hand, the one that fits best: an online, managed node, never one that cannot take it.
@@ -232,6 +243,10 @@ function NewMachineForm({ targets, workflows, nodes, kind, setKind, attach, star
   const address = isService ? `${guest}/${name}` : `${installation}/${name}`;
   // Where the new resource's store keys go, as the server generates them: proxmox/<installation>/<guest>[/<service>], no lab.
   const keyPrefix = `proxmox/${address.slice(address.indexOf("/") + 1)}`;
+  // A workflow that installs Octopushy's own host key needs none, where the installation is set up for snippet uploads. An
+  // attached VM always needs one, and a key to log in with: Octopushy made neither.
+  const hostKey = typedHostKey ?? (version?.setup && (attach || !version.managedHostKey) ? `${keyPrefix}/host-key` : "");
+  const sshKey = typedSshKey ?? (version?.setup && attach ? `${keyPrefix}/ssh-key` : "");
   const blocked = targets.blockedReason;
   const busy = preview.isPending || deploy.isPending;
   const issueAt = (pointer: string) => issues.filter((i) => i.pointer === pointer || i.pointer.startsWith(`${pointer}/`));
@@ -276,37 +291,38 @@ function NewMachineForm({ targets, workflows, nodes, kind, setKind, attach, star
 
   const setSize = (field: "cores" | "memory", text: string) => {
     const number = Number.parseFloat(text.replace(",", "."));
-    const next = field === "cores" ? Math.round(number) : Math.round(number * 1024);
-    setValue((v) => ({ ...v, hardware: { ...(isObject(v.hardware) ? v.hardware : {}), [field]: Number.isFinite(next) && next > 0 ? next : 0 } }));
+    const rounded = field === "cores" ? Math.round(number) : Math.round(number * 1024);
+    const next = Number.isFinite(rounded) && rounded > 0 ? rounded : 0;
+    if (field === "memory") setMemoryText({ text, mib: next });
+    setValue((v) => ({ ...v, hardware: { ...(isObject(v.hardware) ? v.hardware : {}), [field]: next } }));
   };
 
   /** Whether a secret must be given: the workflow requires it, or the form chose what needs it. */
   const isRequired = (secret: string) => Boolean(version?.secrets.includes(secret)) || requiredByForm(hints.secrets[secret], value);
 
-  /** The secrets' state, made the first time: generated where the workflow asks, labels and name from the form or the lab. */
+  /**
+   * The secrets' state: generated where the workflow asks, labels and name from the form or the lab. Made the first time,
+   * and made again each time after for what was not typed by hand, so a name or a node changed since is followed.
+   */
   const settleSecrets = (): Record<string, SecretState> => {
     if (!version) return secrets;
     const next: Record<string, SecretState> = {};
     for (const secret of secretNames(version, hints)) {
-      if (secrets[secret]) {
-        next[secret] = secrets[secret]!;
-        continue;
-      }
       const hint = hints.secrets[secret] ?? {};
-      const labels = valueAt(value, hint.labels);
-      const agentName = valueAt(value, hint.name);
-      next[secret] = {
-        mode: hint.generate ? "generate" : version.secrets.includes(secret) || requiredByForm(hint, value) ? "store" : "none",
-        store: "",
-        labels: (Array.isArray(labels) ? labels.filter((l): l is string => typeof l === "string") : (target?.agentLabels ?? [])).join(", "),
-        agentName: typeof agentName === "string" && agentName ? agentName : name,
+      const formLabels = valueAt(value, hint.labels);
+      const formName = valueAt(value, hint.name);
+      const made = {
+        labels: (Array.isArray(formLabels) ? formLabels.filter((l): l is string => typeof l === "string") : (target?.agentLabels ?? [])).join(", "),
+        agentName: typeof formName === "string" && formName ? formName : name,
       };
+      const held = secrets[secret];
+      const before = madeSecrets.current[secret];
+      next[secret] = held
+        ? { ...held, labels: held.labels === before?.labels ? made.labels : held.labels, agentName: held.agentName === before?.agentName ? made.agentName : held.agentName }
+        : { mode: hint.generate ? "generate" : version.secrets.includes(secret) || requiredByForm(hint, value) ? "store" : "none", store: "", ...made };
+      madeSecrets.current[secret] = made;
     }
     setSecrets(next);
-    // A workflow that installs Octopushy's own host key needs none, where the installation is set up for snippet uploads. An
-    // attached VM always needs one, and a key to log in with: Octopushy made neither.
-    if (version.setup && !hostKey && (attach || !version.managedHostKey)) setHostKey(`${keyPrefix}/host-key`);
-    if (version.setup && attach && !sshKey) setSshKey(`${keyPrefix}/ssh-key`);
     return next;
   };
 
@@ -327,11 +343,7 @@ function NewMachineForm({ targets, workflows, nodes, kind, setKind, attach, star
       }
     }
     const section = (key: string) => (isObject(value[key]) ? (value[key] as Record<string, unknown>) : null);
-    // The keys as settleSecrets fills them, for a review asked before its state is set.
-    const access = {
-      hostKey: hostKey || (version!.setup && (attach || !version!.managedHostKey) ? `${keyPrefix}/host-key` : ""),
-      sshKey: sshKey || (version!.setup && attach ? `${keyPrefix}/ssh-key` : ""),
-    };
+    const access = { hostKey, sshKey };
     return {
       kind: isService ? "create-service" : "create-guest",
       baseCommit: targets.baseCommit!,
@@ -561,7 +573,7 @@ function NewMachineForm({ targets, workflows, nodes, kind, setKind, attach, star
           {!isService && fields.memory ? (
             <div className="field">
               <label htmlFor="nm-memory">Memory, GiB</label>
-              <input id="nm-memory" inputMode="decimal" autoComplete="off" value={memoryMiB ? String(Math.round((memoryMiB / 1024) * 100) / 100) : ""}
+              <input id="nm-memory" inputMode="decimal" autoComplete="off" value={memoryShown}
                 onChange={(e) => setSize("memory", e.target.value)} />
             </div>
           ) : null}
@@ -711,7 +723,7 @@ function NewMachineForm({ targets, workflows, nodes, kind, setKind, attach, star
           {Object.keys(secrets).length === 0 ? <p className="small">This workflow takes no secrets.</p> : null}
           {Object.entries(secrets).map(([secret, state]) => (
             <SecretField key={secret} secret={secret} state={state} required={isRequired(secret)} hint={hints.secrets[secret] ?? {}}
-              keys={(variables.data?.entries ?? []).map((v) => v.key)} storeKey={`${keyPrefix}/${secret}`}
+              keys={(variables.data?.entries ?? []).map((v) => v.key).filter((k) => !isSystemKey(k))} storeKey={`${keyPrefix}/${secret}`}
               issues={issueAt(`/secrets/${secret}`)} onChange={(next) => setSecrets((s) => ({ ...s, [secret]: next }))} />
           ))}
           {version.setup ? (

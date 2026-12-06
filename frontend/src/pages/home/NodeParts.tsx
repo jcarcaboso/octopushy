@@ -95,7 +95,7 @@ export function NodeOfflineLine({ node, count }: { node: NodeEntry; count?: bool
 /** A node on Home's strip: CPU and memory now, or Offline with Wake. The whole card opens its panel. */
 export function NodeCard({ node }: { node: NodeEntry }) {
   const status = nodeStatus(node);
-  const offline = status === "offline";
+  const offline = status?.status === "offline";
   return (
     <li className="hnode hcard">
       <div className="hnode__head">
@@ -103,7 +103,7 @@ export function NodeCard({ node }: { node: NodeEntry }) {
         <Link className="hnode__name hcard__link" to={paths.nodePeek(nodeId(node))}>
           {node.host.name}
         </Link>
-        <span className="hnode__end">{status ? <StateMark status={status} /> : plural(node.machines.length, "machine")}</span>
+        <span className="hnode__end">{status ? <StateMark status={status.status} label={status.label} /> : plural(node.machines.length, "machine")}</span>
       </div>
       {offline ? <NodeOfflineLine node={node} count /> : <NodeMeters node={node} />}
     </li>

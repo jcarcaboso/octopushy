@@ -78,3 +78,11 @@ export function renderAt(ui: ReactElement, { path, route }: { path: string; rout
   );
   return { ...rendered, client };
 }
+
+/** Everything a query client holds: each query's data, and each mutation's variables, data and error. */
+export function clientHolds(client: QueryClient): string {
+  return JSON.stringify({
+    queries: client.getQueryCache().getAll().map((q) => q.state.data),
+    mutations: client.getMutationCache().getAll().map((m) => [m.state.variables, m.state.data, String(m.state.error)]),
+  });
+}

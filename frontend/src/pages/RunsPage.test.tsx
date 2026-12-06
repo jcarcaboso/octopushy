@@ -110,7 +110,9 @@ it("keeps Waiting for you to runs waiting for approval, as the top bar counts th
 
 it("approves a waiting run from the list with the step and fingerprint the list showed", async () => {
   const { requests } = show([waiting]);
-  await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
+  // Each row's buttons say which run they decide.
+  expect(await screen.findByRole("button", { name: "Reject Provision bb" })).toBeInTheDocument();
+  await userEvent.click(await screen.findByRole("button", { name: "Approve Provision bb" }));
   const dialog = await screen.findByRole("dialog", { name: "Approve run #49?" });
   expect(within(dialog).getByText(/1 to update/)).toBeInTheDocument();
   await userEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
@@ -134,6 +136,32 @@ it("approves every waiting run shown, each with its own fingerprint, after one c
   const dialog = await screen.findByRole("dialog", { name: "Approve 2 runs?" });
   expect(within(dialog).getByText(/Provision bb/)).toBeInTheDocument();
   expect(within(dialog).getByText(/Provision dns/)).toBeInTheDocument();
+  await userEvent.click(within(dialog).getByRole("button", { name: "Approve 2" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(requests.filter((r) => r.method === "POST").map((r) => [r.path, r.body])).toEqual([
+    ["/api/runs/run-49/steps/step-approval/approve", { planSha256: sha, note: null }],
+    ["/api/runs/run-52/steps/step-approval/approve", { planSha256: "b".repeat(64), note: null }],
+  ]);
+});
+
+it("approves exactly the runs and fingerprints the dialog opened with, whatever a refetch brings meanwhile", async () => {
+  const late = run(53, { ...waitingToo, id: "run-53", number: 53, address: "home/pve01/late" });
+  let runs = [waiting, waitingToo];
+  const { requests } = mockApi({
+    "GET /api/runs": () => runs,
+    "POST /api/runs/run-49/steps/step-approval/approve": () => undefined,
+    "POST /api/runs/run-52/steps/step-approval/approve": () => undefined,
+    "POST /api/runs/run-53/steps/step-approval/approve": () => undefined,
+  });
+  const { client } = renderAt(<RunsPage />, { path: "/runs", route: "/runs" });
+  await userEvent.click(await screen.findByRole("button", { name: "Approve all 2" }));
+  const dialog = await screen.findByRole("dialog", { name: "Approve 2 runs?" });
+  // While it is open a run appears, and run 52 is planned again with another fingerprint.
+  const replanned = { ...waitingToo, steps: [step("plan", "succeeded"), step("approval", "awaiting-approval", { planSha256: "c".repeat(64) }), step("apply", "pending")] };
+  runs = [waiting, replanned, late];
+  await client.refetchQueries({ queryKey: ["runs"] });
+  expect(await screen.findByRole("button", { name: "Approve all 3" })).toBeInTheDocument();
+  expect(within(dialog).queryByText(/Provision late/)).toBeNull();
   await userEvent.click(within(dialog).getByRole("button", { name: "Approve 2" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(requests.filter((r) => r.method === "POST").map((r) => [r.path, r.body])).toEqual([
@@ -169,6 +197,18 @@ it("cancels a run in progress after a confirmation, and offers nothing for one t
   await userEvent.click(await screen.findByRole("button", { name: "Cancel the run" }));
   await waitFor(() => expect(requests.some((r) => r.method === "POST")).toBe(true));
   expect(requests.filter((r) => r.method === "POST").map((r) => r.path)).toEqual(["/api/runs/run-50/cancel"]);
+});
+
+it("offers Cancel on a blocked run that can be cancelled, under Needs attention", async () => {
+  const blocked = run(60, { status: "blocked", finishedAt: null, address: "home/pve01/web", canCancel: true });
+  const stuck = run(61, { status: "uncertain", finishedAt: null, address: "home/pve01/db", canCancel: false });
+  const { requests } = mockApi({ "GET /api/runs": () => [blocked, stuck], "POST /api/runs/run-60/cancel": () => undefined });
+  renderAt(<RunsPage />, { path: "/runs", route: "/runs" });
+  const attention = await screen.findByRole("list", { name: "Needs attention" });
+  expect(within(attention).getAllByRole("button", { name: /^Cancel / }).map((b) => b.getAttribute("aria-label"))).toEqual(["Cancel Provision web"]);
+  await userEvent.click(within(attention).getByRole("button", { name: "Cancel Provision web" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Cancel the run" }));
+  await waitFor(() => expect(requests.filter((r) => r.method === "POST").map((r) => r.path)).toEqual(["/api/runs/run-60/cancel"]));
 });
 
 it("offers Force stop on a run in progress only where its agent can stop it, behind a confirmation", async () => {

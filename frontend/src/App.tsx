@@ -1,9 +1,9 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from "react-router";
 import { setUnauthorizedHandler } from "./api/client";
 import { createQueryClient } from "./api/queryClient";
-import { keys, signedOut } from "./api/queries";
+import { forgetSession } from "./api/queries";
 import { Layout } from "./components/Layout";
 import { ViewPrefsProvider } from "./components/ViewPrefsProvider";
 import { paths } from "./lib/paths";
@@ -50,6 +50,16 @@ function MovedSettings() {
   return <Navigate to={params.get("tab") === "backup" ? paths.backup : paths.tokens} replace />;
 }
 
+/**
+ * A page for one thing, started afresh when the address moves to another thing in place (a link from one service's page
+ * to another's): without the key React keeps the page's state, so a secret revealed or a failed request's message on one
+ * would stay on screen for the next.
+ */
+function PerId({ children }: { children: ReactNode }) {
+  const { id } = useParams();
+  return <Fragment key={id}>{children}</Fragment>;
+}
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -65,16 +75,16 @@ export function AppRoutes() {
         {/* Until each page is rebuilt, the old one is mounted at its new address. */}
         <Route index element={<HomePage />} />
         <Route path="services" element={<ServicesPage />} />
-        <Route path="services/:id" element={<ServicePage />} />
+        <Route path="services/:id" element={<PerId><ServicePage /></PerId>} />
         <Route path="services/:id/change" element={<ChangeEditorPage />} />
         <Route path="machines" element={<MachinesPage />} />
-        <Route path="machines/:id" element={<GuestPage />} />
+        <Route path="machines/:id" element={<PerId><GuestPage /></PerId>} />
         <Route path="machines/:id/change" element={<ChangeEditorPage />} />
         <Route path="nodes" element={<NodesPage />} />
-        <Route path="nodes/:id" element={<NodePage />} />
+        <Route path="nodes/:id" element={<PerId><NodePage /></PerId>} />
         <Route path="runs" element={<RunsPage />} />
-        <Route path="runs/:id" element={<RunPage />} />
-        <Route path="changes/:id" element={<ChangePage />} />
+        <Route path="runs/:id" element={<PerId><RunPage /></PerId>} />
+        <Route path="changes/:id" element={<PerId><ChangePage /></PerId>} />
         <Route path="vault" element={<VaultPage />} />
         <Route path="deploy" element={<DeployRedirect />} />
         <Route path="system" element={<SystemLayout />}>
@@ -123,8 +133,7 @@ export function App() {
     // A 401 from any call means the session ended: forget the data and sign in again.
     setUnauthorizedHandler(() => {
       void client.cancelQueries();
-      client.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.auth[0] });
-      client.setQueryData(keys.auth, signedOut);
+      forgetSession(client);
     });
     return () => setUnauthorizedHandler(null);
   }, [client]);

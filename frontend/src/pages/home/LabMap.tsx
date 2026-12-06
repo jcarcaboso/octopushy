@@ -81,7 +81,7 @@ function NodeColumn({ node, rows }: { node: NodeEntry; rows: Map<string, Service
   const { show } = useViewPrefs();
   const id = useId();
   const status = nodeStatus(node);
-  const offline = status === "offline";
+  const offline = status?.status === "offline";
   return (
     <section className={offline ? "mapn mapn--off" : "mapn"} aria-labelledby={id}>
       <Link className="mapn__head" to={paths.nodePeek(nodeId(node))}>
@@ -89,7 +89,7 @@ function NodeColumn({ node, rows }: { node: NodeEntry; rows: Map<string, Service
         <h3 className="mapn__name" id={id}>
           {node.host.name}
         </h3>
-        {status ? <StateMark status={status} /> : null}
+        {status ? <StateMark status={status.status} label={status.label} /> : null}
       </Link>
       {offline ? (
         <NodeOfflineLine node={node} />

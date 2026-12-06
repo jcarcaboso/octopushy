@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GuestSummary, InstallationSummary, Inventory, Repository, RunSummary, ServiceSummary } from "../api/types";
-import { commands, searchCommands, type CommandInput } from "./commands";
+import { commands, machineCanTakeAction, searchCommands, type CommandInput } from "./commands";
 import { buildTree } from "./inventory";
 
 const at = "2026-12-06T08:00:00Z";
@@ -79,6 +79,19 @@ describe("the command bar's commands", () => {
     expect(all).not.toContain("update-tools cold");
     // Things can still be jumped to.
     expect(all).toEqual(expect.arrayContaining(["samba", "nas", "korriban", "wiki"]));
+  });
+
+  it("offers a machine's actions without an observation, as its panel does, since they reach it over SSH; never a deploy", () => {
+    const base = input();
+    const pve01 = base.nodes.find((n) => n.installation.name === "pve01")!;
+    const apps = pve01.machines.find((m) => m.guest.name === "apps")!;
+    const unobserved = { ...apps, guest: { ...apps.guest, observed: null } };
+    const nodes = base.nodes.map((n) => (n === pve01 ? { ...n, machines: n.machines.map((m) => (m === apps ? unobserved : m)) } : n));
+    const all = labels(commands({ ...base, nodes }));
+    expect(all).toContain("update-tools apps");
+    expect(all).not.toContain("Deploy fleet");
+    expect(machineCanTakeAction(unobserved.guest, null, null)).toBe(true);
+    expect(machineCanTakeAction(unobserved.guest, pve01, "Setup is refused: the host key is not set.")).toBe(false);
   });
 
   it("carries whether a machine action is destructive to its confirmation", () => {

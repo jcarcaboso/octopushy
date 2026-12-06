@@ -122,6 +122,21 @@ describe("ServicePage", () => {
     expect(within(panel).getByRole("button", { name: "Approve" })).toBeInTheDocument();
   });
 
+  it("shows a deleted folder's notice and the removal run that waits for approval together", async () => {
+    const run = runDetail({ operation: "remove", resourceId: "svc-1", resourceKind: "service" });
+    mockApi({
+      "GET /api/services/svc-1": () => {
+        const d = detail({ missingSince: "2026-11-02T08:00:00Z", removable: true, runs: [run.run] }, "missing");
+        return { ...d, service: { ...d.service, activeRun: run.run } };
+      },
+      "GET /api/runs/run-1": () => run,
+    });
+    renderAt(<ServicePage />, route);
+    expect(await screen.findByRole("region", { name: "Folder deleted" })).toBeInTheDocument();
+    const waiting = await screen.findByRole("region", { name: /waits for your approval/ });
+    expect(await within(waiting).findByRole("button", { name: "Approve" })).toBeInTheDocument();
+  });
+
   it("says why a deploy failed: the step's error, the log's last lines, Open run and Deploy again", async () => {
     const failed = runDetail({ id: "run-5", number: 5, operation: "pipeline", resourceId: "svc-1", resourceKind: "service", status: "failed", detail: "The deploy stage failed." });
     const step = { ...failed.steps[0], id: "step-play", name: "playbook", status: "failed" };
