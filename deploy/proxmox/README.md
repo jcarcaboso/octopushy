@@ -477,7 +477,8 @@ publishes `backend-<version>`, `frontend-<version>`, and `agent-<version>`.
 
 ## Service icons
 
-`octopushy-update` replaces `compose.yaml`, so map a folder of icons for the Services page in
+A service shows the built-in logo of its name with no setup. For logos of your own:
+`octopushy-update` replaces `compose.yaml`, so map a folder of icons in
 `/opt/octopushy/compose.override.yaml`, which Compose reads too and updates leave alone. The folder must be in the
 container first, for example as a read-only mount point: `pct set <ctid> -mp1 /mnt/nas/icons,mp=/srv/icons,ro=1`. Proxmox does not snapshot a container with a host directory as a mount point, so `octopushy-update` then needs `--no-snapshot`. Then:
 

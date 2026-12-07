@@ -7,7 +7,7 @@ using Octopushy.Server.Data;
 
 namespace Octopushy.Server.Icons;
 
-/// <summary>The icons the Services page shows: the icons directory, and each service's own. See docs/service-icons.md.</summary>
+/// <summary>The icons the Services page shows: the icons directory, the built-in logos, and each service's own. See docs/service-icons.md.</summary>
 public static class IconEndpoints
 {
     public const int MaxPictureBytes = 1024 * 1024;
@@ -16,7 +16,7 @@ public static class IconEndpoints
 
     public static void MapIcons(this RouteGroupBuilder api)
     {
-        api.MapGet("/icons", (IconDirectory icons) => TypedResults.Ok(new IconNamesDto(icons.Names())))
+        api.MapGet("/icons", (IconDirectory icons) => TypedResults.Ok(new IconNamesDto(icons.Names(), icons.BuiltInNames())))
             .WithTags("Inventory")
             .WithName("listIcons");
 
@@ -73,7 +73,8 @@ public static class IconEndpoints
             IconDirectory icons, OctopushyDb db, TimeProvider clock, CancellationToken ct) =>
         {
             if (!icons.Has(choice.Name))
-                return TypedResults.Problem(title: $"The icons directory has no file '{choice.Name}'.", statusCode: StatusCodes.Status400BadRequest);
+                return TypedResults.Problem(title: $"There is no icon '{choice.Name}': it is neither a file of the icons directory nor a built-in logo.",
+                    statusCode: StatusCodes.Status400BadRequest);
             if (await IconOfAsync(db, id, ct) is not { } icon)
                 return TypedResults.NotFound();
             (icon.Name, icon.Picture, icon.ContentType, icon.SetAt) = (choice.Name, null, null, clock.GetUtcNow());

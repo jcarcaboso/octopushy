@@ -7,6 +7,7 @@ import type {
   Repository, Revision, RunDetail, RunSummary, ServiceDetail, ServiceSummary, Variable, VariableVersion, Variables,
   WorkflowCatalog, WorkflowVersion,
 } from "../src/api/types.ts";
+import { builtInMatch, builtInNames } from "./builtinIcons.ts";
 import { ago, headCommit, hex, isFinished, labRepository, resources, runs, summary, workflowsRepository } from "./runs.ts";
 
 const gib = 1024 ** 3;
@@ -228,13 +229,14 @@ export const otherServices: {
   { id: "svc-open-webui", guest: "pve01-ai", name: "open-webui", workflow: "compose-app@1", links: ["https://chat.ops.example.org/"] },
 ];
 
-// Icons: the predefined files, as if an operator mapped a folder of them. traefik, jellyfin, samba, fleet and open-webui
-// match by name; app, technitium and proxmox-backup have no match and show their letter.
+// Icons: two files as if an operator mapped a folder of their own, and behind them the built-in logos. samba and fleet
+// take the folder's file; traefik, jellyfin, technitium and open-webui find a built-in logo by name; app and
+// proxmox-backup find none and show their letter.
 
-export const iconNames = [
-  "adguard.svg", "fleet.svg", "gitea.svg", "grafana.svg", "home-assistant.svg", "jellyfin.svg", "nextcloud.svg", "open-webui.svg",
-  "proxmox.svg", "samba.svg", "traefik.svg", "vaultwarden.svg",
-];
+export const iconNames = ["fleet.svg", "samba.svg"];
+
+/** A name a service can be given: a file of the folder, or a built-in logo. */
+export const hasIcon = (name: string) => iconNames.includes(name) || builtInNames.includes(name);
 
 /** Each service's own icon, set from the page: an uploaded picture or a chosen file. */
 export const ownIcons = new Map<string, { picture: { type: string; bytes: Uint8Array; version: number } } | { chosen: string }>();
@@ -247,13 +249,15 @@ export function iconSvg(name: string): string {
     `<text x="24" y="31" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="600" fill="#fff">${letters}</text></svg>`;
 }
 
-/** The server's order: an uploaded picture, a chosen file still there, the file named after the service, else none. */
+/** The server's order: an uploaded picture, a chosen icon still there, the file named after the service, the built-in logo of its name, else none. */
 function iconOf(id: string, name: string): ServiceSummary["icon"] {
   const own = ownIcons.get(id);
   if (own && "picture" in own) return { url: `/api/services/${id}/icon?v=${own.picture.version}`, source: "picture" };
-  if (own && iconNames.includes(own.chosen)) return { url: `/api/icons/${own.chosen}`, source: "chosen" };
+  if (own && hasIcon(own.chosen)) return { url: `/api/icons/${own.chosen}`, source: "chosen" };
   const match = iconNames.find((n) => n.replace(/\.[^.]+$/, "") === name);
-  return match ? { url: `/api/icons/${match}`, source: "name" } : null;
+  if (match) return { url: `/api/icons/${match}`, source: "name" };
+  const logo = builtInMatch(name);
+  return logo ? { url: `/api/icons/${logo}`, source: iconNames.includes(logo) ? "name" : "builtin" } : null;
 }
 
 const guestAddressOf = (id: string) => {

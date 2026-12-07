@@ -9765,11 +9765,18 @@
       },
       "IconNamesDto": {
         "required": [
-          "names"
+          "names",
+          "builtIn"
         ],
         "type": "object",
         "properties": {
           "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "builtIn": {
             "type": "array",
             "items": {
               "type": "string"

@@ -578,16 +578,20 @@ public sealed record ServiceIconDto(
     /// <summary>Where the browser loads it: a path on this origin.</summary>
     string Url,
     /// <summary>
-    /// <c>picture</c>: uploaded for the service. <c>chosen</c>: a file of the icons directory picked for it. <c>name</c>: the
-    /// file of the icons directory named after the service.
+    /// <c>picture</c>: uploaded for the service. <c>chosen</c>: a file of the icons directory or a built-in logo picked for it.
+    /// <c>name</c>: the file of the icons directory named after the service. <c>builtin</c>: the built-in logo of its name.
     /// </summary>
     string Source);
 
-/// <summary>Picks a file of the icons directory for a service.</summary>
+/// <summary>Picks a file of the icons directory or a built-in logo for a service.</summary>
 public sealed record ServiceIconChoice(string Name);
 
-/// <summary>The files of the icons directory, sorted.</summary>
-public sealed record IconNamesDto(IReadOnlyList<string> Names);
+/// <summary>The icons a service can be given by name, each list sorted.</summary>
+public sealed record IconNamesDto(
+    /// <summary>The files of the icons directory.</summary>
+    IReadOnlyList<string> Names,
+    /// <summary>The built-in logos no file of the icons directory stands in for.</summary>
+    IReadOnlyList<string> BuiltIn);
 
 public sealed record ServiceStageDto(string Name, string Executor);
 

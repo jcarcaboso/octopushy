@@ -13,8 +13,8 @@ using Services = Octopushy.Tests.Definitions.ServiceDefinitionTests;
 namespace Octopushy.Tests.Server;
 
 /// <summary>
-/// The icon the Services page shows for a service: a picture uploaded for it, a file of the icons directory chosen for it, or
-/// the file named after it. See docs/service-icons.md.
+/// The icon the Services page shows for a service: a picture uploaded for it, a file of the icons directory or a built-in logo
+/// chosen for it, the file named after it, or the built-in logo of its name. See docs/service-icons.md.
 /// </summary>
 public class ServiceIconTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
@@ -172,7 +172,7 @@ public class ServiceIconTests(PostgresFixture postgres) : IClassFixture<Postgres
     }
 
     [Fact]
-    public async Task Only_a_file_of_the_icons_directory_can_be_chosen_or_served()
+    public async Task Only_a_file_of_the_icons_directory_or_a_built_in_logo_can_be_chosen_or_served()
     {
         await using var lab = await StartAsync();
         lab.Write("x.svg");
@@ -196,6 +196,55 @@ public class ServiceIconTests(PostgresFixture postgres) : IClassFixture<Postgres
         File.Delete(Path.Combine(lab.Icons, "x.svg"));
         File.CreateSymbolicLink(Path.Combine(lab.Icons, "x.svg"), Path.Combine(lab.Server.DataDirectory, "outside.svg"));
         Assert.Equal(HttpStatusCode.NotFound, (await lab.Client.GetAsync("/api/icons/x.svg")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_service_with_nothing_set_shows_the_built_in_logo_of_its_name_and_the_icons_directory_comes_first()
+    {
+        await using var lab = await StartAsync(repository: test =>
+        {
+            test.Write(Services.ServiceFile.Replace("/web/", "/grafana/"), Services.Service);
+            test.Write(Services.ServiceFile.Replace("/web/", "/pihole/"), Services.Service);
+        });
+        static (string, string) Of(JsonNode? icon) => (icon!["url"]!.GetValue<string>(), icon["source"]!.GetValue<string>());
+
+        // By its name, or by the one logo whose name has the same letters and digits; a name no logo has shows none.
+        Assert.Equal(("/api/icons/grafana.svg", "builtin"), Of(await lab.IconAsync("grafana")));
+        Assert.Equal(("/api/icons/pi-hole.svg", "builtin"), Of(await lab.IconAsync("pihole")));
+        Assert.Null(await lab.IconAsync());
+
+        var logo = await lab.Client.GetAsync("/api/icons/grafana.svg");
+        Assert.Equal(HttpStatusCode.OK, logo.StatusCode);
+        Assert.Equal("image/svg+xml", logo.Content.Headers.ContentType!.MediaType);
+        var shipped = await logo.Content.ReadAsByteArrayAsync();
+        Assert.True(Octopushy.Server.Icons.IconEndpoints.Matches("image/svg+xml", shipped));
+        Assert.Equal("default-src 'none'; style-src 'unsafe-inline'; sandbox", logo.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Equal("nosniff", logo.Headers.GetValues("X-Content-Type-Options").Single());
+
+        var listing = (await lab.Client.GetFromJsonAsync<JsonObject>("/api/icons"))!;
+        Assert.Empty(listing["names"]!.AsArray());
+        var builtIn = listing["builtIn"]!.AsArray().Select(n => n!.GetValue<string>()).ToList();
+        Assert.Contains("grafana.svg", builtIn);
+        Assert.Equal(builtIn.Order(StringComparer.Ordinal), builtIn);
+
+        // A built-in logo can be chosen for a service of another name.
+        Assert.Equal(HttpStatusCode.NoContent, (await lab.ChooseAsync("vaultwarden.svg")).StatusCode);
+        Assert.Equal(("/api/icons/vaultwarden.svg", "chosen"), Of(await lab.IconAsync()));
+        Assert.Equal(HttpStatusCode.NoContent, (await lab.Client.DeleteAsync($"/api/services/{lab.Service}/icon")).StatusCode);
+        Assert.Null(await lab.IconAsync());
+
+        // The operator's own files win: one named after the service, and one with a logo's name stands in for it.
+        lab.Write("grafana.png", Png);
+        lab.Write("pi-hole.svg");
+        lab.Later();
+        Assert.Equal(("/api/icons/grafana.png", "name"), Of(await lab.IconAsync("grafana")));
+        Assert.Equal(("/api/icons/pi-hole.svg", "name"), Of(await lab.IconAsync("pihole")));
+        Assert.Equal(Svg, await lab.Client.GetByteArrayAsync("/api/icons/pi-hole.svg"));
+        Assert.Equal(shipped, await lab.Client.GetByteArrayAsync("/api/icons/grafana.svg"));
+        listing = (await lab.Client.GetFromJsonAsync<JsonObject>("/api/icons"))!;
+        Assert.Equal(["grafana.png", "pi-hole.svg"], listing["names"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.DoesNotContain("pi-hole.svg", listing["builtIn"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Contains("grafana.svg", listing["builtIn"]!.AsArray().Select(n => n!.GetValue<string>()));
     }
 
     [Fact]

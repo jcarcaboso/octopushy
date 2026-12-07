@@ -1603,7 +1603,14 @@
   overflow-x: auto;
 }
 
-/* The predefined icons in the icon dialog. */
+/* The icons to choose from in the icon dialog: the operator's own files, then the built-in logos. */
+.icon-grid__title {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
 .icon-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));

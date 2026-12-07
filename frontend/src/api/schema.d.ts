@@ -2205,6 +2205,7 @@ export interface components {
         IFormFile: string;
         IconNamesDto: {
             names: string[];
+            builtIn: string[];
         };
         InstallationDetailDto: {
             installation: components["schemas"]["InstallationSummaryDto"];

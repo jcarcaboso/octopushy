@@ -278,10 +278,15 @@ describe("ServicePage", () => {
       return { ...d, service: { ...d.service, icon } };
     };
 
-    async function open(icon: ServiceSummary["icon"], names: string[] = ["alpha.svg", "beta.png"], extra: Parameters<typeof mockApi>[0] = {}) {
+    async function open(
+      icon: ServiceSummary["icon"],
+      names: string[] = ["alpha.svg", "beta.png"],
+      extra: Parameters<typeof mockApi>[0] = {},
+      builtIn: string[] = [],
+    ) {
       const api = mockApi({
         "GET /api/services/svc-1": () => withIcon(icon),
-        "GET /api/icons": () => ({ names }),
+        "GET /api/icons": () => ({ names, builtIn }),
         "GET /api/inventory": () => new Response(null, { status: 404 }),
         ...extra,
       });
@@ -296,6 +301,7 @@ describe("ServicePage", () => {
         [{ url: "/api/services/svc-1/icon?v=3", source: "picture" }, "Uploaded picture"],
         [{ url: "/api/icons/alpha.svg", source: "chosen" }, "Chosen: alpha.svg"],
         [{ url: "/api/icons/app.svg", source: "name" }, "Matches the service's name: app.svg"],
+        [{ url: "/api/icons/pi-hole.svg", source: "builtin" }, "Built-in logo: pi-hole"],
         [null, "No icon: the page shows its first letter"],
       ];
       for (const [icon, line] of cases) {
@@ -330,16 +336,44 @@ describe("ServicePage", () => {
       expect(within(dialog).queryByText(/more: keep typing/)).toBeNull();
     });
 
-    it("says so when there are no predefined icons", async () => {
+    it("offers the built-in logos alone under no heading, and finds one typed without its dashes", async () => {
+      const { dialog, requests } = await open(null, [], { "PUT /api/services/svc-1/icon/predefined": () => undefined }, ["grafana.svg", "pi-hole.svg", "traefik.svg"]);
+      expect(within(dialog).getAllByRole("listitem")).toHaveLength(3);
+      expect(within(dialog).queryByRole("heading", { name: "Built in" })).toBeNull();
+      expect(within(dialog).getByRole("link", { name: "selfh.st/icons" })).toHaveAttribute("href", "https://selfh.st/icons");
+      await userEvent.type(within(dialog).getByRole("searchbox", { name: "Find an icon" }), "Pi hole");
+      expect(within(dialog).getAllByRole("listitem")).toHaveLength(1);
+      await userEvent.click(within(dialog).getByRole("button", { name: "pi-hole.svg" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(requests.find((r) => r.method === "PUT")).toMatchObject({ path: "/api/services/svc-1/icon/predefined", body: { name: "pi-hole.svg" } });
+    });
+
+    it("keeps the operator's own files apart from the built-in logos, each list with its own limit", async () => {
+      const builtIn = Array.from({ length: 70 }, (_, i) => `logo-${String(i).padStart(2, "0")}.svg`);
+      const { dialog } = await open(null, ["alpha.svg", "beta.png"], {}, builtIn);
+      const folder = within(dialog).getByRole("group", { name: "Your icons folder" });
+      const shipped = within(dialog).getByRole("group", { name: "Built in" });
+      expect(within(folder).getAllByRole("listitem")).toHaveLength(2);
+      expect(within(shipped).getAllByRole("listitem")).toHaveLength(60);
+      expect(within(shipped).getByText("10 more: keep typing")).toBeInTheDocument();
+      await userEvent.type(within(dialog).getByRole("searchbox", { name: "Find an icon" }), "alp");
+      expect(within(dialog).getAllByRole("listitem")).toHaveLength(1);
+      expect(within(dialog).queryByRole("group", { name: "Built in" })).toBeNull();
+      await userEvent.type(within(dialog).getByRole("searchbox", { name: "Find an icon" }), "zzz");
+      expect(within(dialog).getByText("No icon matches.")).toBeInTheDocument();
+    });
+
+    it("says so when there is nothing to choose from", async () => {
       const { dialog } = await open(null, []);
-      expect(within(dialog).getByText(/^No predefined icons\. Map a folder of images/)).toBeInTheDocument();
+      expect(within(dialog).getByText("There are no icons to choose from.")).toBeInTheDocument();
       expect(within(dialog).queryByRole("searchbox")).toBeNull();
       expect(within(dialog).queryByRole("list")).toBeNull();
+      expect(within(dialog).queryByRole("link", { name: "selfh.st/icons" })).toBeNull();
     });
 
     it("refuses a picture that is too large or of another type without a request", async () => {
       const { dialog, requests } = await open(null);
-      const input = within(dialog).getByLabelText("Picture");
+      const input = within(dialog).getByLabelText("Upload a picture");
       await userEvent.upload(input, new File([new Uint8Array(1024 * 1024 + 1)], "big.png", { type: "image/png" }));
       expect(within(dialog).getByText("That picture is larger than 1 MiB.")).toBeInTheDocument();
       await userEvent.upload(input, new File(["GIF89a"], "anim.gif", { type: "image/gif" }), { applyAccept: false });
@@ -349,7 +383,7 @@ describe("ServicePage", () => {
 
     it("uploads a picture with its own type and closes", async () => {
       const { dialog, requests } = await open(null, [], { "PUT /api/services/svc-1/icon/picture": () => undefined });
-      await userEvent.upload(within(dialog).getByLabelText("Picture"), new File(["<svg xmlns='http://www.w3.org/2000/svg'/>"], "logo.svg", { type: "image/svg+xml" }));
+      await userEvent.upload(within(dialog).getByLabelText("Upload a picture"), new File(["<svg xmlns='http://www.w3.org/2000/svg'/>"], "logo.svg", { type: "image/svg+xml" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       const put = requests.find((r) => r.method === "PUT")!;
       expect(put).toMatchObject({ path: "/api/services/svc-1/icon/picture", type: "image/svg+xml" });

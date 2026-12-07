@@ -1000,7 +1000,8 @@ describe("VariablesPage folders", () => {
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(requests.find((r) => r.method === "DELETE")?.search).toBe(`?key=${encodeURIComponent(siteACa)}`);
-    expect(address()).toBe("?folder=proxmox/site-a");
+    // The dialog closes before the router drops the key from the address.
+    await waitFor(() => expect(address()).toBe("?folder=proxmox/site-a"));
     await waitFor(() => expect(screen.queryByTitle(siteACa)).not.toBeInTheDocument());
   });
 

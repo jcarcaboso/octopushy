@@ -20,10 +20,12 @@ import { useServiceRows } from "./services/useServiceRows";
 const defaultSort: SortState = { by: "state", desc: false };
 type Grouping = "none" | "domain" | "machine";
 const groupings = [
-  ["none", "Not grouped"],
   ["domain", "By domain"],
   ["machine", "By machine"],
+  ["none", "Not grouped"],
 ] as const;
+/** How the list opens, and so what the address leaves out. */
+const defaultGrouping: Grouping = "domain";
 
 /** Groups by name, with "No link" and "No domain" last. */
 const groupOrder = (a: string, b: string) => {
@@ -31,7 +33,7 @@ const groupOrder = (a: string, b: string) => {
   return last(a) - last(b) || a.localeCompare(b);
 };
 
-/** Every service, worst first: its logo, name and cause, state, machine, and at the right its link, key and menu. */
+/** Every service under its domain, worst first: its logo, name and cause, state, machine, and at the right its link, key and menu. */
 export function ServicesPage() {
   const { rows, loaded, isPending, error } = useServiceRows();
   const variables = useVariables();
@@ -42,7 +44,7 @@ export function ServicesPage() {
   const byUser = useMemo(() => credentialsByUser(variables.data), [variables.data]);
 
   const attention = list.get("show") === "attention";
-  const grouping = (groupings.find(([v]) => v === list.get("group"))?.[0] ?? "none") as Grouping;
+  const grouping: Grouping = groupings.find(([v]) => v === list.get("group"))?.[0] ?? defaultGrouping;
 
   const columns: Column<ServiceRow>[] = [
     {
@@ -173,7 +175,7 @@ export function ServicesPage() {
         <FilterChip pressed={attention} count={need.length} onClick={() => list.set("show", attention ? null : "attention")}>
           Needs attention
         </FilterChip>
-        <FilterSelect label="Group" value={grouping} options={groupings} idle="none" onChange={(v) => list.set("group", v === "none" ? null : v)} />
+        <FilterSelect label="Group" value={grouping} options={groupings} idle={defaultGrouping} onChange={(v) => list.set("group", v === defaultGrouping ? null : v)} />
       </Filters>
       <DataList
         label="Services"

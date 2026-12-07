@@ -128,8 +128,9 @@ open read-only. See [changes from the UI](../docs/changes-from-the-ui.md).
 
 ## Service icons
 
-The Services page can show logos from a folder of yours: uncomment the `icons` line under the backend's `volumes` in
-`compose.yaml` and point it at the folder. It is mounted read-only. See [service icons](../docs/service-icons.md).
+A service shows the built-in logo of its name with no setup. For logos of your own, uncomment the `icons` line under the
+backend's `volumes` in `compose.yaml` and point it at a folder of them; its files come before the built-in ones. It is
+mounted read-only. See [service icons](../docs/service-icons.md).
 
 ## Upgrading from 0.5.0
 
