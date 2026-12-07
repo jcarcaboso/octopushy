@@ -7,7 +7,7 @@ The vocabulary is in [CONTEXT.md](CONTEXT.md).
 
 ## Status
 
-Milestone 1 has shipped, up to release 0.14.0:
+Milestone 1 has shipped, up to release 0.14.1:
 
 - Definitions as [versioned workflows](docs/workflows.md): a guest or service names `<workflow>@<major>`
   or `@<major>.<minor>`, resolved from the release tags of a
@@ -34,6 +34,23 @@ Milestone 1 has shipped, up to release 0.14.0:
 - Proxmox installations observed through their API, next to what Git declares. An
   installation can be [observed only](docs/safety-boundary.md), and no plan may change,
   remove or import a machine that is not its run's own.
+
+New in 0.14.1:
+
+- **Built-in service logos**, from #244: a service with no icon set shows the logo of its name, so `grafana` shows
+  Grafana's, from about 2,600 logos shipped inside the backend ([selfh.st/icons](https://selfh.st/icons), CC BY 4.0).
+  Nothing is loaded from other hosts and no folder is needed. `pihole` finds `pi-hole`; nothing looser is tried. A file
+  of the icons directory named after the service still comes first. Change icon lists the built-in logos under your
+  own files, for a service whose folder is not named after its software, and its upload field now comes first. See
+  [service icons](docs/service-icons.md).
+- **Services grouped by domain**, from #244: the Services list opens grouped By domain. Not grouped and By machine stay
+  in its Group menu.
+- **`serde_json` 1.0.157 in the agent**, from #244: past RUSTSEC-2026-0649 and RUSTSEC-2026-0650, both against earlier
+  versions.
+
+Upgrading from 0.14.0: no migration. No agent contract or Ansible image change: agents at 0.14.0 keep working, and
+upgrading them brings the `serde_json` update. A service that showed its first letter shows a logo when one has its
+name; if it is the wrong one, choose or upload another under Change icon. The backend image grows by about 2.6 MiB.
 
 New in 0.14.0:
 
