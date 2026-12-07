@@ -7,7 +7,7 @@ The vocabulary is in [CONTEXT.md](CONTEXT.md).
 
 ## Status
 
-Milestone 1 has shipped, up to release 0.13.1:
+Milestone 1 has shipped, up to release 0.14.0:
 
 - Definitions as [versioned workflows](docs/workflows.md): a guest or service names `<workflow>@<major>`
   or `@<major>.<minor>`, resolved from the release tags of a
@@ -34,6 +34,38 @@ Milestone 1 has shipped, up to release 0.13.1:
 - Proxmox installations observed through their API, next to what Git declares. An
   installation can be [observed only](docs/safety-boundary.md), and no plan may change,
   remove or import a machine that is not its run's own.
+
+New in 0.14.0:
+
+- **The web app rebuilt as a control center**, from #241 and #242: a sidebar of Home, Services, Machines, Nodes, Runs
+  and Vault, with everything configured rarely under System. A top bar on every page carries a command bar (`/` or
+  Ctrl K), the repository sync, the runs in progress, the runs waiting for approval and **Down now**: what is wrong at
+  this moment, worked out from current state and [uptime checks](docs/uptime.md), one row per thing with the one action
+  that leads to fixing it. Home shows what waits and what is down, then the nodes with a launcher or a map of the lab.
+- **Flat lists with a side panel**, from #241: Services, Machines and Nodes each list everything of their kind across
+  the lab, what needs attention first with its cause in words, and a row's detail opens beside the list. Nodes compares
+  CPU and memory in use and allocated, and says whether a machine of a given size fits: memory decides, and cores over
+  the node's total are a warning. **New machine** is a dialog on Nodes and Machines and replaces the Deploy page.
+- **The Vault**, from #241: credentials listed under the service or machine that uses them, with Copy and Show, and a
+  secret holding an env file split into one row per key once revealed. The key tree of the old Variables page is its
+  Keys tab. A value shown on one row is concealed again on the next, and none is kept after Hide, Copy or signing out.
+- **Simple or Advanced**, from #241: one switch for the whole app, with four toggles on top of it. Advanced adds the
+  technical columns, the 30-day strips, unmanaged machines, definitions and the Keys tab.
+- **Themes and logo colours**, from #241: Graphite, Ink, Abyss, Plum and the light Paper, and the colours of the logo,
+  under System, Appearance. A VM and a container have different icons, and a service's icon sits on a plate ringed in
+  the service's colour.
+- **System**, from #240 and #241: Repository, Editor, Agents, History, Tokens, Backup and Appearance are tabs of one
+  page. Backup shows the plan in one band and each place a backup can go in its own pane, and a bucket can be saved
+  without sending backups to it yet. History is the old Notifications page; the bell is gone, and pop-ups for new
+  events stay.
+- **Approvals**: Approve all approves the runs and fingerprints shown when its dialog opened, not whatever is waiting
+  when it is confirmed (#242). Approve and Reject on a run's own page now ask for confirmation (#241).
+- **Gone**: the Overview's lab-wide figures and the Inventory's free-text search. Down now and the command bar take
+  their place.
+
+Upgrading from 0.13.1: no migration. No agent contract or Ansible image change: agents at 0.13.1 keep working. Old
+addresses such as `/inventory`, `/variables`, `/deploy` and `/settings` redirect to their new pages. The theme, the
+logo's colours, pinned services and the Simple or Advanced choice are kept per browser.
 
 New in 0.13.1:
 
