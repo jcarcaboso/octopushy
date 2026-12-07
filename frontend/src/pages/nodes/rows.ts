@@ -1,6 +1,6 @@
 import { allocationOf, nodeId, type Allocation } from "../../lib/capacity";
-import { nodeOffline } from "../../lib/downNow";
-import { causes, type MachineEntry, type NodeEntry } from "../../lib/inventory";
+import { nodeOffline, nodeStateOf } from "../../lib/downNow";
+import type { MachineEntry, NodeEntry } from "../../lib/inventory";
 import { canWake } from "../../lib/wake";
 import { machineMark } from "../machines/rows";
 import { stateRank } from "../services/rows";
@@ -32,33 +32,7 @@ export function nodeRow(node: NodeEntry): NodeRow {
   const { installation, host } = node;
   const check = node.checks.find((c) => c.status === "down") ?? null;
   const observeFailed = installation.observeError !== null;
-  let status = "up";
-  let label: string | undefined = "Online";
-  let cause: string | null = null;
-  if (offline) {
-    status = "offline";
-    label = undefined;
-    cause = check ? `${check.url} does not answer` : (installation.observeError ?? "Proxmox says it is not online");
-  } else if (!installation.valid) {
-    status = "invalid";
-    label = undefined;
-    cause = "Its installation.yaml does not validate";
-  } else if (installation.trust.untrusted.length > 0) {
-    status = "awaiting-approval";
-    label = "Needs trust";
-    cause = installation.managed ? "Plans, applies and observations wait until you trust it" : "Observations wait until you trust it";
-  } else if (observeFailed) {
-    status = "degraded";
-    label = "Observation failed";
-    cause = installation.observeError;
-  } else if (node.state.health !== "fine") {
-    status = node.state.cause === causes.down ? "down" : "degraded";
-    label = undefined;
-    cause = node.state.reason;
-  } else if (host.online === null) {
-    status = "pending";
-    label = "Not observed yet";
-  }
+  const { status, label, cause } = nodeStateOf(node);
   return {
     id: nodeId(node),
     node,

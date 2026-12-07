@@ -52,17 +52,21 @@ function stateLabel(run: RunSummary, progress: RunProgress): string | undefined 
   return undefined;
 }
 
+function CancelButton({ name, onDecide }: { name: string; onDecide: (kind: RunDecisionKind) => void }) {
+  return (
+    <button type="button" className="button button--small" onClick={() => onDecide("cancel")} aria-label={`Cancel ${name}`}>
+      Cancel
+    </button>
+  );
+}
+
 /** Cancel where the run can be cancelled, Force stop where its agent can stop it, as on the run's page. */
 function ProgressActions({ run, name, onDecide }: { run: RunSummary; name: string; onDecide: (kind: RunDecisionKind) => void }) {
   // Only the run's detail says whether it can be force stopped.
   const { data } = useRun(run.id);
   return (
     <>
-      {run.canCancel ? (
-        <button type="button" className="button button--small" onClick={() => onDecide("cancel")} aria-label={`Cancel ${name}`}>
-          Cancel
-        </button>
-      ) : null}
+      {run.canCancel ? <CancelButton name={name} onDecide={onDecide} /> : null}
       {data?.canForceStop ? (
         <button type="button" className="button button--small button--stop" onClick={() => onDecide("stop")} aria-label={`Force stop ${name}`}>
           <OctagonX size={15} aria-hidden="true" />
@@ -114,7 +118,7 @@ function RunRow({ run, now, onDecide }: { run: RunSummary; now: number; onDecide
             <Link className="button button--small wbtn" to={paths.run(run.id)} aria-label={`Review ${name}`}>
               Review
             </Link>
-            <button type="button" className="button button--small wbtn" onClick={() => decide("reject")}>
+            <button type="button" className="button button--small wbtn" onClick={() => decide("reject")} aria-label={`Reject ${name}`}>
               <X size={15} aria-hidden="true" />
               Reject
             </button>
@@ -124,6 +128,7 @@ function RunRow({ run, now, onDecide }: { run: RunSummary; now: number; onDecide
               onClick={() => decide("approve")}
               disabled={!step.planSha256}
               title={step.planSha256 ? undefined : "The approval fingerprint is missing. Plan again."}
+              aria-label={`Approve ${name}`}
             >
               <Check size={15} aria-hidden="true" />
               Approve
@@ -131,6 +136,9 @@ function RunRow({ run, now, onDecide }: { run: RunSummary; now: number; onDecide
           </>
         ) : section === "progress" ? (
           <ProgressActions run={run} name={name} onDecide={decide} />
+        ) : section === "attention" && run.canCancel ? (
+          // A blocked run can be cancelled too; nothing runs on an agent there, so there is no Force stop.
+          <CancelButton name={name} onDecide={decide} />
         ) : null}
       </div>
     </li>
@@ -148,7 +156,9 @@ export function RunsPage() {
   const [closed, setClosed] = useState<Partial<Record<RunSection, boolean>>>({});
   const [decision, setDecision] = useState<Decision | null>(null);
   const approveAll = useApproveSteps();
-  const [approvingAll, setApprovingAll] = useState(false);
+  // The runs and fingerprints as the dialog opened with them: a refetch while it is open must not add a run the
+  // operator did not see, nor change what is approved.
+  const [approvingAll, setApprovingAll] = useState<typeof approvable | null>(null);
 
   const set = (key: string, value: string | null) =>
     setParams(
@@ -177,19 +187,19 @@ export function RunsPage() {
     .filter(({ progress }) => progress.approval?.planSha256);
 
   const closeApproveAll = () => {
-    setApprovingAll(false);
+    setApprovingAll(null);
     approveAll.reset();
   };
   const confirmApproveAll = () =>
     approveAll.mutate(
-      approvable.map(({ run, progress }) => ({
+      (approvingAll ?? []).map(({ run, progress }) => ({
         runId: run.id,
         stepId: progress.approval!.id,
         planSha256: progress.approval!.planSha256,
         note: null,
         label: `#${run.number}`,
       })),
-      { onSuccess: () => setApprovingAll(false) },
+      { onSuccess: () => setApprovingAll(null) },
     );
 
   return (
@@ -279,7 +289,7 @@ export function RunsPage() {
                       onClick={(e) => {
                         // A click inside the summary would fold the section too.
                         e.preventDefault();
-                        setApprovingAll(true);
+                        setApprovingAll(approvable);
                       }}
                     >
                       <Check size={15} aria-hidden="true" />
@@ -299,18 +309,18 @@ export function RunsPage() {
         </div>
       )}
       {data && error ? <ErrorMessage error={error} title="Showing the last data; refreshing failed" /> : null}
-      {approvingAll && approvable.length > 0 ? (
+      {approvingAll && approvingAll.length > 0 ? (
         <ConfirmDialog
           open
-          title={`Approve ${approvable.length} runs?`}
-          confirmLabel={`Approve ${approvable.length}`}
+          title={`Approve ${approvingAll.length} runs?`}
+          confirmLabel={`Approve ${approvingAll.length}`}
           pending={approveAll.isPending}
           error={approveAll.error}
           onClose={closeApproveAll}
           onConfirm={confirmApproveAll}
         >
           <ul className="approve-all">
-            {approvable.map(({ run, progress }) => (
+            {approvingAll.map(({ run, progress }) => (
               <li key={run.id}>
                 <Link to={paths.run(run.id)}>#{run.number}</Link>{" "}
                 <strong>

@@ -1,11 +1,28 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "./test/app";
 import { mockApi } from "./test/utils";
 
 // Each page is tested on its own; here only which one a path mounts, and where an old path goes.
 vi.mock("./pages/HomePage", () => ({ HomePage: () => <h1>Home page</h1> }));
-vi.mock("./pages/GuestPage", () => ({ GuestPage: () => <h1>Guest page</h1> }));
+vi.mock("./pages/GuestPage", async () => {
+  const { useState } = await import("react");
+  const { Link, useParams } = await import("react-router");
+  // Holds state, as a real page holds a revealed secret or a failed request's message.
+  function GuestPage() {
+    const { id } = useParams();
+    const [held, setHeld] = useState(false);
+    return (
+      <>
+        <h1>Guest page</h1>
+        <button type="button" onClick={() => setHeld(true)}>{held ? `Holding for ${id}` : "Hold"}</button>
+        <Link to="/machines/g2">Other machine</Link>
+      </>
+    );
+  }
+  return { GuestPage };
+});
 vi.mock("./pages/MachinesPage", () => ({ MachinesPage: () => <h1>Machines page</h1> }));
 vi.mock("./pages/ChangeEditorPage", () => ({ ChangeEditorPage: () => <h1>Change editor page</h1> }));
 vi.mock("./pages/NodePage", () => ({ NodePage: () => <h1>Node page</h1> }));
@@ -82,4 +99,15 @@ describe("routes", () => {
     const { location } = renderApp(from);
     await waitFor(() => expect(location()).toBe(to));
   });
+});
+
+it("starts a thing's page afresh when the address moves to another thing in place", async () => {
+  const user = userEvent.setup();
+  api();
+  const { location } = renderApp("/machines/g1");
+  await user.click(await screen.findByRole("button", { name: "Hold" }));
+  expect(screen.getByRole("button", { name: "Holding for g1" })).toBeInTheDocument();
+  await user.click(screen.getByRole("link", { name: "Other machine" }));
+  expect(location()).toBe("/machines/g2");
+  expect(await screen.findByRole("button", { name: "Hold" })).toBeInTheDocument();
 });

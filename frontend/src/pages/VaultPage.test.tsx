@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Variable, VariableVersion, Variables } from "../api/types";
 import { PREFS_KEY } from "../lib/viewPrefs";
 import { guest, inventoryOf, service } from "../test/inventory";
-import { mockApi, renderAt, type RecordedRequest } from "../test/utils";
+import { clientHolds, mockApi, renderAt, type RecordedRequest } from "../test/utils";
 import { VaultPage } from "./VaultPage";
 import { searchGroups, vaultGroups } from "./vault/groups";
 
@@ -145,7 +145,7 @@ describe("Vault", () => {
     expect(where()).toBe("/vault");
   });
 
-  it("shows a value in place and hides it again, announcing both, without keeping it in the query cache", async () => {
+  it("shows a value in place and hides it again, announcing both, without keeping it in the query or mutation cache", async () => {
     const user = userEvent.setup();
     const { requests, client } = show();
     const appGroup = await group("app");
@@ -153,11 +153,12 @@ describe("Vault", () => {
     expect(await within(appGroup).findByText("s3cret-db")).toBeInTheDocument();
     expect(reveals(requests).at(-1)?.body).toEqual({ keys: ["apps/app/db_password"] });
     expect(screen.getByText("Showing DB password")).toBeInTheDocument();
-    expect(JSON.stringify(client.getQueryCache().getAll().map((q) => q.state.data))).not.toContain("s3cret-db");
+    expect(clientHolds(client)).not.toContain("s3cret-db");
 
     await user.click(within(appGroup).getByRole("button", { name: "Hide DB password of app" }));
     expect(within(appGroup).queryByText("s3cret-db")).not.toBeInTheDocument();
     expect(screen.getByText("DB password hidden")).toBeInTheDocument();
+    expect(clientHolds(client)).not.toContain("s3cret-db");
   });
 
   it("copies in one press without showing the value, and says so", async () => {
@@ -165,13 +166,14 @@ describe("Vault", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     vi.stubGlobal("isSecureContext", true);
-    show();
+    const { client } = show();
     const appGroup = await group("app");
     await user.click(within(appGroup).getByRole("button", { name: "Copy DB password of app" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("s3cret-db"));
     expect(await screen.findByText("Copied DB password of app to the clipboard")).toBeInTheDocument();
     expect(within(appGroup).getByRole("button", { name: "Copied DB password of app" })).toBeInTheDocument();
     expect(screen.queryByText("s3cret-db")).not.toBeInTheDocument();
+    expect(clientHolds(client)).not.toContain("s3cret-db");
   });
 
   it("splits a revealed env file into one row per key, each with its own Copy and Show", async () => {

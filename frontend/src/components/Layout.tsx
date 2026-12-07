@@ -102,6 +102,8 @@ export function Layout() {
   const [menu, setMenu] = useState(false);
   const { pathname } = useLocation();
   const [shownFor, setShownFor] = useState(pathname);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
 
   // On a phone the sidebar is a menu over the page; going anywhere closes it.
   if (shownFor !== pathname) {
@@ -109,9 +111,22 @@ export function Layout() {
     setMenu(false);
   }
 
+  // The phone menu, once opened, has the focus; Escape gives it back to the menu button.
+  useEffect(() => {
+    if (!menu) return;
+    // The first control that takes it: on a phone the brand link is hidden, and a hidden one does not.
+    for (const el of sidebar.current?.querySelectorAll<HTMLElement>("a[href], button") ?? []) {
+      el.focus();
+      if (document.activeElement === el) break;
+    }
+  }, [menu]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && menu) setMenu(false);
+      if (event.key === "Escape" && menu) {
+        setMenu(false);
+        menuButton.current?.focus();
+      }
       if (event.key !== "A" || !event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || typing(event.target)) return;
       if (document.querySelector("dialog[open]")) return;
       event.preventDefault();
@@ -128,7 +143,7 @@ export function Layout() {
         Skip to content
       </a>
       <div className="side-col">
-        <aside className="side" id="sidebar" aria-label="Sidebar">
+        <aside className="side" id="sidebar" aria-label="Sidebar" ref={sidebar}>
           <Link className="brand" to={paths.home}>
             <Logo size={30} label="" />
             <span>octopushy</span>
@@ -151,6 +166,7 @@ export function Layout() {
           <button
             type="button"
             className="gbar__menu"
+            ref={menuButton}
             aria-label="Menu"
             aria-expanded={menu}
             aria-controls="sidebar"

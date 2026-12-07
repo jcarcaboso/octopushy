@@ -81,4 +81,18 @@ describe("shell", () => {
     await user.click(screen.getByRole("link", { name: "Runs" }));
     expect(menu).toHaveAttribute("aria-expanded", "false");
   });
+
+  it("moves the focus into the opened menu, and Escape closes it and gives the focus back to the menu button", async () => {
+    const user = userEvent.setup();
+    api();
+    renderAt(<Layout />, { path: "/*", route: "/" });
+    const menu = screen.getByRole("button", { name: "Menu" });
+    menu.focus();
+    await user.keyboard("{Enter}");
+    expect(menu).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("complementary", { name: "Sidebar" })).toContainElement(document.activeElement as HTMLElement);
+    await user.keyboard("{Escape}");
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+    expect(menu).toHaveFocus();
+  });
 });

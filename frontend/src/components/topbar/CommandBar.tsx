@@ -22,7 +22,7 @@ import { useNavigate } from "react-router";
 import { api, unwrap } from "../../api/client";
 import { keys, useRuns } from "../../api/queries";
 import type { RunDetail } from "../../api/types";
-import { commands, machineCanRun, searchCommands, type Command, type CommandAct, type CommandTile, type MachineAction } from "../../lib/commands";
+import { commands, machineCanTakeAction, searchCommands, type Command, type CommandAct, type CommandTile, type MachineAction } from "../../lib/commands";
 import { useDownNow, useRunningRuns, useWaitingRuns } from "../../lib/labNow";
 import { useViewPrefs } from "../../lib/viewPrefs";
 import { KindTile, MachineTile } from "../KindTile";
@@ -68,7 +68,7 @@ type Pending = Exclude<CommandAct, { kind: "go" } | { kind: "sync" } | { kind: "
 function useDetails(open: boolean) {
   const { nodes } = useDownNow();
   const { runs: running } = useRunningRuns();
-  const machines = open ? nodes.flatMap((node) => node.machines.filter((m) => machineCanRun(m, node)).map((m) => m.guest.id)) : [];
+  const machines = open ? nodes.flatMap((node) => node.machines.filter((m) => machineCanTakeAction(m.guest, node, null)).map((m) => m.guest.id)) : [];
   const guests = useQueries({
     queries: machines.map((id) => ({
       queryKey: keys.guest(id),
@@ -112,8 +112,8 @@ export function CommandBar() {
   const { nodes } = useDownNow();
   const { runs: waiting } = useWaitingRuns();
   const { runs: running } = useRunningRuns();
-  // The same query as the Runs page's, limit included: the key does not name the limit.
-  const recent = useRuns(null);
+  // The same query as the Runs page's, limit included: the key does not name the limit. Asked only while the bar is open.
+  const recent = useRuns(null, 100, open);
   const { machineActions, forceStoppable } = useDetails(open);
 
   const all = open

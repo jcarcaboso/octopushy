@@ -1,6 +1,6 @@
 import type { Agent, GuestSummary, InstallationSummary, MissingVariable, ObservedHost, Repository, ServiceSummary } from "../api/types";
 import { statusStyle } from "../components/status";
-import { causes, isProblem, runProblemStatuses, type HealthState, type MachineEntry, type NodeEntry, type ServiceEntry } from "./inventory";
+import { causes, isProblem, problemStatuses, runProblemStatuses, type HealthState, type MachineEntry, type NodeEntry, type ServiceEntry } from "./inventory";
 import { paths } from "./paths";
 import { canWake } from "./wake";
 import { nodeId } from "./capacity";
@@ -59,6 +59,44 @@ const order: DownKind[] = ["service", "machine", "node", "agent", "variable", "r
 /** A node that does not answer: its own checks are all down, or Proxmox says it is not online. */
 export const nodeOffline = (node: NodeEntry) => node.liveness === "down" || node.host.online === false;
 
+/** A machine can take a deploy or an action now: its node answers, it is managed, valid, running and not busy with a run. */
+export function machineCanRun(machine: MachineEntry, node: NodeEntry): boolean {
+  const g = machine.guest;
+  return !nodeOffline(node) && g.lifecycle === "active" && g.valid && !g.activeRun && g.observed?.status === "running";
+}
+
+export interface NodeState {
+  /** Which of the node's states it is: what decides the one action that fixes it. */
+  reason: "offline" | "invalid" | "trust" | "observation" | "checks" | "unobserved" | "up";
+  /** A status from components/status.ts. */
+  status: string;
+  /** The word to show where it differs from the status's own. */
+  label?: string;
+  /** What is wrong, in a few words; null when fine. */
+  cause: string | null;
+  /** Something is wrong: not up and not merely waiting for its first observation. */
+  wrong: boolean;
+}
+
+/**
+ * A node's state, in this order: offline, an installation.yaml that does not validate, endpoints waiting for trust, a
+ * failed observation, its checks, not observed yet, else up. Nodes, Home and Down now all say it this way.
+ */
+export function nodeStateOf(node: NodeEntry): NodeState {
+  const { installation, host } = node;
+  const check = node.checks.find((c) => c.status === "down") ?? null;
+  const wrong = (reason: NodeState["reason"], status: string, cause: string | null, label?: string): NodeState => ({ reason, status, label, cause, wrong: true });
+  if (nodeOffline(node)) return wrong("offline", "offline", check ? `${check.url} does not answer` : (installation.observeError ?? "Proxmox says it is not online"));
+  if (!installation.valid) return wrong("invalid", "invalid", "Its installation.yaml does not validate");
+  if (installation.trust.untrusted.length > 0) {
+    return wrong("trust", "awaiting-approval", installation.managed ? "Plans, applies and observations wait until you trust it" : "Observations wait until you trust it", "Needs trust");
+  }
+  if (installation.observeError !== null) return wrong("observation", "degraded", installation.observeError, "Observation failed");
+  if (node.state.health !== "fine") return wrong("checks", node.state.cause === causes.down ? "down" : "degraded", node.state.reason);
+  if (host.online === null) return { reason: "unobserved", status: "pending", label: "Not observed yet", cause: null, wrong: false };
+  return { reason: "up", status: "up", label: "Online", cause: null, wrong: false };
+}
+
 /** A machine whose own checks are all down. */
 const machineDown = (machine: MachineEntry) => machine.liveness === "down";
 
@@ -112,16 +150,28 @@ function serviceRow(entry: ServiceEntry, canDeploy: boolean): DownRow {
   };
 }
 
+/**
+ * Proxmox no longer lists the machine at its VMID (gone), or lists it on another node (moved). As on the Machines list,
+ * a deploy status that is a problem comes first, and this before what its checks say.
+ */
+const driftOf = (guest: GuestSummary) => (guest.drift && !problemStatuses.includes(guest.status) ? guest.drift : null);
+
 function machineRow(entry: MachineEntry, carried: string[] = [], children: DownRow[] = []): DownRow {
   const { guest, state } = entry;
+  const drift = driftOf(guest);
+  const accept: DownAction | null =
+    drift?.kind === "moved" && drift.observedHost
+      ? { kind: "link", label: "Accept placement", to: `${paths.machineChange(guest.id)}?host=${encodeURIComponent(drift.observedHost)}` }
+      : null;
   return {
     key: `machine:${guest.id}`,
     kind: "machine",
     name: guest.name,
-    status: statusOf(state),
-    cause: causeOf(state, guest),
-    since: state.since,
-    action: runAction(state),
+    status: drift ? (drift.kind === "moved" ? "moved" : "gone") : statusOf(state),
+    cause: drift ? drift.detail : causeOf(state, guest),
+    since: drift ? drift.observedAt : state.since,
+    // A machine that is gone is dealt with on its page: planned again, or removed.
+    action: drift ? (accept ?? { kind: "link", label: "Open", to: paths.machine(guest.id) }) : runAction(state),
     to: paths.machinePeek(guest.id),
     carried,
     children,
@@ -183,9 +233,9 @@ export function downNow({ nodes, checking = true, agents = [], missing = [], rep
         push(machineRow(machine, [...carried, ...agentNames], children));
         continue;
       }
-      if (isProblem(machine.state.health)) push(machineRow(machine));
-      // Nothing deploys on a stopped machine or one already busy with a run.
-      const canDeploy = machine.guest.observed?.status !== "stopped" && !machine.guest.activeRun;
+      if (isProblem(machine.state.health) || driftOf(machine.guest)) push(machineRow(machine));
+      // Deploy only where the command bar would offer it: a machine observed running, valid and not busy with a run.
+      const canDeploy = machineCanRun(machine, node);
       for (const service of machine.services) {
         if (isProblem(service.state.health)) push(serviceRow(service, canDeploy));
       }
@@ -208,19 +258,31 @@ export function downNow({ nodes, checking = true, agents = [], missing = [], rep
         carried: [...carried, ...agentNames],
         children: own.map((m) => machineRow(m)),
       });
-    } else if (isProblem(node.state.health)) {
-      push({
-        key: `node:${node.key}`,
-        kind: "node",
-        name: node.host.name,
-        status: statusOf(node.state),
-        cause: causeOf(node.state, { statusDetail: null }),
-        since: node.state.since,
-        action: null,
-        to: paths.nodePeek(nodeId(node)),
-        carried: [],
-        children: [],
-      });
+    } else {
+      // What Nodes says is wrong with it: an installation.yaml that does not validate, trust, an observation, its checks.
+      const said = nodeStateOf(node);
+      const id = nodeId(node);
+      // The one thing that leads to fixing it: its issues, its trust, or its panel, where Observe now is.
+      const fix: Partial<Record<NodeState["reason"], DownAction>> = {
+        invalid: { kind: "link", label: "Issues", to: `${paths.node(id)}#issues` },
+        trust: { kind: "link", label: "Trust", to: `${paths.node(id)}#trust` },
+        observation: { kind: "link", label: "Open", to: paths.nodePeek(id) },
+      };
+      if (said.wrong) {
+        push({
+          key: `node:${node.key}`,
+          kind: "node",
+          name: node.host.name,
+          status: said.status,
+          label: said.label,
+          cause: said.cause ?? statusStyle(said.status).word,
+          since: said.reason === "observation" ? node.installation.observeErrorAt : said.reason === "checks" ? node.state.since : null,
+          action: fix[said.reason] ?? null,
+          to: paths.nodePeek(id),
+          carried: [],
+          children: [],
+        });
+      }
     }
   }
 
@@ -291,6 +353,24 @@ export function downNow({ nodes, checking = true, agents = [], missing = [], rep
       cause: firstLine(repository.lastFetchError),
       since: null,
       action: { kind: "sync", label: "Sync again" },
+      to: paths.repository,
+      carried: [],
+      children: [],
+    });
+  }
+
+  // The revision the lab is read from does not validate: what the definitions say is not what runs.
+  const revision = repository?.revision;
+  if (revision && !revision.valid) {
+    push({
+      key: "repo:revision",
+      kind: "repo",
+      name: "Repository",
+      status: "invalid",
+      label: "Revision invalid",
+      cause: [`${revision.commit.slice(0, 7)} does not validate`, revision.subject].filter(Boolean).join(": "),
+      since: revision.loadedAt,
+      action: { kind: "link", label: "Issues", to: paths.repository },
       to: paths.repository,
       carried: [],
       children: [],

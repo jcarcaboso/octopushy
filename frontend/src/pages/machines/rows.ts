@@ -2,7 +2,7 @@ import type { GuestSummary, ObservedGuest, RunSummary, UptimeCheck } from "../..
 import { machineCanRun } from "../../lib/commands";
 import { nodeOffline } from "../../lib/downNow";
 import { machineNoun } from "../../lib/format";
-import { percentOf, problemStatuses, waitingStatus, type MachineEntry, type NodeEntry } from "../../lib/inventory";
+import { busyStatuses, percentOf, problemStatuses, waitingStatus, type MachineEntry, type NodeEntry } from "../../lib/inventory";
 import { runTitle } from "../../lib/runs";
 import { hostOf, runCause, serviceRows, stateRank, type ServiceRow } from "../services/rows";
 
@@ -44,7 +44,7 @@ export interface MachineRow {
   canRun: boolean;
 }
 
-const busy = ["running", "assigned", "queued"];
+const busy = busyStatuses;
 
 type MachineState = Pick<MachineRow, "state" | "stateLabel" | "attention" | "cause" | "run" | "check">;
 

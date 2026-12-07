@@ -32,7 +32,7 @@ afterEach(() => {
 describe("CredentialList", () => {
   it("copies a secret without leaving it on screen", async () => {
     const user = userEvent.setup();
-    const { writeText } = setup(<CredentialList credentials={credentials} label="Credentials of app" />);
+    const { writeText } = setup(<CredentialList owner={app} credentials={credentials} label="Credentials of app" />);
     await user.click(screen.getByRole("button", { name: "Copy Web password" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("hunter2-secret"));
     expect(await screen.findByRole("button", { name: "Copied Web password" })).toBeInTheDocument();
@@ -42,7 +42,7 @@ describe("CredentialList", () => {
 
   it("keeps a shown secret shown after Copy, and Hide hides it", async () => {
     const user = userEvent.setup();
-    const { writeText } = setup(<CredentialList credentials={credentials} label="Credentials of app" />);
+    const { writeText } = setup(<CredentialList owner={app} credentials={credentials} label="Credentials of app" />);
     await user.click(screen.getByRole("button", { name: "Show Web password" }));
     expect(await screen.findByText("hunter2-secret")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Copy Web password" }));
@@ -54,7 +54,7 @@ describe("CredentialList", () => {
 
   it("reveals again on a second Copy, since nothing was kept", async () => {
     const user = userEvent.setup();
-    const { requests } = setup(<CredentialList credentials={credentials} label="Credentials of app" />);
+    const { requests } = setup(<CredentialList owner={app} credentials={credentials} label="Credentials of app" />);
     await user.click(screen.getByRole("button", { name: "Copy Web password" }));
     await screen.findByRole("button", { name: "Copied Web password" });
     await user.click(screen.getByRole("button", { name: "Copied Web password" }));

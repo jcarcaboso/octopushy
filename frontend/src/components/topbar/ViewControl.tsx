@@ -1,6 +1,7 @@
 import { Check, ChevronRight, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { Link } from "react-router";
 import { paths } from "../../lib/paths";
+import { radioArrows } from "../radioArrows";
 import { themeNames, themes, useViewPrefs, viewToggles, type View } from "../../lib/viewPrefs";
 import { Popover } from "./Popover";
 import { triggerProps, usePopover } from "./popoverState";
@@ -28,9 +29,9 @@ export function ViewSwitch() {
 export function ThemeSwatches() {
   const { theme, setTheme } = useViewPrefs();
   return (
-    <div className="tswatches" role="radiogroup" aria-label="Theme">
+    <div className="tswatches" role="radiogroup" aria-label="Theme" onKeyDown={radioArrows}>
       {themes.map((id) => (
-        <button key={id} type="button" className="tswatch" role="radio" aria-checked={id === theme} onClick={() => setTheme(id)}>
+        <button key={id} type="button" className="tswatch" role="radio" aria-checked={id === theme} tabIndex={id === theme ? 0 : -1} onClick={() => setTheme(id)}>
           <span className="tswatch__art" data-theme={id} aria-hidden="true">
             {id === theme ? <Check size={15} strokeWidth={2.5} /> : <i />}
           </span>

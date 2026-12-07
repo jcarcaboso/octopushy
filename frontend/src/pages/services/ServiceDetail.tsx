@@ -23,7 +23,7 @@ import { StateMark } from "../../components/StateMark";
 import { ErrorMessage, Skeleton } from "../../components/States";
 import { WorkflowLabel } from "../../components/WorkflowLabel";
 import { credentialsOf } from "../../lib/credentials";
-import { formatPercent, opensInBrowser, percentOf } from "../../lib/inventory";
+import { busyStatuses, formatPercent, opensInBrowser, percentOf, runProblemStatuses } from "../../lib/inventory";
 import { paths } from "../../lib/paths";
 import { runTitle } from "../../lib/runs";
 import { formatClock } from "../../lib/time";
@@ -152,6 +152,26 @@ function Failure({ model }: { model: ServiceModel }) {
   );
 }
 
+/**
+ * The service's run, when it needs saying: one waiting for approval, one running, and with `failed` one that failed. The
+ * deleted folder's notice shows it underneath, so the removal run waiting for approval is there to approve.
+ */
+function runNow(model: ServiceModel, failed: boolean) {
+  const { service } = model;
+  const run = service.activeRun;
+  const status = shownState(model.row, service).status;
+  if (run?.status === "awaiting-approval") return <WaitingRun run={run} />;
+  if (status === "running" || (run && busyStatuses.includes(run.status))) {
+    return (
+      <WhyNote status="running" actions={run ? <Link className="button button--small" to={paths.run(run.id)}>Open run</Link> : null}>
+        {run ? `${runTitle(run)} #${run.number} is running.` : service.statusDetail}
+      </WhyNote>
+    );
+  }
+  if (failed && runProblemStatuses.includes(service.status)) return <Failure model={model} />;
+  return null;
+}
+
 /** Why it is not fine, first: the failure, the run that waits for approval, the deleted folder, the link down. */
 function Why({ model }: { model: ServiceModel }) {
   const { row, service, detail } = model;
@@ -186,6 +206,7 @@ function Why({ model }: { model: ServiceModel }) {
           }
         />
         <ErrorMessage error={remove.error} />
+        {runNow(model, true)}
       </>
     );
   }
@@ -204,15 +225,8 @@ function Why({ model }: { model: ServiceModel }) {
       </WhyNote>
     );
   }
-  if (service.activeRun?.status === "awaiting-approval") return <WaitingRun run={service.activeRun} />;
-  if (s.status === "running") {
-    const run = service.activeRun;
-    return (
-      <WhyNote status="running" actions={run ? <Link className="button button--small" to={paths.run(run.id)}>Open run</Link> : null}>
-        {run ? `${runTitle(run)} #${run.number} is running.` : service.statusDetail}
-      </WhyNote>
-    );
-  }
+  const now = runNow(model, false);
+  if (now) return now;
   if (s.status === "node-offline" && row) {
     return (
       <WhyNote
@@ -327,7 +341,7 @@ function Credentials({ model }: { model: ServiceModel }) {
         </Link>
       }
     >
-      <CredentialList credentials={list} label={`Credentials of ${model.service.name}`} />
+      <CredentialList owner={model.service.address} credentials={list} label={`Credentials of ${model.service.name}`} />
     </DetailSection>
   );
 }

@@ -1,6 +1,6 @@
 import { Check, RotateCcw } from "lucide-react";
-import type { KeyboardEvent } from "react";
 import { Logo } from "../../components/Logo";
+import { radioArrows } from "../../components/radioArrows";
 import { StateMark } from "../../components/StateMark";
 import { lowColours, lowWords, prismNow, themeColours } from "../../lib/appearance";
 import {
@@ -15,19 +15,6 @@ import {
   type Theme,
   type View,
 } from "../../lib/viewPrefs";
-
-/** Radio cards move with the arrow keys, as a radio group does. */
-function arrows(event: KeyboardEvent<HTMLElement>) {
-  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-  if (!step) return;
-  const cards = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
-  const at = cards.indexOf(document.activeElement as HTMLButtonElement);
-  if (at < 0) return;
-  event.preventDefault();
-  const next = cards[(at + step + cards.length) % cards.length];
-  next.focus();
-  next.click();
-}
 
 const InUse = ({ on }: { on: boolean }) => (on ? <Check className="appearance__tick" size={16} aria-hidden="true" /> : null);
 
@@ -146,7 +133,7 @@ export function AppearanceTab() {
     <div className="appearance">
       <section className="appearance__sec" aria-labelledby="appearance-theme">
         <h2 id="appearance-theme">Theme</h2>
-        <div className="thcards" role="radiogroup" aria-labelledby="appearance-theme" onKeyDown={arrows}>
+        <div className="thcards" role="radiogroup" aria-labelledby="appearance-theme" onKeyDown={radioArrows}>
           {themes.map((theme) => (
             <ThemeCard key={theme} theme={theme} on={prefs.theme === theme} pick={() => prefs.setTheme(theme)} />
           ))}
@@ -155,7 +142,7 @@ export function AppearanceTab() {
 
       <section className="appearance__sec" aria-labelledby="appearance-logo">
         <h2 id="appearance-logo">Logo colours</h2>
-        <div className="palcards" role="radiogroup" aria-labelledby="appearance-logo" onKeyDown={arrows}>
+        <div className="palcards" role="radiogroup" aria-labelledby="appearance-logo" onKeyDown={radioArrows}>
           {logoPalettes.map((palette) => (
             <PaletteCard
               key={palette}

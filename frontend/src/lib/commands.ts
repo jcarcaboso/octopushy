@@ -1,9 +1,9 @@
 import type { GuestSummary, ObservedHost, Repository, RunSummary, ServiceSummary } from "../api/types";
 import { statusStyle } from "../components/status";
 import type { RunDecisionKind } from "./runDecisions";
-import { nodeOffline } from "./downNow";
+import { machineCanRun } from "./downNow";
 import { machineNoun } from "./format";
-import type { MachineEntry, NodeEntry } from "./inventory";
+import type { NodeEntry } from "./inventory";
 import { paths } from "./paths";
 import { runProgress, runTarget, runTitle } from "./runs";
 import { themeNames, themes, type Theme, type View } from "./viewPrefs";
@@ -61,10 +61,17 @@ export interface CommandInput {
   theme: Theme;
 }
 
-/** A machine can take a deploy or an action now: its node answers, it is managed, valid, running and not busy with a run. */
-export function machineCanRun(machine: MachineEntry, node: NodeEntry): boolean {
-  const g = machine.guest;
-  return !nodeOffline(node) && g.lifecycle === "active" && g.valid && !g.activeRun && g.observed?.status === "running";
+export { machineCanRun };
+
+/**
+ * A machine can take one of its workflow's actions (a setup run) now. That run reaches the machine over SSH and needs no
+ * Proxmox API, so unlike a deploy it does not wait for an observation: only what is known to stop it holds it back. A
+ * setup the server refuses (`refused`), a machine not active or not valid, a run already on it, its host known to be
+ * offline, or Proxmox saying it is not running. The machine's panel, its page and the command bar all ask this.
+ */
+export function machineCanTakeAction(guest: GuestSummary, node: NodeEntry | null, refused: string | null | undefined): boolean {
+  return !refused && guest.lifecycle === "active" && guest.valid && !guest.activeRun && node?.host.online !== false &&
+    (!guest.observed || guest.observed.status === "running");
 }
 
 const systemPages: [string, string][] = [
@@ -139,10 +146,13 @@ export function commands(input: CommandInput): Command[] {
   }
   for (const node of input.nodes) {
     for (const machine of node.machines) {
-      if (!machineCanRun(machine, node)) continue;
-      for (const s of machine.services) {
-        if (s.service.valid && !s.service.activeRun) add(`deploy:${s.service.id}`, `Deploy ${s.service.name}`, machine.guest.name, { kind: "verb", verb: "deploy" }, { kind: "deploy", service: s.service });
+      if (machineCanRun(machine, node)) {
+        for (const s of machine.services) {
+          if (s.service.valid && !s.service.activeRun) add(`deploy:${s.service.id}`, `Deploy ${s.service.name}`, machine.guest.name, { kind: "verb", verb: "deploy" }, { kind: "deploy", service: s.service });
+        }
       }
+      // The detail's actions are given only where its setup is not refused.
+      if (!machineCanTakeAction(machine.guest, node, null)) continue;
       for (const action of input.machineActions?.[machine.guest.id] ?? []) {
         add(`action:${machine.guest.id}:${action.id}`, `${action.id} ${machine.guest.name}`, "Machine action", { kind: "verb", verb: "action" }, { kind: "action", guest: machine.guest, action: action.id, description: action.description, destructive: action.destructive }, "run");
       }

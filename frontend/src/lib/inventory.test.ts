@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import type { GuestSummary, Inventory, RunSummary, ServiceSummary, UptimeCheck } from "../api/types";
+import { inventoryOf } from "../test/inventory";
 import {
-  buildTree, byHealth, formatPercent, healthOf, livenessOf, percentOf, proxmoxGuestUrl, rollUp,
+  buildTree, byHealth, formatPercent, healthOf, livenessOf, percentOf, proxmoxGuestUrl, proxmoxLink, rollUp,
   type Deployed, type Health,
 } from "./inventory";
 
@@ -114,4 +115,23 @@ it("reports the lowest percentage, and formats it", () => {
 
 it("links a guest in Proxmox's interface", () => {
   expect(proxmoxGuestUrl("https://10.0.0.2:8006", "lxc", 120)).toBe("https://10.0.0.2:8006/#v1:0:=lxc%2F120:4:::::::");
+});
+
+it("opens a trusted node's Proxmox in its named tab, and any other in a new tab without window.opener", () => {
+  const inventory = inventoryOf([]);
+  const installation = inventory.labs[0].installations[0];
+  const endpoint = installation.endpoint!;
+  installation.hosts = [{ name: "pve01", declared: true, online: true, cpu: null, maxCpu: null, memoryBytes: null, maxMemoryBytes: null, uptimeSeconds: null, concurrentOperations: null, endpoint: null }];
+  const link = () => proxmoxLink(buildTree(inventory, undefined)[0]);
+  const fresh = { target: "_blank", referrerPolicy: "no-referrer", rel: "noopener noreferrer" };
+
+  // Declared, and never trusted.
+  installation.trust = { endpoints: [endpoint], untrusted: [endpoint], trustedAt: null, trustedBy: null, managementChanged: false };
+  expect(link()).toEqual(fresh);
+  // Trusted.
+  installation.trust = { ...installation.trust, untrusted: [], trustedAt: "2026-11-01T00:00:00Z", trustedBy: "ops" };
+  expect(link()).toEqual({ target: "proxmox-home-pve01-pve01", referrerPolicy: "no-referrer" });
+  // A host endpoint the trust does not cover.
+  installation.hosts[0].endpoint = "http://evil.example/";
+  expect(link()).toEqual(fresh);
 });

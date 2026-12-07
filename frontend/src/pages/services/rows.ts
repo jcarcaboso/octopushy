@@ -1,6 +1,7 @@
 import type { GuestSummary, RunSummary, ServiceSummary, UptimeCheck } from "../../api/types";
 import { statusStyle, type StateTone } from "../../components/status";
-import { opensInBrowser, percentOf, problemStatuses, waitingStatus, type NodeEntry, type ServiceEntry } from "../../lib/inventory";
+import { nodeOffline } from "../../lib/downNow";
+import { busyStatuses, opensInBrowser, percentOf, problemStatuses, waitingStatus, type NodeEntry, type ServiceEntry } from "../../lib/inventory";
 import { changesText, runTitle } from "../../lib/runs";
 import { groupLinks } from "../../lib/services";
 
@@ -36,7 +37,7 @@ export interface ServiceRow {
   month: number | null;
 }
 
-const busy = ["running", "assigned", "queued"];
+const busy = busyStatuses;
 const tones: Record<StateTone, number> = { fail: 0, caution: 1, wait: 2, live: 3, idle: 4, ok: 5 };
 
 /** Worst first: failed, then caution, waiting, busy, idle, fine. */
@@ -60,7 +61,7 @@ export function runCause(run: RunSummary | null, status: string, detail: string 
 /** The row's state, cause and run, from the deploy status, the node and the checks, in that order. */
 export function stateOf(service: ServiceSummary, entry: ServiceEntry, node: NodeEntry): Pick<ServiceRow, "state" | "stateLabel" | "attention" | "cause" | "run" | "check"> {
   const runOf = (status: string) => [service.activeRun, service.lastRun].find((r) => r?.status === status) ?? null;
-  if (node.host.online === false) {
+  if (nodeOffline(node)) {
     return { state: "node-offline", attention: true, cause: `${node.host.name} is offline`, run: null, check: null };
   }
   if (busy.includes(service.status)) {

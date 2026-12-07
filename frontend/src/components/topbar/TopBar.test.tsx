@@ -302,6 +302,18 @@ describe("the top bar", () => {
     expect(pop.getByRole("radio", { name: "Plum" })).toHaveAttribute("aria-checked", "true");
     expect(document.documentElement.dataset.theme).toBe("plum");
     expect(pop.getByRole("link", { name: /Appearance/ })).toHaveAttribute("href", "/system/appearance");
+
+    // One tab stop, on the theme in use; the arrow keys move along the group and pick.
+    expect(pop.getAllByRole("radio").map((r) => r.tabIndex)).toEqual([-1, -1, -1, 0, -1]);
+    pop.getByRole("radio", { name: "Plum" }).focus();
+    await user.keyboard("{ArrowRight}");
+    expect(pop.getByRole("radio", { name: "Paper" })).toHaveFocus();
+    expect(pop.getByRole("radio", { name: "Paper" })).toHaveAttribute("aria-checked", "true");
+    await user.keyboard("{ArrowRight}");
+    expect(pop.getByRole("radio", { name: "Graphite" })).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(pop.getByRole("radio", { name: "Paper" })).toHaveAttribute("aria-checked", "true");
+    expect(document.documentElement.dataset.theme).toBe("paper");
   });
 });
 
@@ -309,6 +321,18 @@ describe("the command bar", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     localStorage.clear();
+  });
+
+  it("asks the server for nothing of its own while closed, and for the recent runs and machine details once open", async () => {
+    const user = userEvent.setup();
+    const { requests } = serve(badDay(), { "GET /api/guests/guest-apps": () => ({ guest: machine("apps", "pve01", []), configuration: null }) });
+    renderAt(<Layout />, { path: "/*", route: "/" });
+    await bar().findByRole("button", { name: "Down now: 2" });
+    const own = () => requests.filter((r) => (r.path === "/api/runs" && !new URLSearchParams(r.search).get("status")) || r.path.startsWith("/api/guests/"));
+    await waitFor(() => expect(requests.filter((r) => r.path === "/api/runs").length).toBeGreaterThan(0));
+    expect(own()).toEqual([]);
+    await user.keyboard("/");
+    await waitFor(() => expect(own().map((r) => r.path).sort()).toEqual(["/api/guests/guest-apps", "/api/runs"]));
   });
 
   it("opens on /, filters as you type, offers nothing on an offline node, and acts on Enter through the page's confirmation", async () => {

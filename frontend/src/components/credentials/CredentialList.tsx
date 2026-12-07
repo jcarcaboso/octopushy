@@ -10,13 +10,22 @@ interface Props {
   credentials: readonly Credential[];
   /** The list's accessible name, such as "Credentials of fleet". */
   label: string;
+  /**
+   * Whose credentials these are: the thing's resource address. A list given another owner starts afresh, so a value
+   * revealed for one thing is never shown for the next (a credential the two share included).
+   */
+  owner: string;
 }
 
 /**
  * Credentials as rows: the label, the value concealed, Copy (reveals and copies in one step) and Show (reveals in
  * place). A key that is referenced and not set says Not set, with Set; a revoked one says so. Advanced adds the key.
  */
-export function CredentialList({ credentials, label }: Props) {
+export function CredentialList({ owner, ...props }: Props) {
+  return <Credentials key={owner} {...props} />;
+}
+
+function Credentials({ credentials, label }: Omit<Props, "owner">) {
   const reveal = useReveal();
   const { copy, copied } = useCopyCredential(reveal);
   const { advanced } = useViewPrefs();
