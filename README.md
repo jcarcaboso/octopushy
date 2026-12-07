@@ -7,7 +7,7 @@ The vocabulary is in [CONTEXT.md](CONTEXT.md).
 
 ## Status
 
-Milestone 1 has shipped, up to release 0.14.1:
+Milestone 1 has shipped, up to release 0.14.2:
 
 - Definitions as [versioned workflows](docs/workflows.md): a guest or service names `<workflow>@<major>`
   or `@<major>.<minor>`, resolved from the release tags of a
@@ -34,6 +34,20 @@ Milestone 1 has shipped, up to release 0.14.1:
 - Proxmox installations observed through their API, next to what Git declares. An
   installation can be [observed only](docs/safety-boundary.md), and no plan may change,
   remove or import a machine that is not its run's own.
+
+New in 0.14.2:
+
+- **`--tool-env` on the agent**, from #246: `--tool-env NAME` (or `OCTOPUSHY_TOOL_ENV`, repeated or comma-separated)
+  gives every tool a variable from the agent's own environment, such as `GITHUB_TOKEN` for a prepare playbook that reads
+  GitHub's API and would otherwise share the 60 unauthenticated requests an hour of its public address. It reaches
+  local and container runtimes, preview and prepare included, never on a command line; values are masked in attempt
+  logs. A name that is unset or empty stops the agent at start, and names the agent or its tools depend on (`PATH`,
+  `HOME`, proxies, `LD_*`, `OCTOPUSHY_*`, `ANSIBLE_*`, `SSH_*`, ...) are refused. Give only a token that reads public
+  releases. See the [agent README](agent/README.md) and the amended
+  [ADR 0004](docs/adr/0004-guest-configuration-trust.md).
+
+Upgrading from 0.14.1: no migration and no agent contract or Ansible image change. Agents at 0.14.1 keep working;
+upgrade an agent to use `--tool-env`.
 
 New in 0.14.1:
 
