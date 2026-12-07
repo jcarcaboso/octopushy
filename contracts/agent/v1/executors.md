@@ -597,7 +597,9 @@ Input (the same for both actions, except as noted):
 
 Examples: [input](examples/ansible/preview.input.json), [output](examples/ansible/preview.output.json).
 
-Read-only. Carries no secrets and no `sshKey`, and does not contact the guest. Runs
+Read-only. Carries no secrets and no `sshKey`, and does not contact the guest. The agent's
+`--tool-env` variables, which are the operator's and not the assignment's, reach it as they
+reach every tool. Runs
 `--version`, `--syntax-check` and `--list-tasks`, with `(secret)` standing in for each secret,
 then the `prepare` playbook locally, if there is one, with `OCTOPUSHY_PREPARED_FILE` set. The
 file must hold a JSON object of at most 256 KiB. `prepared` in the input supplies an earlier

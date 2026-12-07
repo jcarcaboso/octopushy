@@ -278,6 +278,41 @@ async fn cancels_reads_but_never_mutations() {
 }
 
 #[tokio::test]
+async fn the_operators_tool_variables_are_masked() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut runtime = ToolRuntime::new(RuntimeKind::Podman, None, "false".into(), None);
+    runtime.tool_env = crate::tools::ToolEnv::from_pairs(&[("GITHUB_TOKEN", "ghp_operatortoken")]);
+    let exec = Arc::new(ExecutorConfig {
+        runtime,
+        provider_cache: dir.path().join("cache"),
+        poll_interval: Duration::from_millis(10),
+        proxmox_timeout: Duration::from_secs(1),
+        retry_delay: Duration::from_millis(1),
+        server: Default::default(),
+        nix: Default::default(),
+    });
+    let outbox = dir.path().join("outbox");
+    let manager = AttemptManager::new(
+        dir.path().join("work"),
+        Outbox::open(&outbox).unwrap(),
+        exec,
+    );
+    manager.accept(assignment(
+        "e1",
+        "test",
+        "echo",
+        r#"{"printed":"ghp_operatortoken"}"#,
+    ));
+    let mut c = Collector::default();
+    c.result(&manager, "e1").await;
+    let logs = log_texts(&c.msgs, "e1");
+    assert!(logs.iter().any(|l| l.contains("***")), "{logs:?}");
+    for text in logs {
+        assert!(!text.contains("ghp_operatortoken"), "{text}");
+    }
+}
+
+#[tokio::test]
 async fn failures_are_masked_and_unknown_executors_fail() {
     let h = harness();
     h.manager.accept(assignment("f1", "test", "fail", "{}"));

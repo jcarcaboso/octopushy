@@ -47,6 +47,8 @@ pub struct RunOptions {
     pub container_memory: Option<String>,
     /// Refuse tool images not named by digest.
     pub require_image_digest: bool,
+    /// Names of the agent's environment variables every tool gets (`--tool-env`).
+    pub tool_env: Vec<String>,
     pub poll_interval: Duration,
     /// How often executors are probed again while running.
     pub reprobe_interval: Duration,
@@ -69,6 +71,7 @@ impl RunOptions {
             container_pids_limit: Some(crate::tools::DEFAULT_PIDS_LIMIT),
             container_memory: None,
             require_image_digest: false,
+            tool_env: Vec::new(),
             poll_interval: Duration::from_secs(5),
             reprobe_interval: availability::REPROBE_INTERVAL,
         }
@@ -269,6 +272,13 @@ fn tool_runtime(opts: &RunOptions, owner: Option<String>) -> Result<ToolRuntime>
     runtime.pids_limit = opts.container_pids_limit;
     runtime.memory_limit = opts.container_memory.clone();
     runtime.require_image_digest = opts.require_image_digest;
+    runtime.tool_env = crate::tools::ToolEnv::from_agent(&opts.tool_env)?;
+    if !opts.tool_env.is_empty() {
+        tracing::info!(
+            "every tool gets {} from the agent's environment, preview and prepare included",
+            runtime.tool_env.names().join(", ")
+        );
+    }
     if opts.tool_runtime == RuntimeKind::Local && users::is_root() {
         runtime.users = Some(Arc::new(users::UserPool::discover(&opts.nix_store_dir)?));
     }

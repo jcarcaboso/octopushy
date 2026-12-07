@@ -97,6 +97,7 @@ fn run_options(args: RunArgs) -> RunOptions {
     opts.container_pids_limit = Some(t.container_pids_limit).filter(|&n| n > 0);
     opts.container_memory = t.container_memory;
     opts.require_image_digest = t.require_image_digest;
+    opts.tool_env = t.tool_env;
     opts
 }
 

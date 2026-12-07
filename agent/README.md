@@ -61,7 +61,8 @@ An existing enrollment is only replaced with `--force`.
 octopushy agent run [--state-dir DIR] [--tool-runtime podman|docker|local]
                     [--tofu-binary PATH] [--ansible-binary PATH] [--container-binary PATH]
                     [--container-network NAME] [--container-pids-limit N]
-                    [--container-memory SIZE] [--require-image-digest] [--work-dir DIR]
+                    [--container-memory SIZE] [--require-image-digest] [--tool-env NAME]...
+                    [--work-dir DIR]
 octopushy agent doctor [the flags of run]
 octopushy agent status [--state-dir DIR]
 octopushy version
@@ -78,6 +79,7 @@ octopushy version
 | `--container-pids-limit` (`OCTOPUSHY_CONTAINER_PIDS_LIMIT`) | `4096` | `--pids-limit` for tool containers; `0` keeps the runtime's default |
 | `--container-memory` (`OCTOPUSHY_CONTAINER_MEMORY`) | no limit | `--memory` (and `--memory-swap`) for tool containers, such as `4g`; see below |
 | `--require-image-digest` (`OCTOPUSHY_REQUIRE_IMAGE_DIGEST`) | off | refuse a tool image not named `image:tag@sha256:<digest>`; see below |
+| `--tool-env` (`OCTOPUSHY_TOOL_ENV`) | none | variables of the agent's own environment every tool gets, such as `GITHUB_TOKEN`; repeat it or separate names with commas; see below |
 | `--work-dir` | `<state>/work` | attempt workspaces |
 
 Logs go to stderr; set the level with `OCTOPUSHY_LOG` (or `RUST_LOG`), such as
@@ -247,7 +249,7 @@ shared checkout is required. See the opt-in
 - **docker**: the same flags without keep-id; on a rootful daemon it adds
   `--user <uid>:<gid>` and warns, because access to a rootful daemon equals root.
 - **local**: runs `--tofu-binary` directly with a cleared environment (only `PATH`
-  is kept). The shipped agent container, Compose stack and Proxmox installer use
+  is kept, with the `--tool-env` variables). The shipped agent container, Compose stack and Proxmox installer use
   this mode. How tools are kept apart depends on who the agent runs as, and it logs
   which at start (`tool runtime local, isolated` or `shared`):
   - **As root** (the agent image's default), each attempt's tools run as an
@@ -284,6 +286,24 @@ runtime keeps the container's environment in its config on disk while the contai
 exists, which is why leftovers are removed at startup. `env` and `secretEnv` names must
 start with `PROXMOX_VE_` or `TF_VAR_`, the only prefixes the controller sends; any other
 name is refused. With `local`, the same names and values are set on the tool's process.
+
+Operator variables: `--tool-env GITHUB_TOKEN` (or `OCTOPUSHY_TOOL_ENV=GITHUB_TOKEN`) gives
+every tool the agent runs that variable, with the value the agent's own environment has
+when it starts. A prepare playbook that reads releases from GitHub's API, for example, then
+gets 5,000 requests an hour instead of the 60 an address gets without a token, which every
+machine behind the same public address shares. They go the way the input's `env` does: the
+env file for a container, the process's environment with `local`. An input's own `env` and
+the agent's settings win over a variable of the same name. Their values are masked in logs
+like secrets.
+
+They reach every tool, `preview` and `prepare` included, so give only what any reviewed
+workflow may use: for GitHub, a fine-grained token with no repository access and no
+permissions, which reads public releases and nothing else. They are the operator's, not the
+lab's: a commit can read one but can neither name nor fill it, and Octopushy's stored
+secrets still never reach a preview. A name that is unset or empty stops the agent at
+start, and names the agent or its tools depend on are refused: `PATH`, `HOME`, `TMPDIR`,
+the proxy variables, and names starting with `LD_`, `OCTOPUSHY_`, `ANSIBLE_`, `TF_`,
+`PROXMOX_VE_`, `PYTHON`, `SSH_`, `GIT_` and the like. Names are upper case.
 
 Limits: every container gets `--pids-limit=4096` (`--container-pids-limit`). There is no
 memory limit unless `--container-memory` sets one. A tool that reaches it is killed, and
