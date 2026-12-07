@@ -5,14 +5,25 @@ using Octopushy.Server.Options;
 
 namespace Octopushy.Server.Icons;
 
+/// <summary>Where a service's icon comes from, as <see cref="ServiceIconDto.Source"/> says it.</summary>
+public static class IconSources
+{
+    public const string Picture = "picture";
+    public const string Chosen = "chosen";
+    public const string Name = "name";
+    public const string BuiltIn = "builtin";
+}
+
 /// <summary>What the database holds about a service's icon, without the picture's bytes.</summary>
 public sealed record StoredIcon(Guid ResourceId, string? Name, bool Picture, DateTimeOffset SetAt);
 
 /// <summary>
-/// The icons directory, <see cref="IconOptions.Directory"/>: the files the Services page may show by name. Only regular,
-/// non-empty files directly in it with a valid name count. The listing is kept for a while, since the inventory asks often.
+/// The icons the Services page may show by name: the files of the icons directory, <see cref="IconOptions.Directory"/>, and
+/// behind them the <see cref="BuiltInIcons"/>. Only regular, non-empty files directly in the directory with a valid name
+/// count, and one of them stands in for a built-in logo of the same name. The listing is kept for a while, since the
+/// inventory asks often.
 /// </summary>
-public sealed partial class IconDirectory(IOptions<OctopushyOptions> options, TimeProvider clock)
+public sealed partial class IconDirectory(IOptions<OctopushyOptions> options, TimeProvider clock, BuiltInIcons builtIn)
 {
     /// <summary>In the order a service's own name is tried.</summary>
     public static readonly IReadOnlyList<string> Extensions = [".svg", ".png", ".webp", ".jpg", ".jpeg"];
@@ -37,16 +48,26 @@ public sealed partial class IconDirectory(IOptions<OctopushyOptions> options, Ti
         _ => null,
     };
 
-    /// <summary>The file names, sorted.</summary>
+    /// <summary>The directory's file names, sorted.</summary>
     public IReadOnlyList<string> Names() => Listing().Names;
 
-    public bool Has(string name) => Listing().Set.Contains(name);
+    /// <summary>The built-in logos no file of the directory stands in for, sorted.</summary>
+    public IReadOnlyList<string> BuiltInNames() =>
+        Listing().Set is { Count: > 0 } listed ? builtIn.Names.Where(n => !listed.Contains(n)).ToList() : builtIn.Names;
 
-    /// <summary>Opens a listed file; null when the name is not listed or the file is gone.</summary>
+    /// <summary>Whether a service can be given this name: a file of the directory, or a built-in logo.</summary>
+    public bool Has(string name) => Listed(name) || builtIn.Has(name);
+
+    /// <summary>
+    /// Opens a file of the directory, or the built-in logo no such file stands in for; null when the name is neither or the
+    /// file is gone.
+    /// </summary>
     public (Stream Content, string ContentType)? Open(string name)
     {
-        if (ContentTypeOf(name) is not { } type || !Has(name))
+        if (ContentTypeOf(name) is not { } type)
             return null;
+        if (!Listed(name))
+            return builtIn.Read(name) is { } logo ? (new MemoryStream(logo, writable: false), type) : null;
         var path = Path.GetFullPath(Path.Combine(Directory, name));
         if (Path.GetDirectoryName(path) != Directory)
             return null;
@@ -64,19 +85,24 @@ public sealed partial class IconDirectory(IOptions<OctopushyOptions> options, Ti
     }
 
     /// <summary>
-    /// The service's icon: its uploaded picture, then the file chosen for it while it is still there, then the first file
-    /// named after the service.
+    /// The service's icon: its uploaded picture, then the file or built-in logo chosen for it while it is still there, then
+    /// the first file named after the service, then the built-in logo of its name.
     /// </summary>
     public ServiceIconDto? Resolve(Guid serviceId, string serviceName, StoredIcon? stored)
     {
         if (stored is { Picture: true })
-            return new ServiceIconDto($"/api/services/{serviceId}/icon?v={stored.SetAt.ToUnixTimeMilliseconds()}", "picture");
+            return new ServiceIconDto($"/api/services/{serviceId}/icon?v={stored.SetAt.ToUnixTimeMilliseconds()}", IconSources.Picture);
         if (stored?.Name is { } chosen && Has(chosen))
-            return new ServiceIconDto($"/api/icons/{chosen}", "chosen");
-        return Extensions.Select(e => serviceName + e).FirstOrDefault(Has) is { } named
-            ? new ServiceIconDto($"/api/icons/{named}", "name")
+            return new ServiceIconDto($"/api/icons/{chosen}", IconSources.Chosen);
+        if (Extensions.Select(e => serviceName + e).FirstOrDefault(Listed) is { } named)
+            return new ServiceIconDto($"/api/icons/{named}", IconSources.Name);
+        // A file of the directory with the logo's name is what that address serves.
+        return builtIn.Match(serviceName) is { } logo
+            ? new ServiceIconDto($"/api/icons/{logo}", Listed(logo) ? IconSources.Name : IconSources.BuiltIn)
             : null;
     }
+
+    private bool Listed(string name) => Listing().Set.Contains(name);
 
     private (DateTimeOffset At, IReadOnlyList<string> Names, HashSet<string> Set) Listing()
     {

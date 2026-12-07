@@ -5,6 +5,7 @@ import type {
   Agent, AuthState, BackupSchedule, Change, ChangePreview, CreatedToken, DraftValidation, InstallationTrust, LogChunk, Problem, Repository, RunDetail,
   SnippetAccess,
 } from "../src/api/types.ts";
+import { builtInIcon, builtInNames } from "./builtinIcons.ts";
 import * as data from "./data.ts";
 import {
   Refused, approve, cancel, forceStop, headCommit, hex, isFinished, logChunk, reject, resources, runDiffs, runs, startRun, summary, type Resource,
@@ -383,12 +384,16 @@ on("GET", "/api/services/{id}", ({ params }) => data.serviceDetail(params.id) ??
 on("GET", "/api/installations/{id}", ({ params }) => data.installationDetail(params.id) ?? notFound("installation"));
 on("GET", "/api/workflows", () => data.workflows);
 
-// Service icons: uploads and choices are kept in memory; the predefined files are drawn from their names.
+// Service icons: uploads and choices are kept in memory; the folder's files are drawn from their names, and the built-in
+// logos are the real ones.
 
 const serviceExists = (id: string) => Boolean(data.serviceDetail(id));
-on("GET", "/api/icons", () => ({ names: data.iconNames }));
-on("GET", "/api/icons/{name}", ({ params }) =>
-  data.iconNames.includes(params.name) ? new FileReply("image/svg+xml", data.iconSvg(params.name)) : notFound("icon"));
+on("GET", "/api/icons", () => ({ names: data.iconNames, builtIn: builtInNames.filter((n) => !data.iconNames.includes(n)) }));
+on("GET", "/api/icons/{name}", ({ params }) => {
+  if (data.iconNames.includes(params.name)) return new FileReply("image/svg+xml", data.iconSvg(params.name));
+  const logo = builtInIcon(params.name);
+  return logo ? new FileReply("image/svg+xml", logo) : notFound("icon");
+});
 on("GET", "/api/services/{id}/icon", ({ params }) => {
   const own = data.ownIcons.get(params.id);
   return own && "picture" in own ? new FileReply(own.picture.type, own.picture.bytes) : notFound("icon");
@@ -402,7 +407,7 @@ on("PUT", "/api/services/{id}/icon/picture", ({ params, raw, type }) => {
 on("PUT", "/api/services/{id}/icon/predefined", ({ params, body }) => {
   if (!serviceExists(params.id)) return notFound("service");
   const name = String(body.name ?? "");
-  if (!data.iconNames.includes(name)) return problem(400, `There is no icon ${name} in the icons directory.`);
+  if (!data.hasIcon(name)) return problem(400, `There is no icon '${name}': it is neither a file of the icons directory nor a built-in logo.`);
   data.ownIcons.set(params.id, { chosen: name });
 });
 on("DELETE", "/api/services/{id}/icon", ({ params }) => {

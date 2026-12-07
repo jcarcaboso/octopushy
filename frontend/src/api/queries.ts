@@ -209,7 +209,7 @@ export function useService(id: string) {
   });
 }
 
-/** The predefined icon files the operator mapped into the backend; they change only when that folder does. */
+/** The icons a service can be given by name: the files the operator mapped into the backend, and the built-in logos. */
 export function useIcons() {
   return useQuery({
     queryKey: keys.icons,

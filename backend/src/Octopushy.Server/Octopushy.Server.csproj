@@ -29,5 +29,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Orchestration/GuestAccess/*.yml;Orchestration/GuestAccess/*.py" LogicalName="guest-access/%(Filename)%(Extension)" />
+    <!-- The built-in service logos, built by scripts/builtin-icons.sh; see docs/service-icons.md. -->
+    <EmbeddedResource Include="Icons/builtin-icons.zip" LogicalName="builtin-icons.zip" />
   </ItemGroup>
 </Project>

@@ -75,8 +75,8 @@ function show(route = "/services", data: Inventory = inventory, extra: Parameter
   return api;
 }
 
-/** The names of the rows, in order: each row's first link is its name. */
-const names = () => screen.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("link")[0].textContent);
+/** The names of the rows, in order: each row's first link is its name, and a group's head has none. */
+const names = () => screen.getAllByRole("row").slice(1).flatMap((row) => within(row).queryAllByRole("link").slice(0, 1).map((link) => link.textContent));
 const table = () => screen.findByRole("table", { name: "Services" });
 
 describe("Services", () => {
@@ -89,12 +89,12 @@ describe("Services", () => {
     window.localStorage.clear();
   });
 
-  it("lists the services worst first, with the cause in words and the state as an icon and a word", async () => {
+  it("lists the services under their domain, worst first, with the cause in words and the state as an icon and a word", async () => {
     show();
     await table();
     expect(screen.getByRole("heading", { name: "Services" }).parentElement).toHaveTextContent("Services5");
     // Simple tucks the fine service without a link behind one line; the count still has it.
-    expect(names()).toEqual(["jellyfin", "app", "technitium", "traefik"]);
+    expect(names()).toEqual(["jellyfin", "app", "traefik", "technitium"]);
     const jellyfin = screen.getByRole("link", { name: "jellyfin" }).closest<HTMLElement>("[role=row]")!;
     expect(jellyfin).toHaveTextContent("Pipeline #51 failed: The deploy stage failed.");
     expect(within(jellyfin).getByText("Failed")).toBeInTheDocument();
@@ -117,10 +117,11 @@ describe("Services", () => {
     await user.click(screen.getByRole("button", { name: "Service" }));
     expect(where()).toBe("/services?sort=name");
     expect(screen.getByRole("columnheader", { name: /Service/ })).toHaveAttribute("aria-sort", "ascending");
-    expect(names()).toEqual(["app", "jellyfin", "technitium", "traefik"]);
+    // Within each domain: home.example.org, then ops.example.org.
+    expect(names()).toEqual(["app", "jellyfin", "traefik", "technitium"]);
     await user.click(screen.getByRole("button", { name: /Service/ }));
     expect(where()).toBe("/services?sort=-name");
-    expect(names()).toEqual(["traefik", "technitium", "jellyfin", "app"]);
+    expect(names()).toEqual(["traefik", "jellyfin", "app", "technitium"]);
   });
 
   it("reads its sort and filter from the address", async () => {
@@ -145,16 +146,26 @@ describe("Services", () => {
     expect(where()).toBe("/services");
   });
 
-  it("groups by domain or by machine", async () => {
+  it("opens grouped by domain, and groups by machine or not at all", async () => {
     const user = userEvent.setup();
     show();
     await table();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Group" }), "domain");
-    expect(where()).toBe("/services?group=domain");
-    const groups = screen.getAllByRole("rowgroup").slice(1).map((g) => g.getAttribute("aria-label"));
-    expect(groups).toEqual(["home.example.org", "ops.example.org"]);
+    const groups = () => screen.getAllByRole("rowgroup").flatMap((g) => g.getAttribute("aria-label") ?? []);
+    // The default is not in the address, and its chip is quiet.
+    expect(where()).toBe("/services");
+    expect(screen.getByRole("combobox", { name: "Group" })).toHaveValue("domain");
+    expect(screen.getByRole("combobox", { name: "Group" })).not.toHaveAttribute("data-on");
+    expect(groups()).toEqual(["home.example.org", "ops.example.org"]);
     await user.selectOptions(screen.getByRole("combobox", { name: "Group" }), "machine");
-    expect(screen.getAllByRole("rowgroup").slice(1).map((g) => g.getAttribute("aria-label"))).toEqual(["dns", "media", "web"]);
+    expect(where()).toBe("/services?group=machine");
+    expect(groups()).toEqual(["dns", "media", "web"]);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Group" }), "none");
+    expect(where()).toBe("/services?group=none");
+    expect(groups()).toEqual([]);
+    // One list, worst first across every domain.
+    expect(names()).toEqual(["jellyfin", "app", "technitium", "traefik"]);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Group" }), "domain");
+    expect(where()).toBe("/services");
   });
 
   it("adds the technical, uptime and Advanced columns in Advanced", async () => {
