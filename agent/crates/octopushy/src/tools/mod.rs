@@ -7,7 +7,8 @@
 //! in-memory file only it holds, so those names and values stay out of its own
 //! environment; a value on more than one line, which an env file cannot hold, is passed
 //! as `-e NAME` and copied from the runtime's environment. A tool that takes secrets on
-//! stdin gets `-i` and a pipe.
+//! stdin gets `-i` and a pipe. The operator's `--tool-env` variables ([`ToolEnv`]) go the
+//! same way, under the input's own.
 //!
 //! Every container carries [`AGENT_LABEL`] with this agent's ID, so at startup
 //! [`ToolRuntime::remove_leftovers`] removes what a killed agent left, and nothing of
@@ -125,7 +126,144 @@ pub struct ToolRuntime {
     /// With the `local` runtime as root: the users tools run as, one per attempt. `None`: tools
     /// run as the agent's own user, which then takes one attempt at a time.
     pub users: Option<Arc<UserPool>>,
+    /// Variables of the agent's own environment that every tool gets (`--tool-env`).
+    pub tool_env: ToolEnv,
     docker_rootless: OnceCell<bool>,
+}
+
+/// Variables the operator gives every tool from the agent's own environment, such as a
+/// `GITHUB_TOKEN`, read once at startup. They reach `preview` and `prepare` too: they are the
+/// operator's, not the lab's, so a commit can use them but neither name nor fill them. Values
+/// are masked like secrets. `Debug` shows only the names.
+#[derive(Clone, Default)]
+pub struct ToolEnv(Vec<(String, String)>);
+
+impl ToolEnv {
+    /// Reads each of `names` from the agent's environment. One that is unset, empty or not
+    /// UTF-8 is an error, so a typo stops the agent rather than leave the tools without it.
+    pub fn from_agent(names: &[String]) -> Result<Self> {
+        let mut vars: Vec<(String, String)> = Vec::new();
+        for name in names {
+            check_tool_env_name(name).map_err(anyhow::Error::msg)?;
+            if vars.iter().any(|(n, _)| n == name) {
+                continue;
+            }
+            match std::env::var(name) {
+                Ok(value) if !value.is_empty() => vars.push((name.clone(), value)),
+                _ => bail!(
+                    "--tool-env names {name}, which the agent's environment does not set \
+                     (or sets empty, or not as UTF-8)"
+                ),
+            }
+        }
+        Ok(Self(vars))
+    }
+
+    /// Variables as given, without reading the agent's environment.
+    #[cfg(test)]
+    pub(crate) fn from_pairs(vars: &[(&str, &str)]) -> Self {
+        Self(
+            vars.iter()
+                .map(|(n, v)| ((*n).to_owned(), (*v).to_owned()))
+                .collect(),
+        )
+    }
+
+    /// The names, in the order given.
+    pub fn names(&self) -> Vec<&str> {
+        self.0.iter().map(|(n, _)| n.as_str()).collect()
+    }
+
+    /// The values, for the masker.
+    pub fn values(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(|(_, v)| v.as_str())
+    }
+
+    /// The variables an invocation does not set itself: its own settings and env win.
+    fn for_invocation<'a>(&'a self, inv: &Invocation<'_>) -> Vec<&'a (String, String)> {
+        self.0
+            .iter()
+            .filter(|(n, _)| !inv.settings.iter().chain(&inv.env).any(|(m, _)| m == n))
+            .collect()
+    }
+}
+
+impl std::fmt::Debug for ToolEnv {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "ToolEnv({:?})", self.names())
+    }
+}
+
+/// Exact names `--tool-env` refuses: what the agent sets itself, and what changes how a tool,
+/// its shell or its container runtime starts.
+const TOOL_ENV_RESERVED: &[&str] = &[
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "PWD",
+    "OLDPWD",
+    "TMPDIR",
+    "TMP",
+    "TEMP",
+    "IFS",
+    "ENV",
+    "BASH_ENV",
+    "CDPATH",
+    "NODE_OPTIONS",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+];
+
+/// Prefixes `--tool-env` refuses, for the same reasons, and the agent's and its tools' own.
+const TOOL_ENV_RESERVED_PREFIXES: &[&str] = &[
+    "LD_",
+    "DYLD_",
+    "BASH_FUNC_",
+    "OCTOPUSHY_",
+    "ANSIBLE_",
+    "TF_",
+    "PROXMOX_VE_",
+    "PYTHON",
+    "PERL",
+    "RUBY",
+    "NIX_",
+    "SSH_",
+    "GIT_",
+    "CONTAINERS_",
+    "DOCKER_",
+    "PODMAN_",
+    "XDG_",
+];
+
+/// A name `--tool-env` accepts: upper case, digits and `_`, not starting with a digit, and
+/// nothing the agent or the tools' start depends on.
+pub fn check_tool_env_name(name: &str) -> std::result::Result<String, String> {
+    let well_formed = name
+        .bytes()
+        .next()
+        .is_some_and(|b| b.is_ascii_uppercase() || b == b'_')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_');
+    if !well_formed {
+        return Err(format!(
+            "{name:?} is not a variable name: use upper case letters, digits and _"
+        ));
+    }
+    if TOOL_ENV_RESERVED.contains(&name)
+        || TOOL_ENV_RESERVED_PREFIXES
+            .iter()
+            .any(|p| name.starts_with(p))
+    {
+        return Err(format!(
+            "{name} is reserved: the agent or its tools set it, or it changes how a tool starts"
+        ));
+    }
+    Ok(name.to_owned())
 }
 
 /// One tool run.
@@ -239,6 +377,7 @@ impl ToolRuntime {
             memory_limit: None,
             require_image_digest: false,
             users: None,
+            tool_env: ToolEnv::default(),
             docker_rootless: OnceCell::new(),
         }
     }
@@ -570,6 +709,12 @@ impl ToolRuntime {
                 if let Some(path) = std::env::var_os("PATH") {
                     cmd.env("PATH", path);
                 }
+                cmd.envs(
+                    self.tool_env
+                        .for_invocation(inv)
+                        .into_iter()
+                        .map(|(k, v)| (k, v)),
+                );
                 cmd.envs(inv.settings.iter().chain(&inv.env).map(|(k, v)| (k, v)));
             }
             RuntimeKind::Podman | RuntimeKind::Docker => {
@@ -618,8 +763,14 @@ impl ToolRuntime {
                 for (k, v) in &inv.settings {
                     cmd.args(["-e".to_owned(), format!("{k}={v}")]);
                 }
-                let (in_file, by_name): (Vec<_>, Vec<_>) =
-                    inv.env.iter().partition(|(_, v)| fits_env_file(v));
+                // The operator's variables go the way the input's env does, never on the
+                // command line.
+                let (in_file, by_name): (Vec<_>, Vec<_>) = self
+                    .tool_env
+                    .for_invocation(inv)
+                    .into_iter()
+                    .chain(&inv.env)
+                    .partition(|(_, v)| fits_env_file(v));
                 if !in_file.is_empty() {
                     let fd = env_memfd(&in_file)?;
                     let raw = fd.as_raw_fd();
@@ -1410,5 +1561,113 @@ mod tests {
             cmd.as_std().get_envs().any(|(k, v)| k == "PG_CONN_STR"
                 && v.is_some_and(|v| v == "postgres://u:supersecret@db/x"))
         );
+    }
+
+    fn operator_env() -> ToolEnv {
+        ToolEnv(vec![
+            ("GITHUB_TOKEN".into(), "ghp_operatortoken".into()),
+            // The input's own value wins over the operator's.
+            ("PG_CONN_STR".into(), "from-the-operator".into()),
+        ])
+    }
+
+    fn env_of(cmd: &Command, name: &str) -> Option<String> {
+        cmd.as_std()
+            .get_envs()
+            .find(|(k, _)| *k == name)
+            .and_then(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()))
+    }
+
+    #[tokio::test]
+    async fn local_runtime_gives_the_tool_the_operators_variables() {
+        let mut rt = ToolRuntime::new(RuntimeKind::Local, None, "tofu".into(), None);
+        rt.tool_env = operator_env();
+        let ws = PathBuf::from("/srv/work/att-1");
+        let cache = PathBuf::from("/srv/cache");
+        let (cmd, _) = rt
+            .command(&tofu_invocation(&ws, &ws, &cache))
+            .await
+            .unwrap();
+        assert_eq!(
+            env_of(&cmd, "GITHUB_TOKEN").as_deref(),
+            Some("ghp_operatortoken")
+        );
+        assert_eq!(
+            env_of(&cmd, "PG_CONN_STR").as_deref(),
+            Some("postgres://u:supersecret@db/x")
+        );
+        assert!(!args_of(&cmd).contains("ghp_operatortoken"));
+    }
+
+    #[tokio::test]
+    async fn container_runtime_reads_the_operators_variables_from_the_env_file() {
+        use std::io::{Read, Seek};
+        let mut rt = ToolRuntime::new(RuntimeKind::Podman, None, "tofu".into(), None);
+        rt.tool_env = operator_env();
+        let ws = PathBuf::from("/srv/work/att-1");
+        let cache = PathBuf::from("/srv/cache");
+        let (cmd, env_file) = rt
+            .command(&tofu_invocation(&ws, &ws, &cache))
+            .await
+            .unwrap();
+        let joined = args_of(&cmd);
+        assert!(!joined.contains("ghp_operatortoken"), "{joined}");
+        assert!(!joined.contains("GITHUB_TOKEN"), "{joined}");
+        assert_eq!(env_of(&cmd, "GITHUB_TOKEN"), None);
+        let mut file = std::fs::File::from(env_file.expect("an env file"));
+        file.rewind().unwrap();
+        let mut text = String::new();
+        file.read_to_string(&mut text).unwrap();
+        assert_eq!(
+            text,
+            "GITHUB_TOKEN=ghp_operatortoken\nPG_CONN_STR=postgres://u:supersecret@db/x\n"
+        );
+    }
+
+    #[test]
+    fn tool_env_debug_shows_only_names() {
+        let shown = format!("{:?}", operator_env());
+        assert!(shown.contains("GITHUB_TOKEN"), "{shown}");
+        assert!(!shown.contains("ghp_operatortoken"), "{shown}");
+    }
+
+    #[test]
+    fn tool_env_names_are_checked() {
+        for good in ["GITHUB_TOKEN", "GH_TOKEN", "_X", "NPM_TOKEN2"] {
+            assert!(check_tool_env_name(good).is_ok(), "{good}");
+        }
+        for bad in [
+            "",
+            "1X",
+            "github_token",
+            "A-B",
+            "A=B",
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "BASH_ENV",
+            "HTTPS_PROXY",
+            "LD_PRELOAD",
+            "OCTOPUSHY_SECRET_DIR",
+            "ANSIBLE_CONFIG",
+            "TF_CLI_ARGS",
+            "PROXMOX_VE_API_TOKEN",
+            "PYTHONPATH",
+            "SSH_AUTH_SOCK",
+            "GIT_SSH_COMMAND",
+            "CONTAINERS_CONF",
+        ] {
+            assert!(check_tool_env_name(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn tool_env_refuses_a_variable_the_agent_does_not_have() {
+        let err = ToolEnv::from_agent(&["SURELY_NOT_SET_FOR_OCTOPUSHY_TESTS".into()])
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("SURELY_NOT_SET_FOR_OCTOPUSHY_TESTS"), "{err}");
+        assert!(ToolEnv::from_agent(&["PATH".into()]).is_err(), "reserved");
+        assert!(ToolEnv::from_agent(&[]).unwrap().names().is_empty());
     }
 }

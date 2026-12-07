@@ -243,6 +243,12 @@ secrets, and writes a JSON object to the path in `OCTOPUSHY_PREPARED_FILE` (at m
 So a person approves the versions that will be installed, and a retry after approval
 installs the same ones, not whatever is newest by then.
 
+A prepare playbook that asks an API with a per-address limit, such as GitHub's, can use a
+token the agent's operator gives every tool with `--tool-env` (see
+[the agent](../agent/README.md#tool-runtimes)). It is the operator's, not a lab secret:
+read it with `lookup('ansible.builtin.env', 'GITHUB_TOKEN')` or from the process's
+environment, and work without it.
+
 **State that outlives a run.** After a `playbook` step succeeds, Octopushy promotes what was
 prepared to the guest's applied snapshot. An action with `snapshot: applied` uses that
 instead of preparing, and fails its preview if there is none yet. A failed or deferred run

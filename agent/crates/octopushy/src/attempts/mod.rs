@@ -218,7 +218,14 @@ impl AttemptManager {
     /// Accepts an assignment and starts it in the background.
     pub fn accept(self: &Arc<Self>, assignment: Assignment) {
         let id = assignment.attempt_id.clone();
-        let masker = Arc::new(Masker::new(assignment.secrets.values().map(String::as_str)));
+        // The operator's tool variables are masked as the assignment's secrets are.
+        let masker = Arc::new(Masker::new(
+            assignment
+                .secrets
+                .values()
+                .map(String::as_str)
+                .chain(self.exec.runtime.tool_env.values()),
+        ));
         let logs = Arc::new(LogBuffer::default());
         let logger = AttemptLogger::new(logs.clone(), masker, self.wake.clone());
         let cancel = CancellationToken::new();

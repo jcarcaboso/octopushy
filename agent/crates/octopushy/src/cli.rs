@@ -146,6 +146,11 @@ pub struct ToolArgs {
     #[arg(long, env = "OCTOPUSHY_REQUIRE_IMAGE_DIGEST", action = clap::ArgAction::SetTrue,
           value_parser = clap::builder::BoolishValueParser::new())]
     pub require_image_digest: bool,
+    /// Variables of the agent's own environment every tool gets, such as GITHUB_TOKEN; repeat
+    /// it, or separate names with commas. `preview` and `prepare` get them too. Masked in logs.
+    #[arg(long = "tool-env", env = "OCTOPUSHY_TOOL_ENV", value_name = "NAME", value_delimiter = ',',
+          value_parser = crate::tools::check_tool_env_name)]
+    pub tool_env: Vec<String>,
 }
 
 /// A size as the runtimes take it: digits and an optional unit, `b`, `k`, `m` or `g`.
@@ -210,6 +215,22 @@ mod tests {
                 assert_eq!(args.work_dir.as_deref(), Some(std::path::Path::new("/w")));
             }
             other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn tool_env_takes_repeated_and_comma_separated_names() {
+        assert!(run_args(&[]).tool_env.is_empty());
+        let set = run_args(&[
+            "--tool-env",
+            "GITHUB_TOKEN,NPM_TOKEN",
+            "--tool-env",
+            "GH_TOKEN",
+        ]);
+        assert_eq!(set.tool_env, ["GITHUB_TOKEN", "NPM_TOKEN", "GH_TOKEN"]);
+        for bad in ["PATH", "github_token", "GITHUB_TOKEN,LD_PRELOAD"] {
+            let args = ["octopushy", "agent", "run", "--tool-env", bad];
+            assert!(Cli::try_parse_from(args).is_err(), "{bad}");
         }
     }
 

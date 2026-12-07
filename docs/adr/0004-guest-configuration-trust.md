@@ -30,3 +30,12 @@ The decision above is unchanged: a commit still cannot put a new key behind an a
 the key is the guest's record in Octopushy, and the snippet upload is itself pinned to the Proxmox
 host's own SSH key. [Host key trust](../guest-configuration.md#host-key-trust) has the design,
 including that anyone with `VM.Audit` on such a VM can read its private host key.
+
+**Amended December 7, 2026.** "Get no secrets" means none of Octopushy's: no stored secret, no
+installation credential and no key reaches `preview` or `prepare`, and a commit cannot change
+that. An agent's operator can give every tool on that agent variables from the agent's own
+environment with `--tool-env`, such as a GitHub token that only reads public releases, so a
+prepare playbook is not held to GitHub's per-address limit. Those reach `preview` and
+`prepare` too. They are the operator's to choose on each agent, a commit can use but neither
+name nor fill them, and they are masked in logs. Give only what any reviewed workflow may hold:
+reviewed code can already read what a `local` agent holds, as above.
