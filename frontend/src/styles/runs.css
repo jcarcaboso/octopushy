@@ -550,7 +550,7 @@
 
 .verdict__meta {
   font-size: 14px;
-  opacity: 0.8;
+  opacity: 0.86;
 }
 
 .vpanel .verdict__meta {
@@ -716,7 +716,7 @@
 }
 
 .vblock .plan-counts__item--zero {
-  opacity: 0.65;
+  opacity: 0.75;
 }
 
 .vblock .hash,

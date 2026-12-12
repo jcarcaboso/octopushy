@@ -3371,7 +3371,7 @@ button.file-diff__head:focus-visible {
 }
 
 .file-diff__section {
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .file-diff__table .file-diff__num {
