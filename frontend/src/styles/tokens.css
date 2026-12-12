@@ -383,6 +383,75 @@
   --skeleton-shine: var(--surface-2);
 }
 
+/* ---------- Inside a solid block ----------
+   A run's verdict block (.vblock, red, orange or the yellow of what waits for you) and the other yellow blocks set --ink
+   for their own text. Anything nested in them that reads the ordinary text, line and surface tokens would draw grey or
+   white on the fill, so here those tokens turn to the block's ink and dark tints. Each element declares them itself,
+   since an alias such as --text-muted is resolved where it is declared and would otherwise carry the theme's value. A
+   dialog opened from a block sits on the theme's own surface, so it and its contents keep the theme.
+   State hues stay as they are: they also fill dots and chips that put --ink on them. tokens.test.ts checks this block. */
+:is(.vblock, .rsec--wait, .hwait, .pop--waiting) :where(:not(dialog, dialog *)) {
+  --text: var(--ink);
+  --text-2: var(--ink);
+  --text-3: var(--ink);
+  --text-hover: var(--ink);
+  --gutter: var(--ink);
+  --text-muted: var(--ink);
+  --text-faint: var(--ink);
+  --link: var(--ink);
+  --link-hover: var(--ink);
+  --accent: var(--ink);
+  --focus: var(--ink);
+  --code-text: var(--ink);
+  --code-line-number: var(--ink);
+  --yaml-key: var(--ink);
+  --yaml-comment: var(--ink);
+  --on-text: var(--on-ink);
+  --accent-text: var(--on-ink);
+
+  --neutral-fg: var(--ink);
+  --info-fg: var(--ink);
+  --success-fg: var(--ink);
+  --warning-fg: var(--ink);
+  --danger-fg: var(--ink);
+  --attention-fg: var(--ink);
+  --uncertain-fg: var(--ink);
+  --muted-fg: var(--ink);
+
+  --surface-1: var(--on-colour);
+  --surface-2: var(--on-colour);
+  --surface-3: var(--on-colour-hover);
+  --surface-4: var(--on-colour-hover);
+  --surface: var(--on-colour);
+  --accent-soft: var(--on-colour);
+  --code-bg: var(--on-colour);
+  --hover: var(--on-colour-hover);
+  --hover-2: var(--on-colour-hover);
+  --neutral-bg: var(--on-colour);
+  --info-bg: var(--on-colour);
+  --success-bg: var(--on-colour);
+  --warning-bg: var(--on-colour);
+  --danger-bg: var(--on-colour);
+  --uncertain-bg: var(--on-colour);
+  --muted-bg: var(--on-colour);
+
+  --line: var(--on-colour-line);
+  --border: var(--on-colour-line);
+  --overlay-line: var(--on-colour-line);
+  --edge-2: var(--on-colour-line);
+  --code-border: var(--on-colour-line);
+  --edge: var(--ink);
+  --border-strong: var(--ink);
+  --neutral-border: var(--on-colour-line);
+  --info-border: var(--on-colour-line);
+  --success-border: var(--on-colour-line);
+  --warning-border: var(--on-colour-line);
+  --danger-border: var(--on-colour-line);
+  --attention-border: var(--on-colour-line);
+  --uncertain-border: var(--on-colour-line);
+  --muted-border: var(--on-colour-line);
+}
+
 /* ---------- Logo palettes (lib/appearance.ts holds the same values; tokens.test.ts keeps them in step) ----------
    On <html>, or on a card that shows one palette. Each is repeated on every [data-theme] below it, since a theme block
    sets Prism again. light-dark() takes the dark themes' arm or Paper's from the color-scheme where the arm is drawn.

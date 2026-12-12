@@ -73,6 +73,15 @@ describe("themes in tokens.css", () => {
     }
   });
 
+  // Inside a solid block every text token is the block's ink, so a nested component cannot draw grey on yellow.
+  it("turns every text and state-word token to the block's ink inside a solid block", () => {
+    const block = blocks.find((b) => b.selector.startsWith(":is(.vblock"))!;
+    const texts = ["--text", "--text-2", "--text-3", "--text-muted", "--text-faint", "--link", "--code-text"];
+    const words = ["--success-fg", "--danger-fg", "--warning-fg", "--info-fg", "--attention-fg", "--uncertain-fg", "--muted-fg", "--neutral-fg"];
+    for (const token of [...texts, ...words]) expect(block.props[token], token).toBe("var(--ink)");
+    expect(block.props["--on-text"]).toBe("var(--on-ink)");
+  });
+
   it("matches the ground and text lib/appearance.ts knows each theme by", () => {
     for (const t of all) expect(themeColours[t.id]).toEqual({ ground: t.get("--ground"), text: t.get("--text"), light: t.light });
   });
