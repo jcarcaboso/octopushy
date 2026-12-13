@@ -7,7 +7,7 @@ The vocabulary is in [CONTEXT.md](CONTEXT.md).
 
 ## Status
 
-Milestone 1 has shipped, up to release 0.14.2:
+Milestone 1 has shipped, up to release 0.14.3:
 
 - Definitions as [versioned workflows](docs/workflows.md): a guest or service names `<workflow>@<major>`
   or `@<major>.<minor>`, resolved from the release tags of a
@@ -34,6 +34,16 @@ Milestone 1 has shipped, up to release 0.14.2:
 - Proxmox installations observed through their API, next to what Git declares. An
   installation can be [observed only](docs/safety-boundary.md), and no plan may change,
   remove or import a machine that is not its run's own.
+
+New in 0.14.3:
+
+- **Readable text on the yellow and verdict blocks**, from #251: what is nested in an approval, a waiting run or a run's
+  verdict, such as the prepared values of a configure approval, drew the theme's grey and white text on the fill, at
+  about 1:1 on yellow. Inside a solid block the text, line and surface colours now turn to the block's ink, in every
+  theme. File-diff section labels, filter chip counts, zero plan counts and a failed run's verdict line in Paper also
+  reach 4.5:1 now.
+
+Upgrading from 0.14.2: a web interface change only. No migration and no agent contract or Ansible image change.
 
 New in 0.14.2:
 
