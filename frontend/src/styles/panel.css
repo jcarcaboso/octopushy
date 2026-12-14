@@ -647,6 +647,11 @@ a.prow__title:hover {
   bottom: calc(100% + 6px);
 }
 
+.menu[data-start] {
+  right: auto;
+  left: 0;
+}
+
 .menu__head {
   padding: 6px 10px 8px;
   color: var(--text);
