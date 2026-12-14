@@ -28,6 +28,14 @@ interface MenuProps {
   children: ReactNode;
 }
 
+/** The left edge of the box that clips `element`: its nearest ancestor that does not let content overflow sideways. */
+function clipLeft(element: HTMLElement) {
+  for (let at = element.parentElement; at; at = at.parentElement) {
+    if (getComputedStyle(at).overflowX !== "visible") return at.getBoundingClientRect().left;
+  }
+  return 0;
+}
+
 const items = (menu: HTMLElement | null) => Array.from(menu?.querySelectorAll<HTMLElement>("[role='menuitem']:not([aria-disabled='true'])") ?? []);
 
 /**
@@ -38,6 +46,7 @@ const items = (menu: HTMLElement | null) => Array.from(menu?.querySelectorAll<HT
 export function Menu({ label, trigger, className = "icon-button", heading, children }: MenuProps) {
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
+  const [start, setStart] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -58,13 +67,17 @@ export function Menu({ label, trigger, className = "icon-button", heading, child
   }, [open]);
 
   // Opens upwards when there is no room under the button, again when items that read something arrive and it grows.
+  // It lines up with the button's right edge, or with its left one when that would push it out of what clips it (the
+  // side panel, say, with its actions on the left).
   useLayoutEffect(() => {
     const list = menu.current;
     if (!open || !list || !button.current) return;
     const place = () => {
       if (!button.current) return;
-      const below = window.innerHeight - button.current.getBoundingClientRect().bottom;
-      setUp(list.offsetHeight + 12 > below && button.current.getBoundingClientRect().top > below);
+      const at = button.current.getBoundingClientRect();
+      const below = window.innerHeight - at.bottom;
+      setUp(list.offsetHeight + 12 > below && at.top > below);
+      setStart(at.right - list.offsetWidth < clipLeft(list) + 8);
     };
     place();
     items(list)[0]?.focus();
@@ -113,7 +126,7 @@ export function Menu({ label, trigger, className = "icon-button", heading, child
         {trigger}
       </button>
       {open ? (
-        <div className="menu" data-up={up || undefined} id={id} ref={menu} role="menu" aria-label={label}>
+        <div className="menu" data-up={up || undefined} data-start={start || undefined} id={id} ref={menu} role="menu" aria-label={label}>
           {heading ? <div className="menu__head">{heading}</div> : null}
           <MenuContext.Provider value={{ close }}>{children}</MenuContext.Provider>
         </div>
