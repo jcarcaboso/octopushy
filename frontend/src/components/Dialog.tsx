@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 interface DialogProps {
   open: boolean;
@@ -15,6 +16,8 @@ interface DialogProps {
  * A modal dialog on the native <dialog> element: showModal() makes the rest of the page
  * inert (so focus stays inside), and Escape closes it. The element marked
  * `data-autofocus` (or else the first field) gets focus when it opens.
+ * It is put at the end of the page: custom properties inherit, so a dialog opened inside a coloured block (the yellow of
+ * Waiting, a run's verdict) would otherwise take the block's ink and tints. React still sees it where it was opened.
  */
 export function Dialog({ open, onClose, title, description, children, footer, size = "medium" }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -46,7 +49,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
     };
   }, []);
 
-  return (
+  return createPortal(
     <dialog
       ref={ref}
       className={`dialog dialog--${size}`}
@@ -74,6 +77,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
           {footer ? <footer className="dialog__footer">{footer}</footer> : null}
         </div>
       ) : null}
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }

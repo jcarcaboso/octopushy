@@ -388,7 +388,8 @@
    for their own text. Anything nested in them that reads the ordinary text, line and surface tokens would draw grey or
    white on the fill, so here those tokens turn to the block's ink and dark tints. Each element declares them itself,
    since an alias such as --text-muted is resolved where it is declared and would otherwise carry the theme's value. A
-   dialog opened from a block sits on the theme's own surface, so it and its contents keep the theme.
+   dialog opened from a block is rendered at the end of the page (Dialog.tsx), so it keeps the theme; the :not() below
+   only covers one placed inside a block by hand.
    State hues stay as they are: they also fill dots and chips that put --ink on them. tokens.test.ts checks this block. */
 :is(.vblock, .rsec--wait, .hwait, .pop--waiting) :where(:not(dialog, dialog *)) {
   --text: var(--ink);
