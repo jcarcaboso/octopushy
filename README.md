@@ -7,7 +7,7 @@ The vocabulary is in [CONTEXT.md](CONTEXT.md).
 
 ## Status
 
-Milestone 1 has shipped, up to release 0.14.3:
+Milestone 1 has shipped, up to release 0.14.4:
 
 - Definitions as [versioned workflows](docs/workflows.md): a guest or service names `<workflow>@<major>`
   or `@<major>.<minor>`, resolved from the release tags of a
@@ -34,6 +34,14 @@ Milestone 1 has shipped, up to release 0.14.3:
 - Proxmox installations observed through their API, next to what Git declares. An
   installation can be [observed only](docs/safety-boundary.md), and no plan may change,
   remove or import a machine that is not its run's own.
+
+New in 0.14.4:
+
+- **Opaque confirmation dialogs over the yellow blocks**, from #254: since 0.14.3 a confirmation opened from an approval,
+  a waiting run or a run's verdict, such as Approve run, took the block's dark ink and see-through tints and drew over
+  the yellow. Dialogs now open at the end of the page and keep the theme's own surface and text.
+
+Upgrading from 0.14.3: a web interface change only. No migration and no agent contract or Ansible image change.
 
 New in 0.14.3:
 
