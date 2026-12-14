@@ -996,6 +996,13 @@ a person. A guest's setup changing does not run its services again, and a change
 guest. A provision run that creates or replaces something may have made a new machine, so its setup and then its services
 are proposed again.
 
+**A provision run that only updates in place proposes nothing more.** More cores or memory, or a bigger disk, is the same
+machine, and hardware is not part of the configure hash, so setup does not run again for it. What the guest makes of the
+change is its workflow's. A bigger disk is the case to know: Proxmox grows a running VM's disk, and the guest sees it at
+once, but not the partition and filesystem on it, which cloud-init grows only at boot. A workflow whose guests should use
+the space grows them from inside the guest. `octopushy-lab`'s `fedora-vm` does so from 1.17: its setup installs a udev rule
+that grows `/` online whenever the kernel sees a disk's new size, and every setup run grows a disk raised before.
+
 ### Services on a guest
 
 Services are read from `services/<id>/service.yaml` in the guest's folder. A guest's page lists them with their status and
