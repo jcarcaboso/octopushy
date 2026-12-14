@@ -1000,7 +1000,7 @@ are proposed again.
 machine, and hardware is not part of the configure hash, so setup does not run again for it. What the guest makes of the
 change is its workflow's. A bigger disk is the case to know: Proxmox grows a running VM's disk, and the guest sees it at
 once, but not the partition and filesystem on it, which cloud-init grows only at boot. A workflow whose guests should use
-the space grows them from inside the guest. `octopushy-lab`'s `fedora-vm` does so from 1.17: its setup installs a udev rule
+the space grows them from inside the guest. `octopushy-lab`'s `fedora-vm` does so from 1.18: its setup installs a udev rule
 that grows `/` online whenever the kernel sees a disk's new size, and every setup run grows a disk raised before.
 
 ### Services on a guest
