@@ -332,8 +332,11 @@ async fn test_executor(ctx: &ExecContext) -> ExecResult {
             Ok(Success::outputs(serde_json::json!({ "slept": input.ms })))
         }
         "mutate" => {
-            // Ignores cancellation, like an apply.
-            tokio::time::sleep(Duration::from_millis(input.ms)).await;
+            // Returns success even when cancelled, like an apply that finishes as force stop lands.
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_millis(input.ms)) => {}
+                _ = ctx.cancel.cancelled() => {}
+            }
             Ok(Success::outputs(serde_json::json!({ "mutated": true })))
         }
         "change" => {
