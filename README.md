@@ -7,7 +7,7 @@ The vocabulary is in [CONTEXT.md](CONTEXT.md).
 
 ## Status
 
-Milestone 1 has shipped, up to release 0.14.4:
+Milestone 1 has shipped, up to release 0.15.0:
 
 - Definitions as [versioned workflows](docs/workflows.md): a guest or service names `<workflow>@<major>`
   or `@<major>.<minor>`, resolved from the release tags of a
@@ -34,6 +34,21 @@ Milestone 1 has shipped, up to release 0.14.4:
 - Proxmox installations observed through their API, next to what Git declares. An
   installation can be [observed only](docs/safety-boundary.md), and no plan may change,
   remove or import a machine that is not its run's own.
+
+New in 0.15.0:
+
+- **Machine disk reports in the UI**, from #261: a configure run can now pass structured disk usage data back via
+  `octopushy_disk` in `set_stats`. The `octopushy_recap` callback caps it at 8 KiB inside the 32 KiB control line,
+  the agent masks every string and drops it on failed or uncertain runs, and the server validates and keeps the latest
+  report per guest. Machines with a disk report show a dedicated **Disk** section below Facts with free space, a
+  proportional bar (reclaimable, kept, system and free), Summary, Reclaimable and Largest kept tabs, deleted-open and
+  T3-unknown notices, a Refresh action trigger and a link to the run. Machines without a report omit the section.
+- **Frontend dependency updates**, from #261: updated `vite` to 8.4.4 (past GHSA-p4f5-76q4-ffq7) and added `semver`
+  overrides (`^6.3.2`, `^7.8.6`, past GHSA-rfgr-cjwv-66j6).
+
+Upgrading from 0.14.4: one additive migration (`GuestDiskReport`, adding `guest_configurations.disk_report`). Agents at
+0.14.4 keep working; upgrade an agent and use the new Ansible image (`ansible-2.21.5-8e1620d189b7`) to carry
+`octopushy_disk` reports.
 
 New in 0.14.4:
 
