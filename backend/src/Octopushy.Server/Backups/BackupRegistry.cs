@@ -55,7 +55,8 @@ public static class BackupRegistry
         },
         new BackupSection<GuestConfiguration>("guest-configurations", "Where each guest's setup stands, and the secret versions and reports it was last run with.")
         {
-            OnRestore = (c, _) => (c.DesiredRevisionId, c.AppliedRevisionId) = (null, null),
+            // Revisions and runs are not restored; a disk report points at a run and is gathered again on the next scan.
+            OnRestore = (c, _) => (c.DesiredRevisionId, c.AppliedRevisionId, c.DiskReport) = (null, null, null),
         },
         // The run each schedule last started is kept as an id; runs are not restored, so it leads nowhere.
         new BackupSection<GuestScheduleState>("guest-schedules", "The last slot each guest schedule dealt with, so none fires twice."),
