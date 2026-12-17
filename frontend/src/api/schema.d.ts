@@ -2158,6 +2158,58 @@ export interface components {
             /** Format: date-time */
             attachedAt?: null | string;
             attachedBy?: null | string;
+            diskReport?: null | components["schemas"]["GuestDiskReportDto"];
+        };
+        GuestDiskCategoryDto: {
+            category: string;
+            /** Format: int64 */
+            eligibleBytes: number;
+            /** Format: int64 */
+            keptBytes: number;
+        };
+        GuestDiskFilesystemDto: {
+            path: string;
+            type: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: int64 */
+            freeBytes: number;
+        };
+        GuestDiskItemDto: {
+            path: string;
+            sizeText: null | string;
+            detail: null | string;
+        };
+        GuestDiskReasonDto: {
+            reason: string;
+            /** Format: int64 */
+            bytes: number;
+        };
+        GuestDiskReportDto: {
+            /** Format: uuid */
+            runId: string;
+            /** Format: int64 */
+            runNumber: number;
+            action: string;
+            /** Format: date-time */
+            reportedAt: string;
+            filesystem: components["schemas"]["GuestDiskFilesystemDto"];
+            /** Format: int64 */
+            reclaimableBytes: number;
+            /** Format: int64 */
+            keptBytes: number;
+            categories: components["schemas"]["GuestDiskCategoryDto"][];
+            keptByReason: components["schemas"]["GuestDiskReasonDto"][];
+            largestEligible: components["schemas"]["GuestDiskItemDto"][];
+            largestKept: components["schemas"]["GuestDiskItemDto"][];
+            deletedOpen: components["schemas"]["GuestDiskItemDto"][];
+            t3?: null | components["schemas"]["GuestDiskT3Dto"];
+        };
+        GuestDiskT3Dto: {
+            state: string;
+            /** Format: int32 */
+            threads: null | number;
+            reason: null | string;
         };
         GuestLinkDto: {
             label: string;

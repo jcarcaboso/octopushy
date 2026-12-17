@@ -624,7 +624,7 @@ The controller records the artifact's SHA-256 as `planSha256`, which the approva
 
 ### `run`
 
-Examples: [input](examples/ansible/run.input.json), [output](examples/ansible/run.output.json), [with an outcome](examples/ansible/run.output.outcome.json), [with reports](examples/ansible/run.output.reports.json).
+Examples: [input](examples/ansible/run.input.json), [output](examples/ansible/run.output.json), [with an outcome](examples/ansible/run.output.outcome.json), [with reports](examples/ansible/run.output.reports.json), [with a disk report](examples/ansible/run.output.disk.json).
 
 **Mutating and not normally cancellable.** The assignment carries `preview.json`, whose SHA-256 is
 checked, and the secrets `ansible.ssh-key`, `ansible.var.<name>` and `ansible.file.<name>`. They
@@ -649,6 +649,7 @@ from the log, parses it as written, then masks its text and cuts it to 1024 char
 | Exit 0 | `succeeded` |
 | `set_stats` set a declared `octopushy_outcome`, and no task was unreachable | `succeeded`, with `outcome` and `detail` |
 | Either of the two above, and `set_stats` set `octopushy_reports` | as above, with `reports` |
+| Either of the two above, and `set_stats` set `octopushy_disk` | as above, with `disk` |
 | `octopushy_outcome` is not declared | `failed`, without repeating it |
 | A task failed, and the recap was written | `failed`, naming the task |
 | Exit 78, 125, 126 or 127 with no recap: the tool never ran | `failed` |
@@ -664,6 +665,11 @@ writes them, and leaves out whatever is not a text, whole. The agent then leaves
 that masking would change, so a value holding a secret is never reported, and reports none from a
 run that failed or is uncertain. The controller keeps only names the workflow declares under
 `reports`, whose pattern matches the whole value.
+
+`disk` is an optional structured disk report the playbook set as `octopushy_disk`: a bounded JSON
+object describing the guest's filesystem usage, reclaimable categories, kept guard totals, and
+largest entries. The callback keeps at most 8 KiB on the recap line, trimming path lists if needed.
+The agent masks every string inside it and drops `disk` on any failed or uncertain run.
 
 The input's `context`, the `octopushy` var, carries `peers` when the guest's workflow names peers:
 by guest id, the `address` its setup connects to, and the `reports` it made over a connection to

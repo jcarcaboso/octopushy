@@ -15,6 +15,7 @@ export type ServiceSummary = Schemas["ServiceSummaryDto"];
 export type ServiceDetail = Schemas["ServiceDetailDto"];
 export type Workflow = Schemas["WorkflowDto"];
 export type GuestConfiguration = Schemas["GuestConfigurationDto"];
+export type GuestDiskReport = Schemas["GuestDiskReportDto"];
 export type GuestSchedule = Schemas["GuestScheduleDto"];
 export type FollowedSecret = Schemas["FollowedSecretDto"];
 export type ManagedAccess = Schemas["ManagedAccessDto"];

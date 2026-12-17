@@ -123,7 +123,9 @@ class Recap(unittest.TestCase):
                 stats = types.SimpleNamespace(
                     processed={"g": 1}, summarize=lambda host: {"ok": 2},
                     custom={"_run": {"octopushy_outcome": text, "octopushy_detail": text,
-                                     "octopushy_reports": {f"{i:02}" + "\x01" * 10: "\x01" * 42 for i in range(8)}}},
+                                     "octopushy_reports": {f"{i:02}" + "\x01" * 10: "\x01" * 42 for i in range(8)},
+                                     "octopushy_disk": {"filesystem": {"path": "/", "type": "btrfs", "size": 100, "free": 50},
+                                                        "largest_kept": [f"{i}.0 GiB /path/{i}/" + "x" * 180 for i in range(25)]}}},
                 )
                 with mock.patch("os.write") as write:
                     callback.v2_playbook_on_stats(stats)

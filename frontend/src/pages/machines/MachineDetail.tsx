@@ -41,6 +41,7 @@ import { formatClock, formatUptime } from "../../lib/time";
 import { useViewPrefs } from "../../lib/viewPrefs";
 import { WaitingRun } from "../run/WaitingRun";
 import { ChangeItems } from "../services/ServiceMenu";
+import { MachineDisk } from "./MachineDisk";
 import { kindText, sizeText, type MachineRow } from "./rows";
 import { shownState, useMachineModel, type MachineModel } from "./useMachines";
 import { nodeId } from "../../lib/capacity";
@@ -512,7 +513,19 @@ function Facts({ model }: { model: MachineModel }) {
   const kind = checks.length > 0 && checks.every((c) => c.kind === "guest-ssh") ? "SSH" : checks.length > 0 && checks.every((c) => c.kind === "guest-http") ? "HTTP" : "Uptime";
   const facts: [string, ReactNode][] = [];
   if (size) facts.push(["Size", size]);
-  if (disk) facts.push(["Disk", disk]);
+  if (disk) {
+    facts.push([
+      "Disk",
+      detail?.diskReport ? (
+        <span key="disk">
+          {disk}
+          <span className="mfacts__note">declared</span>
+        </span>
+      ) : (
+        disk
+      ),
+    ]);
+  }
   facts.push([
     "Power",
     vm ? (
@@ -836,6 +849,7 @@ export function MachineSections({ model, mode }: { model: MachineModel; mode: Mo
     <Refused key="refused" model={model} />,
     <Services key="services" model={model} />,
     <Facts key="facts" model={model} />,
+    <MachineDisk key="disk" model={model} />,
     <Links key="links" model={model} />,
     <Credentials key="creds" model={model} />,
     <Schedules key="schedules" model={model} />,

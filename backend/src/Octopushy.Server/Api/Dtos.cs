@@ -529,7 +529,40 @@ public sealed record GuestDetailDto(
     /// </summary>
     bool Attachable = false,
     DateTimeOffset? AttachedAt = null,
-    string? AttachedBy = null);
+    string? AttachedBy = null,
+    /// <summary>The latest structured disk report from a configure run, when the guest's workflow reports one.</summary>
+    GuestDiskReportDto? DiskReport = null);
+
+/// <summary>Filesystem usage from a machine's latest disk report.</summary>
+public sealed record GuestDiskFilesystemDto(string Path, string Type, long SizeBytes, long FreeBytes);
+
+/// <summary>Reclaimable and kept bytes for one cleanup category.</summary>
+public sealed record GuestDiskCategoryDto(string Category, long EligibleBytes, long KeptBytes);
+
+/// <summary>Kept bytes grouped by the guard reason that kept them.</summary>
+public sealed record GuestDiskReasonDto(string Reason, long Bytes);
+
+/// <summary>One largest reclaimable, kept, or deleted-open item from a disk report.</summary>
+public sealed record GuestDiskItemDto(string Path, string? SizeText, string? Detail);
+
+/// <summary>T3 thread activity context read by a disk report, when present.</summary>
+public sealed record GuestDiskT3Dto(string State, int? Threads, string? Reason);
+
+/// <summary>The latest disk usage and cleanup report a guest's configure run reported.</summary>
+public sealed record GuestDiskReportDto(
+    Guid RunId,
+    long RunNumber,
+    string Action,
+    DateTimeOffset ReportedAt,
+    GuestDiskFilesystemDto Filesystem,
+    long ReclaimableBytes,
+    long KeptBytes,
+    IReadOnlyList<GuestDiskCategoryDto> Categories,
+    IReadOnlyList<GuestDiskReasonDto> KeptByReason,
+    IReadOnlyList<GuestDiskItemDto> LargestEligible,
+    IReadOnlyList<GuestDiskItemDto> LargestKept,
+    IReadOnlyList<GuestDiskItemDto> DeletedOpen,
+    GuestDiskT3Dto? T3 = null);
 
 /// <summary>Detaches a guest whose folder was deleted, in place of its removal: <c>Address</c> is typed to confirm it.</summary>
 public sealed record DetachGuestRequest(string Address);

@@ -165,3 +165,338 @@
   color: var(--text);
   font-weight: 600;
 }
+
+/* Machine disk report (pages/machines/MachineDisk.tsx). */
+.mdisk {
+  display: grid;
+  gap: 10px;
+}
+
+.mdisk__fs {
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.mdisk__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mdisk__refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border: 0;
+  border-radius: var(--r-s);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.mdisk__refresh:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.mdisk__hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.mdisk__big {
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+}
+
+.mdisk__big[data-tone="caution"] {
+  color: var(--caution);
+}
+
+.mdisk__big[data-tone="fail"] {
+  color: var(--fail);
+}
+
+.mdisk__big small {
+  margin-left: 4px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 450;
+  letter-spacing: 0;
+}
+
+.mdisk__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border: 1px solid var(--ok);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ok);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mdisk__badge[data-tone="caution"] {
+  border-color: var(--caution);
+  color: var(--caution);
+}
+
+.mdisk__bar {
+  display: flex;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--surface-4);
+}
+
+.mdisk__seg {
+  height: 100%;
+}
+
+.mdisk__seg + .mdisk__seg {
+  border-left: 1px solid var(--surface-1);
+}
+
+.mdisk__seg--reclaim {
+  background: var(--ok);
+}
+
+.mdisk__seg--reclaim[data-tone="caution"] {
+  background: var(--caution);
+}
+
+.mdisk__seg--kept {
+  background: var(--machine);
+}
+
+.mdisk__seg--other {
+  background: var(--text-3);
+  opacity: 0.55;
+}
+
+.mdisk__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.mdisk__leg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mdisk__leg b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.mdisk__swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: none;
+}
+
+.mdisk__swatch--free {
+  background: var(--surface-4);
+  box-shadow: inset 0 0 0 1px var(--edge-2);
+}
+
+.mdisk__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.mdisk__tabs button {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--r-s);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 560;
+  cursor: pointer;
+}
+
+.mdisk__tabs button:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.mdisk__tabs button[aria-selected="true"] {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.mdisk__summary {
+  display: grid;
+  gap: 10px;
+}
+
+.mdisk__cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mdisk__card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--r-m);
+  background: var(--surface-2);
+}
+
+.mdisk__card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mdisk__card-head b {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.mdisk__list {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mdisk__list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.mdisk__list span {
+  color: var(--text-2);
+}
+
+.mdisk__list b {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mdisk__empty {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.mdisk__alert {
+  padding: 10px 12px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--r-m);
+  background: var(--danger-bg);
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.mdisk__alert--caution {
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+}
+
+.mdisk__paths {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mdisk__path {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+
+.mdisk__path:first-child {
+  padding-top: 2px;
+  border-top: 0;
+}
+
+.mdisk__path-main {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.mdisk__path-name {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mdisk__path-sub {
+  margin-top: 1px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.mdisk__path-size {
+  flex: none;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mdisk__path-size--ok {
+  color: var(--ok);
+}
+
+.mdisk__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+@media (max-width: 719px) {
+  .mdisk__cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

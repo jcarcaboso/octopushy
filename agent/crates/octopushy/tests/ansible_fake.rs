@@ -1171,3 +1171,48 @@ async fn force_stop_terminates_a_running_playbook_and_releases_its_slot() {
     assert_eq!(results["forced-ansible"].outcome(), Outcome::Uncertain);
     assert!(manager.is_idle());
 }
+
+#[tokio::test]
+async fn disk_report_passes_through_masked_on_success_and_is_dropped_on_failure() {
+    let fx = Fixture::new();
+    let mut ok = recap(true);
+    ok["outcome"] = json!("deferred");
+    ok["detail"] = json!("Could free 0.5 GiB.");
+    ok["disk"] = json!({
+        "filesystem": { "path": "/", "type": "btrfs", "size": 322015170560u64, "free": 154833584128u64 },
+        "totals": { "node": { "eligible": 214748364u64, "kept": 0u64 } },
+        "kept_by_reason": { "T3 thread": 206373175296u64 },
+        "largest_kept": [format!("1.0 GiB /tmp/{PASSWORD}: kept")]
+    });
+    fx.set("recap.json", &ok.to_string());
+    let done = run(&fx).await;
+    let out = done.result.expect("declared outcome succeeds").outputs;
+    let disk = out.get("disk").expect("disk object carried");
+    assert_eq!(disk["filesystem"]["type"], "btrfs");
+    let kept = disk["largest_kept"][0].as_str().unwrap();
+    assert!(!kept.contains("scale"), "secret must be masked: {kept}");
+    assert!(kept.contains("***"), "masked marker expected: {kept}");
+
+    // Failed run carries no disk report.
+    let mut failed = recap(true);
+    failed["failedTask"] = json!("Scan");
+    failed["disk"] = ok["disk"].clone();
+    fx.set("recap.json", &failed.to_string());
+    fx.set("exit", "2");
+    let done = run(&fx).await;
+    match done.result {
+        Err(Failure::Failed { outputs, .. }) => {
+            assert!(outputs.unwrap().get("disk").is_none());
+        }
+        other => panic!("{other:?}"),
+    }
+
+    // Non-object disk is ignored.
+    let mut non_obj = recap(true);
+    non_obj["disk"] = json!("not an object");
+    fx.set("recap.json", &non_obj.to_string());
+    fx.set("exit", "0");
+    let done = run(&fx).await;
+    let out = done.result.expect("succeeds").outputs;
+    assert!(out.get("disk").is_none());
+}
