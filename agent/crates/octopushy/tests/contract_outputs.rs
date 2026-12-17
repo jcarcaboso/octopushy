@@ -246,6 +246,7 @@ async fn ansible_outputs_are_the_examples() {
         ("recap.json", None),
         ("recap-outcome.json", Some("outcome")),
         ("recap-reports.json", Some("reports")),
+        ("recap-disk.json", Some("disk")),
     ] {
         std::fs::write(dir.path().join("recap.json"), recorded(recap)).unwrap();
         let ran = exec(

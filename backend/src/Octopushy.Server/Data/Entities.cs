@@ -775,6 +775,12 @@ public sealed class GuestConfiguration
     /// value starts that action once. Null until first recorded.
     /// </summary>
     public string? PeerReports { get; set; }
+
+    /// <summary>
+    /// JSON: the latest disk usage and cleanup report a configure run reported for this guest via <c>octopushy_disk</c>.
+    /// Cleared when its machine is created or replaced. See <see cref="Orchestration.GuestDiskReport"/>.
+    /// </summary>
+    public string? DiskReport { get; set; }
 }
 
 public static class Operations

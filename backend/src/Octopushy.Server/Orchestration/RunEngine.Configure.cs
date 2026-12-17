@@ -148,12 +148,18 @@ public sealed partial class RunEngine
         var context = RunContext.Parse(run.Context).Ansible!;
         // Whatever the outcome: the playbook ended as it meant to, over this guest's pinned host key, so what it reported is
         // this guest's. Only the guest's own configure runs report; a rotation's playbooks are the server's.
-        if (run.Operation == Operations.Configure && context.Reports is not null && step.Outputs is { } stepOutputs
+        if (run.Operation == Operations.Configure && step.Outputs is { } stepOutputs
             && await db.GuestConfigurations.FirstOrDefaultAsync(c => c.ResourceId == run.ResourceId, cancellationToken) is { } reportsTo)
         {
-            var refused = GuestReports.Record(reportsTo, context, JsonNode.Parse(stepOutputs), run.Id, clock.GetUtcNow());
-            if (refused.Count > 0)
-                step.Detail = $"Not kept, since the workflow does not declare it or it does not match its pattern: {string.Join(", ", refused)}.";
+            var parsedOutputs = JsonNode.Parse(stepOutputs);
+            if (context.Reports is not null)
+            {
+                var refused = GuestReports.Record(reportsTo, context, parsedOutputs, run.Id, clock.GetUtcNow());
+                if (refused.Count > 0)
+                    step.Detail = $"Not kept, since the workflow does not declare it or it does not match its pattern: {string.Join(", ", refused)}.";
+            }
+
+            GuestDiskReport.Record(reportsTo, run, context.Action, parsedOutputs, clock.GetUtcNow());
         }
 
         var reported = OutcomeOf(run);
@@ -335,6 +341,7 @@ public sealed partial class RunEngine
             configuration.ProposedHash = null;
             // What it reported was of a machine that may be gone: its peers get nothing of it until its setup reports again.
             configuration.Reports = null;
+            configuration.DiskReport = null;
         }
     }
 }

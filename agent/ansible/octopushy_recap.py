@@ -28,6 +28,13 @@ MAX_TEXT = 5120
 MAX_REPORTS = 8
 MAX_REPORT_NAME = 64
 MAX_REPORT_VALUE = 256
+# What octopushy_disk may hold: structured disk usage and cleanup breakdown. Kept well below the
+# agent's 32 KiB line limit so it never crowds out the rest of the recap.
+MAX_DISK_BYTES = 8192
+MAX_DISK_LIST = 25
+MAX_DISK_ITEM = 256
+# The agent's control line reader caps each stderr line at 32 KiB.
+MAX_LINE_BYTES = 32 * 1024
 
 
 def encoded(text):
@@ -46,6 +53,44 @@ def bounded(value):
 
 def written(text):
     return len(encoded(json.dumps(text, ensure_ascii=False)))
+
+
+def disk_list(value, limit=MAX_DISK_LIST):
+    """Short strings or item dicts for a disk report list; overlong entries are omitted whole."""
+    if not isinstance(value, list):
+        return []
+    kept = []
+    for item in value:
+        if len(kept) >= limit:
+            break
+        if isinstance(item, str):
+            if item and written(item) <= MAX_DISK_ITEM:
+                kept.append(item)
+        elif isinstance(item, dict) and written(item) <= MAX_DISK_ITEM:
+            kept.append(item)
+    return kept
+
+
+def disk(value, budget=MAX_DISK_BYTES):
+    """Structured disk report from octopushy_disk, trimmed to fit within budget."""
+    limit = min(MAX_DISK_BYTES, budget)
+    if limit <= 0 or not isinstance(value, dict) or not isinstance(value.get("filesystem"), dict):
+        return None
+    kept = {"filesystem": value["filesystem"]}
+    for key in ("t3", "totals", "kept_by_reason"):
+        if isinstance(value.get(key), dict):
+            kept[key] = value[key]
+    for key in ("largest_eligible", "largest_kept", "deleted_open"):
+        items = disk_list(value.get(key))
+        if items:
+            kept[key] = items
+    # Trim list tails first if needed so the summary always fits on the recap line.
+    for key in ("largest_kept", "largest_eligible", "deleted_open"):
+        while key in kept and written(kept) > limit:
+            kept[key].pop()
+            if not kept[key]:
+                del kept[key]
+    return kept if written(kept) <= limit else None
 
 
 def reports(value):
@@ -115,6 +160,11 @@ class CallbackModule(CallbackBase):
             self.result["detail"] = bounded(custom["octopushy_detail"])
         if "octopushy_reports" in custom:
             self.result["reports"] = reports(custom["octopushy_reports"])
+        if "octopushy_disk" in custom:
+            used = len(encoded(PREFIX)) + written(self.result) + 32
+            parsed_disk = disk(custom["octopushy_disk"], MAX_LINE_BYTES - used - 1)
+            if parsed_disk is not None:
+                self.result["disk"] = parsed_disk
         if self.enabled:
             line = PREFIX + json.dumps(self.result, ensure_ascii=False) + "\n"
             os.write(2, encoded(line))

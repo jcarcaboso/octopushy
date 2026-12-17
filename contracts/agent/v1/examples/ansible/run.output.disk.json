@@ -1,0 +1,59 @@
+{
+  "detail": "Could free 0.5 GiB.",
+  "disk": {
+    "deleted_open": [
+      "1.8 GiB /var/tmp/build.log (pid 4812)"
+    ],
+    "filesystem": {
+      "free": 154833584128,
+      "path": "/",
+      "size": 322015170560,
+      "type": "btrfs"
+    },
+    "kept_by_reason": {
+      "Git": 644245094,
+      "T3 thread": 206373175296,
+      "process": 9448928051
+    },
+    "largest_eligible": [
+      "0.3 GiB podman unused images",
+      "0.2 GiB /home/ops/projects/web/node_modules"
+    ],
+    "largest_kept": [
+      "48.6 GiB /home/ops/.t3/worktrees/vaulty/t3-91a4/target: a T3 thread was active 4h ago"
+    ],
+    "t3": {
+      "paths": 91,
+      "state": "known",
+      "threads": 84
+    },
+    "totals": {
+      "containers": {
+        "eligible": 322122547,
+        "kept": 8804682956
+      },
+      "node": {
+        "eligible": 214748364,
+        "kept": 3650722201
+      },
+      "rust": {
+        "eligible": 0,
+        "kept": 208198475776
+      }
+    }
+  },
+  "exitCode": 0,
+  "failedTask": null,
+  "outcome": "deferred",
+  "recap": {
+    "changed": 0,
+    "failures": 0,
+    "ignored": 0,
+    "ok": 2,
+    "rescued": 0,
+    "skipped": 0,
+    "unreachable": 0
+  },
+  "tasks": 2,
+  "unreachableTask": null
+}

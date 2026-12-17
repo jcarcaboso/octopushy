@@ -441,4 +441,66 @@ describe("GuestPage", () => {
     await screen.findByText("Bridge");
     expect(screen.queryByText(/not applied yet/)).toBeNull();
   });
+
+  it("shows the Disk section with tabs and refresh action when a disk report is available, and omits it otherwise", async () => {
+    const user = userEvent.setup();
+    const gib = 1024 ** 3;
+    const diskReport: NonNullable<GuestDetail["diskReport"]> = {
+      runId: "run-418",
+      runNumber: 418,
+      action: "disk-report",
+      reportedAt: "2026-12-16T03:30:00Z",
+      filesystem: { path: "/", type: "btrfs", sizeBytes: Math.round(299.9 * gib), freeBytes: Math.round(144.2 * gib) },
+      reclaimableBytes: Math.round(0.5 * gib),
+      keptBytes: Math.round(206.7 * gib),
+      categories: [
+        { category: "node", eligibleBytes: Math.round(0.2 * gib), keptBytes: Math.round(3.4 * gib) },
+        { category: "containers", eligibleBytes: Math.round(0.3 * gib), keptBytes: Math.round(8.2 * gib) },
+      ],
+      keptByReason: [
+        { reason: "T3 thread", bytes: Math.round(192.2 * gib) },
+        { reason: "process", bytes: Math.round(8.8 * gib) },
+      ],
+      largestEligible: [{ path: "podman unused images", sizeText: "0.3 GiB", detail: null }],
+      largestKept: [{ path: "/home/ops/.t3/worktrees/vaulty/target", sizeText: "48.6 GiB", detail: "a T3 thread was active 4h ago" }],
+      deletedOpen: [{ path: "/var/tmp/build.log (pid 4812)", sizeText: "1.8 GiB", detail: null }],
+      t3: { state: "known", threads: 84, reason: null },
+    };
+    const withDiskConfig: GuestConfiguration = {
+      ...configuration,
+      actions: [...configuration.actions, { id: "disk-report", description: "List what could be freed.", destructive: false, onChange: false }],
+    };
+
+    mockApi({
+      "GET /api/guests/guest-1": () => detail({ configuration: withDiskConfig, diskReport }, { observed }),
+      "GET /api/uptime": () => ({ checks: [] }),
+    });
+    const first = renderAt(<GuestPage />, route);
+    const diskHeading = await screen.findByRole("heading", { name: "Disk" });
+    const section = diskHeading.closest("section")!;
+    expect(within(section).getByText("144.2")).toBeInTheDocument();
+    expect(within(section).getByText("0.5 GiB reclaimable")).toBeInTheDocument();
+    expect(within(section).getByText("T3 thread")).toBeInTheDocument();
+    expect(within(section).getByText(/Deleted files still open/)).toBeInTheDocument();
+    expect(within(section).getByText("T3: 84 active threads")).toBeInTheDocument();
+    expect(within(section).getByRole("link", { name: /Open run #418/ })).toHaveAttribute("href", "/runs/run-418");
+    expect(figure("Disk")).toHaveTextContent("declared");
+
+    await user.click(within(section).getByRole("tab", { name: "Reclaimable (1)" }));
+    expect(within(section).getByText("podman unused images")).toBeInTheDocument();
+
+    await user.click(within(section).getByRole("tab", { name: "Largest kept (1)" }));
+    expect(within(section).getByText("/home/ops/.t3/worktrees/vaulty/target")).toBeInTheDocument();
+    expect(within(section).getByText("a T3 thread was active 4h ago")).toBeInTheDocument();
+    first.unmount();
+
+    // Without a disk report, no Disk section renders.
+    mockApi({
+      "GET /api/guests/guest-1": () => detail({ diskReport: null }, { observed }),
+      "GET /api/uptime": () => ({ checks: [] }),
+    });
+    renderAt(<GuestPage />, route);
+    await screen.findByRole("heading", { name: "bb", level: 1 });
+    expect(screen.queryByRole("heading", { name: "Disk" })).toBeNull();
+  });
 });

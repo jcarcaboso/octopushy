@@ -9533,6 +9533,214 @@
               "null",
               "string"
             ]
+          },
+          "diskReport": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GuestDiskReportDto"
+              }
+            ]
+          }
+        }
+      },
+      "GuestDiskCategoryDto": {
+        "required": [
+          "category",
+          "eligibleBytes",
+          "keptBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "eligibleBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "keptBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "GuestDiskFilesystemDto": {
+        "required": [
+          "path",
+          "type",
+          "sizeBytes",
+          "freeBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "freeBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "GuestDiskItemDto": {
+        "required": [
+          "path",
+          "sizeText",
+          "detail"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sizeText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "GuestDiskReasonDto": {
+        "required": [
+          "reason",
+          "bytes"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "GuestDiskReportDto": {
+        "required": [
+          "runId",
+          "runNumber",
+          "action",
+          "reportedAt",
+          "filesystem",
+          "reclaimableBytes",
+          "keptBytes",
+          "categories",
+          "keptByReason",
+          "largestEligible",
+          "largestKept",
+          "deletedOpen"
+        ],
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "runNumber": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "action": {
+            "type": "string"
+          },
+          "reportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "filesystem": {
+            "$ref": "#/components/schemas/GuestDiskFilesystemDto"
+          },
+          "reclaimableBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "keptBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuestDiskCategoryDto"
+            }
+          },
+          "keptByReason": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuestDiskReasonDto"
+            }
+          },
+          "largestEligible": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuestDiskItemDto"
+            }
+          },
+          "largestKept": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuestDiskItemDto"
+            }
+          },
+          "deletedOpen": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuestDiskItemDto"
+            }
+          },
+          "t3": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GuestDiskT3Dto"
+              }
+            ]
+          }
+        }
+      },
+      "GuestDiskT3Dto": {
+        "required": [
+          "state",
+          "threads",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "threads": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

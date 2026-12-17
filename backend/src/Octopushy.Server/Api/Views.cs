@@ -477,6 +477,7 @@ public sealed partial class Views(OctopushyDb db, RevisionCache revisions, Repos
         ResolvedSetting<IReadOnlyList<string>>? labels = null;
         string? text = null;
         GuestConfigurationDto? configure = null;
+        GuestDiskReportDto? diskReport = null;
         if (latest is not null && resource.MissingSince is null)
         {
             var repository = await revisions.GetAsync(latest, cancellationToken);
@@ -489,6 +490,7 @@ public sealed partial class Views(OctopushyDb db, RevisionCache revisions, Repos
                 if (guest.Setup?.Configure is { } offered)
                 {
                     var state = await db.GuestConfigurations.AsNoTracking().FirstOrDefaultAsync(c => c.ResourceId == id, cancellationToken);
+                    diskReport = GuestDiskReport.Read(state?.DiskReport);
                     var schedules = await SchedulesAsync(repository, guest, id, cancellationToken);
                     var followed = ConfigureInputs.FollowedSecretsOf(guest);
                     var usable = await FollowedSecrets.UsableAsync(db, followed, cancellationToken);
@@ -545,7 +547,8 @@ public sealed partial class Views(OctopushyDb db, RevisionCache revisions, Repos
             resource.RetiredAt is null && resource.MissingSince is null && resource.Valid && resource.AttachedAt is null
                 && resource.Definition is { } attachedJson && JsonNode.Parse(attachedJson)?["machine"]?.GetValue<string>() == GuestMachines.Attached,
             resource.AttachedAt,
-            resource.AttachedBy);
+            resource.AttachedBy,
+            diskReport);
     }
 
     /// <summary>The guest's host key, when it is Octopushy's: the pin, and the version plans carry when that is another.</summary>

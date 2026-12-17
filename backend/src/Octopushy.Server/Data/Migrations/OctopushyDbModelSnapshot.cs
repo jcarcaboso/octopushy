@@ -826,6 +826,10 @@ namespace Octopushy.Server.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("desired_revision_id");
 
+                    b.Property<string>("DiskReport")
+                        .HasColumnType("text")
+                        .HasColumnName("disk_report");
+
                     b.Property<string>("PeerReports")
                         .HasColumnType("text")
                         .HasColumnName("peer_reports");

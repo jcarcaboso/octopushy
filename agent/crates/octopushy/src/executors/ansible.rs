@@ -51,6 +51,10 @@ const NEVER_STARTED: &[i32] = &[78, 125, 126, 127];
 const MAX_REPORTED: usize = 1024;
 /// As many reported values as `octopushy_recap` passes on.
 const MAX_REPORTS: usize = 8;
+/// Largest serialized disk report kept after masking.
+const MAX_DISK_BYTES: usize = 12 * 1024;
+const MAX_DISK_STRING: usize = 512;
+const MAX_DISK_DEPTH: usize = 5;
 
 /// What ssh says when it never got as far as running anything on the guest.
 const NEVER_CONNECTED: &[&str] = &[
@@ -155,6 +159,8 @@ struct Recap {
     detail: Option<String>,
     /// What the playbook reported with `octopushy_reports`, as short texts; see [`kept_reports`].
     reports: Option<Map<String, Value>>,
+    /// Structured disk usage report from `octopushy_disk`, masked and bounded; see [`kept_disk`].
+    disk: Option<Value>,
     /// Whether ssh said sshd took the key, read before `unreachable` is cut to size.
     #[serde(skip)]
     key_taken: bool,
@@ -1087,6 +1093,10 @@ fn read_recap(out: &ToolOutput, ctx: &ExecContext) -> Option<Recap> {
         .reports
         .take()
         .map(|reports| kept_reports(reports, |text| ctx.log.mask(text)));
+    recap.disk = recap
+        .disk
+        .take()
+        .and_then(|disk| kept_disk(disk, &|text| ctx.log.mask(text)));
     if let Some(value) = &mut recap.unreachable {
         let masked = ctx.log.mask(value);
         let skip = masked.chars().count().saturating_sub(MAX_REPORTED);
@@ -1108,6 +1118,40 @@ fn kept_reports(reports: Map<String, Value>, mask: impl Fn(&str) -> String) -> M
         })
         .take(MAX_REPORTS)
         .collect()
+}
+
+/// A structured disk report: must be a JSON object, recursively masked, depth- and size-bounded.
+fn kept_disk(value: Value, mask: &dyn Fn(&str) -> String) -> Option<Value> {
+    if !value.is_object() {
+        return None;
+    }
+    let masked = mask_json(value, mask, 0)?;
+    let size = serde_json::to_vec(&masked).ok()?.len();
+    (size <= MAX_DISK_BYTES).then_some(masked)
+}
+
+fn mask_json(value: Value, mask: &dyn Fn(&str) -> String, depth: usize) -> Option<Value> {
+    if depth > MAX_DISK_DEPTH {
+        return None;
+    }
+    Some(match value {
+        Value::String(s) => Value::String(mask(&s).chars().take(MAX_DISK_STRING).collect()),
+        Value::Array(items) => Value::Array(
+            items
+                .into_iter()
+                .filter_map(|item| mask_json(item, mask, depth + 1))
+                .collect(),
+        ),
+        Value::Object(map) => Value::Object(
+            map.into_iter()
+                .filter_map(|(k, v)| {
+                    let key: String = mask(&k).chars().take(MAX_DISK_STRING).collect();
+                    mask_json(v, mask, depth + 1).map(|val| (key, val))
+                })
+                .collect(),
+        ),
+        other => other,
+    })
 }
 
 /// Whether ssh failed before anything ran on the guest.
@@ -1184,6 +1228,9 @@ fn finished(out: &ToolOutput, recap: Option<Recap>, minutes: u64) -> Result<Reca
 fn with_reports(mut result: Value, recap: &Recap) -> Value {
     if let Some(reports) = recap.reports.as_ref().filter(|r| !r.is_empty()) {
         result["reports"] = Value::Object(reports.clone());
+    }
+    if let Some(disk) = recap.disk.as_ref().filter(|d| d.is_object()) {
+        result["disk"] = disk.clone();
     }
     result
 }

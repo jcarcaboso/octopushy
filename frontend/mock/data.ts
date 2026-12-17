@@ -74,6 +74,7 @@ const toolActions: [string, string | null][] = [
   ["setup", "Set the machine up from what the channels offer now."],
   ["update-tools", "Move the tools to what the channels offer now."],
   ["update-system", "Update the OS, keeping the tools the last run installed. May reboot."],
+  ["disk-report", "List what could be freed on the disk, and why the rest is kept. Changes nothing."],
 ];
 
 const guests: GuestBase[] = [
@@ -207,6 +208,40 @@ export function guestDetail(id: string): GuestDetail | null {
     hostKey: null,
     // bb's waiting plan grows it: what it was last applied with is smaller.
     appliedDefinitionText: g.id === "bb" ? guestYaml({ ...g, memory: 4096, disks: [32], tags: ["homelab"] }) : null,
+    diskReport:
+      g.id === "bb"
+        ? {
+            runId: runsOf(g.id)[0]?.id ?? "run-1",
+            runNumber: 418,
+            action: "disk-report",
+            reportedAt: ago(360),
+            filesystem: { path: "/", type: "btrfs", sizeBytes: Math.round(299.9 * gib), freeBytes: Math.round(144.2 * gib) },
+            reclaimableBytes: Math.round(0.5 * gib),
+            keptBytes: Math.round(206.7 * gib),
+            categories: [
+              { category: "node", eligibleBytes: Math.round(0.2 * gib), keptBytes: Math.round(3.4 * gib) },
+              { category: "containers", eligibleBytes: Math.round(0.3 * gib), keptBytes: Math.round(8.2 * gib) },
+              { category: "rust", eligibleBytes: 0, keptBytes: Math.round(193.9 * gib) },
+              { category: "cache", eligibleBytes: 0, keptBytes: Math.round(1.2 * gib) },
+            ],
+            keptByReason: [
+              { reason: "T3 thread", bytes: Math.round(192.2 * gib) },
+              { reason: "process", bytes: Math.round(8.8 * gib) },
+              { reason: "not listed", bytes: Math.round(1.2 * gib) },
+              { reason: "Git", bytes: Math.round(0.6 * gib) },
+            ],
+            largestEligible: [
+              { path: "podman unused images", sizeText: "0.3 GiB", detail: null },
+              { path: "/home/ops/projects/web/node_modules", sizeText: "0.2 GiB", detail: null },
+            ],
+            largestKept: [
+              { path: "/home/ops/.t3/worktrees/vaulty/t3-91a4/target", sizeText: "48.6 GiB", detail: "a T3 thread was active 4h ago" },
+              { path: "/home/ops/projects/octopushy/agent/target", sizeText: "8.8 GiB", detail: "in use by process rust-analyzer" },
+            ],
+            deletedOpen: [],
+            t3: { state: "known", threads: 84, reason: null },
+          }
+        : null,
   };
 }
 
