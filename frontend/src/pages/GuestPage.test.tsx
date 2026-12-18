@@ -492,7 +492,47 @@ describe("GuestPage", () => {
     await user.click(within(section).getByRole("tab", { name: "Largest kept (1)" }));
     expect(within(section).getByText("/home/ops/.t3/worktrees/vaulty/target")).toBeInTheDocument();
     expect(within(section).getByText("a T3 thread was active 4h ago")).toBeInTheDocument();
+    // Without clean-disk in the workflow, the reclaimable chip is static text, not a button.
+    expect(within(section).queryByRole("button", { name: /Reclaim/ })).toBeNull();
     first.unmount();
+
+    // With clean-disk available, the reclaimable chip turns into a button that opens clean-disk, and 0.0 GiB deleted-open handles stay quiet.
+    const withCleanConfig: GuestConfiguration = {
+      ...withDiskConfig,
+      actions: [
+        ...withDiskConfig.actions,
+        { id: "clean-disk", description: "Reclaim eligible disk space.", destructive: false, onChange: false },
+      ],
+    };
+    const { requests } = mockApi({
+      "GET /api/guests/guest-1": () =>
+        detail(
+          {
+            configuration: withCleanConfig,
+            diskReport: {
+              ...diskReport,
+              action: "clean-disk",
+              deletedOpen: [{ path: "/memfd:dbus-broker-log (pid 1172)", sizeText: "0.0 GiB", detail: null }],
+            },
+          },
+          { observed },
+        ),
+      "POST /api/guests/guest-1/configure": () => ({ runId: "run-420" }),
+      "GET /api/uptime": () => ({ checks: [] }),
+    });
+    const cleanView = renderAt(<GuestPage />, route);
+    const cleanSection = (await screen.findByRole("heading", { name: "Disk" })).closest("section")!;
+    expect(within(cleanSection).queryByText(/Deleted files still open/)).toBeNull();
+    // Refresh stays wired to disk-report even after the latest report came from clean-disk.
+    expect(within(cleanSection).getByRole("button", { name: "Refresh" })).toHaveAttribute("title", "Run disk-report");
+    await user.click(within(cleanSection).getByRole("button", { name: "Reclaim 0.5 GiB" }));
+    const cleanDialog = screen.getByRole("dialog", { name: "Run clean-disk on bb?" });
+    expect(within(cleanDialog).getByText("Reclaim eligible disk space.")).toBeInTheDocument();
+    await user.click(within(cleanDialog).getByRole("button", { name: "Run clean-disk" }));
+    await waitFor(() =>
+      expect(requests.find((r) => r.method === "POST" && r.path === "/api/guests/guest-1/configure")?.body).toEqual({ action: "clean-disk" }),
+    );
+    cleanView.unmount();
 
     // Without a disk report, no Disk section renders.
     mockApi({
