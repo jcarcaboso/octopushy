@@ -75,6 +75,7 @@ const toolActions: [string, string | null][] = [
   ["update-tools", "Move the tools to what the channels offer now."],
   ["update-system", "Update the OS, keeping the tools the last run installed. May reboot."],
   ["disk-report", "List what could be freed on the disk, and why the rest is kept. Changes nothing."],
+  ["clean-disk", "Reclaim eligible build caches, old unused container images and journal space, keeping active projects and guarded paths."],
 ];
 
 const guests: GuestBase[] = [

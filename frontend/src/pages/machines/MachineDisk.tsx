@@ -1,4 +1,4 @@
-import { ChevronRight, RefreshCw } from "lucide-react";
+import { ChevronRight, RefreshCw, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { Link } from "react-router";
 import type { GuestConfiguration, GuestDiskReport } from "../../api/types";
@@ -45,7 +45,7 @@ export function MachineDisk({ model }: { model: MachineModel }) {
   const report = model.detail?.diskReport;
   const headingId = useId();
   const [tab, setTab] = useState<Tab>("summary");
-  const [refreshing, setRefreshing] = useState<Action | null>(null);
+  const [pendingAction, setPendingAction] = useState<Action | null>(null);
 
   if (!report) return null;
 
@@ -56,10 +56,14 @@ export function MachineDisk({ model }: { model: MachineModel }) {
   const reclaimTone = report.reclaimableBytes >= 5 * GiB ? "caution" : "ok";
 
   const config = model.detail?.configuration;
-  const refreshAction =
-    config && machineCanTakeAction(model.guest, model.row?.node ?? null, config.refused)
-      ? config.actions.find((a) => a.id === report.action) ?? null
-      : null;
+  const canAct = Boolean(config && machineCanTakeAction(model.guest, model.row?.node ?? null, config.refused));
+  const refreshAction = canAct && config
+    ? (config.actions.find((a) => a.id === "disk-report")
+      ?? (report.action !== "clean-disk" ? config.actions.find((a) => a.id === report.action) : null)
+      ?? null)
+    : null;
+  const cleanAction = canAct && config ? config.actions.find((a) => a.id === "clean-disk") ?? null : null;
+  const notableDeletedOpen = report.deletedOpen.filter((d) => d.sizeText !== "0.0 GiB");
 
   const eligibleCats = report.categories.filter((c) => c.eligibleBytes > 0).sort((a, b) => b.eligibleBytes - a.eligibleBytes);
   const hasTabs = report.largestEligible.length > 0 || report.largestKept.length > 0;
@@ -82,7 +86,7 @@ export function MachineDisk({ model }: { model: MachineModel }) {
               type="button"
               className="mdisk__refresh"
               title={`Run ${refreshAction.id}`}
-              onClick={() => setRefreshing(refreshAction)}
+              onClick={() => setPendingAction(refreshAction)}
             >
               <RefreshCw size={13} aria-hidden="true" />
               Refresh
@@ -98,9 +102,22 @@ export function MachineDisk({ model }: { model: MachineModel }) {
             GiB free of {fmtGiB(fs.sizeBytes)} GiB ({freePct}%)
           </small>
         </div>
-        <span className="mdisk__badge" data-tone={reclaimTone}>
-          {fmtGiB(report.reclaimableBytes)} GiB reclaimable
-        </span>
+        {cleanAction && report.reclaimableBytes > 0 ? (
+          <button
+            type="button"
+            className="mdisk__badge mdisk__badge--action"
+            data-tone={reclaimTone}
+            title={cleanAction.description ?? "Reclaim eligible disk space"}
+            onClick={() => setPendingAction(cleanAction)}
+          >
+            <Trash2 size={13} aria-hidden="true" />
+            Reclaim {fmtGiB(report.reclaimableBytes)} GiB
+          </button>
+        ) : (
+          <span className="mdisk__badge" data-tone={reclaimTone}>
+            {fmtGiB(report.reclaimableBytes)} GiB reclaimable
+          </span>
+        )}
       </div>
 
       <div
@@ -201,14 +218,14 @@ export function MachineDisk({ model }: { model: MachineModel }) {
             </div>
           </div>
 
-          {report.deletedOpen.length > 0 ? (
+          {notableDeletedOpen.length > 0 ? (
             <div className="mdisk__alert" role="note">
               <b>Deleted files still open:</b>{" "}
               <span className="mono">
-                {report.deletedOpen[0].sizeText ? `${report.deletedOpen[0].sizeText} ` : ""}
-                {report.deletedOpen[0].path}
+                {notableDeletedOpen[0].sizeText ? `${notableDeletedOpen[0].sizeText} ` : ""}
+                {notableDeletedOpen[0].path}
               </span>
-              {report.deletedOpen.length > 1 ? ` (+${report.deletedOpen.length - 1} more)` : ""}
+              {notableDeletedOpen.length > 1 ? ` (+${notableDeletedOpen.length - 1} more)` : ""}
             </div>
           ) : null}
 
@@ -264,13 +281,13 @@ export function MachineDisk({ model }: { model: MachineModel }) {
         </Link>
       </div>
 
-      {refreshing ? (
+      {pendingAction ? (
         <MachineActionDialog
           guest={model.guest}
-          action={refreshing.id}
-          description={refreshing.description}
-          destructive={refreshing.destructive}
-          onClose={() => setRefreshing(null)}
+          action={pendingAction.id}
+          description={pendingAction.description}
+          destructive={pendingAction.destructive}
+          onClose={() => setPendingAction(null)}
         />
       ) : null}
     </section>
