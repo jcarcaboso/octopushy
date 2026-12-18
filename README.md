@@ -7,7 +7,7 @@ The vocabulary is in [CONTEXT.md](CONTEXT.md).
 
 ## Status
 
-Milestone 1 has shipped, up to release 0.15.0:
+Milestone 1 has shipped, up to release 0.15.1:
 
 - Definitions as [versioned workflows](docs/workflows.md): a guest or service names `<workflow>@<major>`
   or `@<major>.<minor>`, resolved from the release tags of a
@@ -34,6 +34,15 @@ Milestone 1 has shipped, up to release 0.15.0:
 - Proxmox installations observed through their API, next to what Git declares. An
   installation can be [observed only](docs/safety-boundary.md), and no plan may change,
   remove or import a machine that is not its run's own.
+
+New in 0.15.1:
+
+- **Reclaim disk space button**, from #265: in the machine **Disk** section, the reclaimable space chip now turns into a
+  **Reclaim X.X GiB** button when the machine's workflow offers `clean-disk` and reclaimable space is above 0, opening
+  the action confirmation dialog directly. **Refresh** keeps targeting `disk-report` even after the latest saved report
+  came from `clean-disk`, and `0.0 GiB` entries in the **Deleted files still open** banner are hidden.
+
+Upgrading from 0.15.0: a web interface change only. No migration and no agent contract or Ansible image change.
 
 New in 0.15.0:
 
