@@ -26,6 +26,8 @@ TMP = "/tmp"
 # What a run needs to be safe whatever a repository's ansible.cfg says.
 FIXED_ENVIRONMENT = {
     "ANSIBLE_CALLBACK_PLUGINS": HERE,
+    # Multi-line YAML keeps stderr/stdout on separate lines instead of one giant JSON line that hits the masker cap.
+    "ANSIBLE_CALLBACK_RESULT_FORMAT": "yaml",
     "ANSIBLE_CALLBACKS_ENABLED": "octopushy_recap",
     "ANSIBLE_DEBUG": "False",
     "ANSIBLE_DIFF_ALWAYS": "False",

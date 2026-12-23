@@ -248,7 +248,8 @@ class Runs(unittest.TestCase):
         self.run_it("site.yml")
         env = (self.record / "env").read_text()
         for line in ("ANSIBLE_HOST_KEY_CHECKING=True", "ANSIBLE_PIPELINING=True", "ANSIBLE_NO_TARGET_SYSLOG=True",
-                     "ANSIBLE_LOG_PATH=/dev/null", "ANSIBLE_KEEP_REMOTE_FILES=False", "ANSIBLE_VERBOSITY=0"):
+                     "ANSIBLE_LOG_PATH=/dev/null", "ANSIBLE_KEEP_REMOTE_FILES=False", "ANSIBLE_VERBOSITY=0",
+                     "ANSIBLE_CALLBACK_RESULT_FORMAT=yaml"):
             self.assertIn(line, env)
 
     def test_the_exit_status_is_passed_on(self):

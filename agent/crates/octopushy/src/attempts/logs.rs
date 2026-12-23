@@ -141,6 +141,21 @@ impl AttemptLogger {
     pub fn stderr(&self, text: &str) -> String {
         self.line(LogStream::Stderr, text)
     }
+
+    /// Up to `max` recent masked lines from `stream`, in chronological order.
+    pub fn recent(&self, stream: LogStream, max: usize) -> Vec<String> {
+        let inner = self.buffer.inner.lock().unwrap();
+        let mut lines: Vec<String> = inner
+            .lines
+            .iter()
+            .rev()
+            .filter(|l| l.stream == stream as i32)
+            .take(max)
+            .map(|l| l.text.clone())
+            .collect();
+        lines.reverse();
+        lines
+    }
 }
 
 fn unix_ms() -> i64 {
