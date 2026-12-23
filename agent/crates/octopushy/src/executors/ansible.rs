@@ -24,7 +24,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use base64::Engine;
-use octopushy_proto::v1::Artifact;
+use octopushy_proto::v1::{Artifact, LogStream};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -964,7 +964,7 @@ impl Play<'_> {
         let stdin = secrets_document(&prep.input, ctx, own_key(&prep.input, ctx)?)?;
         let out = self.run("playbook", stdin).await?;
         let recap = read_recap(&out, ctx);
-        settle(prep, &out, recap, self.minutes)
+        settle(prep, ctx, &out, recap, self.minutes)
     }
 
     /// Each key alone, so sshd's answer is about that key and every one of them was offered.
@@ -991,7 +991,7 @@ impl Play<'_> {
         let stdin = secrets_document(&prep.input, ctx, own_key(&prep.input, ctx)?)?;
         let out = self.run("control", stdin).await?;
         let recap = read_recap(&out, ctx);
-        let mut success = settle(prep, &out, recap, self.minutes).map_err(|failure| {
+        let mut success = settle(prep, ctx, &out, recap, self.minutes).map_err(|failure| {
             Failure::msg(format!(
                 "the key in use did not log in straight afterwards, so sshd turning the old keys away shows nothing about them: {}",
                 failure.message()
@@ -1165,7 +1165,13 @@ fn never_connected(recap: &Recap) -> bool {
 
 /// What a run's exit status and recap mean. Whatever cannot be shown to have stayed off the
 /// guest, or to have ended there, is uncertain.
-fn settle(prep: &Prepared, out: &ToolOutput, recap: Option<Recap>, minutes: u64) -> ExecResult {
+fn settle(
+    prep: &Prepared,
+    ctx: &ExecContext,
+    out: &ToolOutput,
+    recap: Option<Recap>,
+    minutes: u64,
+) -> ExecResult {
     let recap = finished(out, recap, minutes)?;
     let code = exit_text(out);
     // Before any outcome, and even at exit 0: a play that ignores an unreachable host has not
@@ -1195,13 +1201,141 @@ fn settle(prep: &Prepared, out: &ToolOutput, recap: Option<Recap>, minutes: u64)
     if out.code == Some(0) {
         return Ok(Success::outputs(with_reports(outputs(out, &recap), &recap)));
     }
+    let detail = extract_failure_detail(&ctx.log.recent(LogStream::Stdout, 200));
     Err(Failure::with_outputs(
-        match recap.failed_task.as_deref() {
-            Some(task) => format!("the task {task:?} failed (exit status {code})"),
-            None => format!("ansible-playbook failed (exit status {code})"),
+        match (recap.failed_task.as_deref(), detail.as_deref()) {
+            (Some(task), Some(detail)) => {
+                format!("the task {task:?} failed: {detail} (exit status {code})")
+            }
+            (Some(task), None) => format!("the task {task:?} failed (exit status {code})"),
+            (None, Some(detail)) => {
+                format!("ansible-playbook failed: {detail} (exit status {code})")
+            }
+            (None, None) => format!("ansible-playbook failed (exit status {code})"),
         },
         outputs(out, &recap),
     ))
+}
+
+const MAX_FAILURE_DETAIL: usize = 300;
+
+/// Extracts a concise failure reason from the last non-ignored Ansible `fatal: [...]: FAILED! =>`
+/// YAML block in the already-masked stdout log.
+fn extract_failure_detail(lines: &[String]) -> Option<String> {
+    let mut start = None;
+    for (idx, line) in lines.iter().enumerate() {
+        if line.starts_with("fatal: [") && line.contains("]: FAILED! =>") {
+            start = Some(idx);
+        } else if line.trim() == "...ignoring" {
+            start = None;
+        }
+    }
+    let start = start?;
+    let mut block = Vec::new();
+    for line in &lines[start + 1..] {
+        if line.trim() == "...ignoring" {
+            return None;
+        }
+        if !line.is_empty() && !line.starts_with(' ') {
+            break;
+        }
+        block.push(line.as_str());
+    }
+    let key_indent = block
+        .iter()
+        .find(|l| !l.trim().is_empty())
+        .map(|l| l.len() - l.trim_start_matches(' ').len())?;
+    let mut msg = None;
+    let mut stderr = Vec::new();
+    let mut stdout = Vec::new();
+    let mut i = 0;
+    while i < block.len() {
+        let line = block[i];
+        let indent = line.len() - line.trim_start_matches(' ').len();
+        if indent != key_indent || line.trim().is_empty() {
+            i += 1;
+            continue;
+        }
+        let rest = &line[indent..];
+        let Some((key, raw_val)) = rest.split_once(':') else {
+            i += 1;
+            continue;
+        };
+        let val = raw_val.trim();
+        let mut collected = Vec::new();
+        if matches!(val, "|" | "|-" | "|+" | ">" | ">-" | ">+")
+            || val.starts_with('|')
+            || val.starts_with('>')
+        {
+            i += 1;
+            while i < block.len() {
+                let sub = block[i];
+                let sub_indent = sub.len() - sub.trim_start_matches(' ').len();
+                if !sub.trim().is_empty() && sub_indent <= key_indent {
+                    break;
+                }
+                let trimmed = sub.trim();
+                if !trimmed.is_empty() {
+                    collected.push(trimmed.to_owned());
+                }
+                i += 1;
+            }
+        } else {
+            if !val.is_empty() && val != "''" && val != "\"\"" {
+                collected.push(unquote_yaml_scalar(val));
+            }
+            i += 1;
+        }
+        match key {
+            "censored" => return None,
+            "msg" => {
+                if !collected.is_empty() {
+                    msg = Some(collected.join(" "));
+                }
+            }
+            "stderr" => stderr = collected,
+            "stdout" => stdout = collected,
+            _ => {}
+        }
+    }
+    let pick_last = |items: &[String]| -> Option<String> {
+        items
+            .iter()
+            .rev()
+            .find(|s| !s.is_empty() && !s.starts_with("[line dropped:"))
+            .cloned()
+    };
+    let generic_msg = msg
+        .as_deref()
+        .is_some_and(|m| m.to_ascii_lowercase().contains("non-zero return code"));
+    let chosen = if !generic_msg && msg.is_some() {
+        msg
+    } else {
+        pick_last(&stderr).or_else(|| pick_last(&stdout)).or(msg)
+    }?;
+    let trimmed = chosen.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    Some(truncate_detail(trimmed))
+}
+
+fn unquote_yaml_scalar(val: &str) -> String {
+    if val.len() >= 2 && val.starts_with('\'') && val.ends_with('\'') {
+        val[1..val.len() - 1].replace("''", "'")
+    } else if val.len() >= 2 && val.starts_with('"') && val.ends_with('"') {
+        val[1..val.len() - 1].to_owned()
+    } else {
+        val.to_owned()
+    }
+}
+
+fn truncate_detail(text: &str) -> String {
+    if text.chars().count() <= MAX_FAILURE_DETAIL {
+        return text.to_owned();
+    }
+    let cut: String = text.chars().take(MAX_FAILURE_DETAIL - 3).collect();
+    format!("{cut}...")
 }
 
 /// What the recap says, once it is known the run ended and left one.
@@ -1588,5 +1722,65 @@ mod tests {
         assert!(never_connected(&recap(false, "ssh: Connection refused")));
         assert!(!never_connected(&recap(true, "Connection refused")));
         assert!(!never_connected(&recap(false, "Shared connection closed")));
+    }
+
+    #[test]
+    fn extracts_last_stderr_line_on_command_failure() {
+        let lines: Vec<String> = [
+            "TASK [Pull images] ***",
+            "fatal: [zst-apps]: FAILED! => ",
+            "    changed: false",
+            "    msg: The command exited with a non-zero return code.",
+            "    rc: 1",
+            "    stderr: |-",
+            "        [line dropped: 40008 bytes exceeds the 32 KiB masking limit]",
+            "        Error: write /var/lib/docker: no space left on device",
+            "    stdout: ''",
+            "",
+            "PLAY RECAP ***",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        assert_eq!(
+            extract_failure_detail(&lines).as_deref(),
+            Some("Error: write /var/lib/docker: no space left on device")
+        );
+    }
+
+    #[test]
+    fn prefers_specific_msg_over_stderr_and_respects_no_log_and_ignore() {
+        let assert_lines: Vec<String> = [
+            "fatal: [zst-apps]: FAILED! => ",
+            "    changed: false",
+            "    msg: / has 412 MiB free, and this needs 2048 MiB.",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        assert_eq!(
+            extract_failure_detail(&assert_lines).as_deref(),
+            Some("/ has 412 MiB free, and this needs 2048 MiB.")
+        );
+
+        let no_log: Vec<String> = [
+            "fatal: [zst-apps]: FAILED! => ",
+            "    censored: 'the output has been hidden due to no_log'",
+            "    changed: false",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        assert_eq!(extract_failure_detail(&no_log), None);
+
+        let ignored: Vec<String> = [
+            "fatal: [zst-apps]: FAILED! => ",
+            "    msg: ignored failure",
+            "...ignoring",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        assert_eq!(extract_failure_detail(&ignored), None);
     }
 }
